@@ -62,11 +62,11 @@ Sentry's error issues are `issue.resolved`; `azure-devops` has `pr.created` and 
 `generic` is the hook mesher.sh builds in: mesher mounts this repository as its `hooks` submodule and
 embeds `hooks/generic`. All are built on
 [`mesher-hook-sdk`](https://crates.io/crates/mesher-hook-sdk) from
-[agentrq/mesher-sdks](https://github.com/agentrq/mesher-sdks).
+[meshersh/mesher-sdks](https://github.com/meshersh/mesher-sdks).
 
 ## Use
 
-Each hook is [released](https://github.com/agentrq/mesher-hooks/releases) on its own, as the tag
+Each hook is [released](https://github.com/meshersh/mesher-hooks/releases) on its own, as the tag
 `<name>-v<version>` with `<name>.wasm` and `<name>.wasm.sha256`. Upload one as a hook in mesher.sh or
 AgentRQ, then register it with its inputs (its secret first). [`mesher-hooks.json`](mesher-hooks.json)
 lists every hook's `hook.json` for the hooks catalog, but `generic`'s: every mesher.sh already has
@@ -152,7 +152,7 @@ Next to its `Cargo.toml`, a hook keeps its icon (`icon.svg`, or `icon.png`, at m
 `hook.json`, the file the hooks catalog lists it from without running it: what
 `<name> manifest` prints, with `"icon": "icon.svg"` (the file the hook embeds with
 `svg_icon(include_str!("../icon.svg"))`) instead of the `data:` URI, plus `group` and `category`,
-one slug each from [mesher's table](https://github.com/agentrq/mesher/blob/main/docs/manifest.md#groups-and-categories)
+one slug each from [mesher's table](https://github.com/meshersh/mesher/blob/main/docs/manifest.md#groups-and-categories)
 (such as `software` / `developer-tools`). Its tests check that the file still describes it:
 
 ```rust
