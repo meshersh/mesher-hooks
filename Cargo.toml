@@ -6,7 +6,7 @@ members = ["crates/gojson", "crates/hook-file", "hooks/alertmanager", "hooks/azu
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
-repository = "https://github.com/agentrq/mesher-hooks"
+repository = "https://github.com/meshersh/mesher-hooks"
 publish = false
 
 [workspace.dependencies]
