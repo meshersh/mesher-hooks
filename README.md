@@ -1,9 +1,17 @@
 # mesher hooks
 
-Webhook hooks for [mesher.sh](https://mesher.sh) and [AgentRQ](https://agentrq.com): each turns a
-request from an outside service into events an agent can act on. A hook is a WASI preview1 command
-(`wasm32-wasip1`) the host runs in a sandbox: no files, no network, no environment, 32 MiB of memory
-and 250 ms per request. The same `.wasm` runs on both hosts.
+Webhook hooks for [mesher.sh](https://mesher.sh) and [AgentRQ](https://agentrq.com): each checks a
+request from an outside service and turns it into events, each event carrying the request's body
+**as the service sent it**, for the tools and workflows its routes call to read and decide on. A hook
+writes no text of its own and no `faq`: it checks the request, picks the event, applies the
+registration's filters and gives the event a `subject` and a key against duplicates. A body holding
+several items that are events of their own (the alerts of an Alertmanager or Grafana notification,
+the changes of a Bitbucket push, the failed jobs of a GitLab pipeline, the notifications of an HCP
+Terraform run) makes one event per item, each with the whole body but that list cut down to its one
+item.
+
+A hook is a WASI preview1 command (`wasm32-wasip1`) the host runs in a sandbox: no files, no
+network, no environment, 32 MiB of memory and 250 ms per request. The same `.wasm` runs on both hosts.
 
 | Hook | Checks | Writes |
 | --- | --- | --- |
