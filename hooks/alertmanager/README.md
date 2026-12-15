@@ -39,8 +39,8 @@ Each alert in the notification's `alerts` writes one event, by its `status`:
 | `firing` | `alert.firing` |
 | `resolved` | `alert.resolved` |
 
-The event says what the alert is (its `alertname` label and `summary` annotation), its other
-annotations and labels, when it started (and ended), what caused it (`generatorURL`) and the
-Alertmanager it came from. Alertmanager sends a group again when it changes and each repeat
+The event's payload is the notification as Alertmanager sent it, with `alerts` cut down to that one
+alert (`[alert]`) and every other field untouched; its subject names the alert (its `alertname`
+label) and its status. Alertmanager sends a group again when it changes and each repeat
 interval; the event's dedup key, the alert's `fingerprint`, `status` and `startsAt`, makes an alert
 fire once per start and once when it resolves.
