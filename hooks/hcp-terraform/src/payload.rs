@@ -16,13 +16,7 @@ use serde::{Deserialize, Deserializer};
 pub(crate) struct Body {
     // Run notifications.
     #[serde(deserialize_with = "nullable")]
-    pub(crate) run_url: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) run_id: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) run_message: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) run_created_by: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) workspace_name: String,
     #[serde(deserialize_with = "nullable")]
@@ -36,16 +30,12 @@ pub(crate) struct Body {
     #[serde(deserialize_with = "nullable")]
     pub(crate) trigger: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) message: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) details: Details,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct RunNotification {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) message: String,
     /// The run's state, such as `run:errored`, or `verification`.
     #[serde(deserialize_with = "nullable")]
     pub(crate) trigger: String,
@@ -56,8 +46,6 @@ pub(crate) struct RunNotification {
     pub(crate) run_status: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) run_updated_at: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) run_updated_by: String,
 }
 
 /// A health assessment notification's `details`.
@@ -77,20 +65,6 @@ pub(crate) struct Details {
 pub(crate) struct Assessment {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) resources_drifted: u64,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) resources_undrifted: u64,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) checks_passed: u64,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) checks_failed: u64,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) checks_errored: u64,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) checks_unknown: u64,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) created_at: String,
 }
 
 /// A value, or its default when it is `null`.
