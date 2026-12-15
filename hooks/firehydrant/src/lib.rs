@@ -4,11 +4,12 @@
 
 //! The FireHydrant hook: for a webhook of FireHydrant's Settings → Webhooks.
 //! It takes a request whose `fh-signature` header is the hex HMAC-SHA256 of
-//! the body under the webhook's secret, and writes one event an agent can
-//! act on, not FireHydrant's payload as it came: an incident opened, moved
-//! to another milestone or resolved, or a Signals alert opened or resolved.
-//! Each says what happened in a few lines, has a subject and answers the
-//! questions an agent asks first. A registration may watch some incident
+//! the body under the webhook's secret, and writes one event for an
+//! incident opened, moved to another milestone or resolved, or a Signals
+//! alert opened or resolved. The event's payload is the webhook exactly as
+//! FireHydrant sent it, for the routes' tools and workflows to read; the
+//! hook only names the event and gives it a subject. A registration may
+//! watch some incident
 //! severities only; anything else (change events, an alert acknowledged or
 //! ignored) is accepted and writes nothing.
 //!
@@ -37,9 +38,10 @@
 use mesher_hook_sdk::{
     EventOut, HandleInput, Input, InputType, Manifest, Output, svg_icon, valid_hmac_sha256,
 };
+use serde::Deserialize;
 use serde_json::Value;
 
-use payload::{Alert, Incident, Link, Webhook};
+use payload::{Alert, Incident, Webhook};
 
 mod payload;
 
@@ -87,25 +89,37 @@ pub fn handle(input: &HandleInput) -> Output {
     if !valid_hmac_sha256(secret.as_bytes(), &request.body, signature) {
         return Output::reject("fh-signature is not the HMAC-SHA256 of the body under the secret");
     }
-    let webhook = match serde_json::from_slice::<Webhook>(&request.body) {
-        Ok(webhook) => webhook,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not a FireHydrant webhook");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
     };
-    let out = match webhook.event.resource_type.as_str() {
+    let Ok(webhook) = Webhook::deserialize(&body) else {
+        return Output::ignore("the body is not a FireHydrant webhook");
+    };
+    let picked = match webhook.event.resource_type.as_str() {
         "incident" => incident(&webhook.data.incident, &input.input_strs("severities")),
         "signals_alerts" => alert(&webhook.data.alert),
         // A change event, or anything else.
         _ => None,
     };
-    Output::accept(out.into_iter().collect())
+    let Some(Picked { name, subject, key }) = picked else {
+        return Output::accept(Vec::new());
+    };
+    Output::accept(vec![
+        EventOut::new(name, body).subject(&subject).dedup_key(key),
+    ])
+}
+
+/// The event a delivery stands for: its name, subject and dedup key.
+#[derive(Debug)]
+struct Picked {
+    name: String,
+    subject: String,
+    key: String,
 }
 
 /// The event of an incident at its current milestone, unless it has none or
 /// its severity is not watched.
-fn incident(d: &Incident, severities: &[&str]) -> Option<EventOut> {
+fn incident(d: &Incident, severities: &[&str]) -> Option<Picked> {
     let milestone = d.current_milestone.as_str();
     if d.id.is_empty() || milestone.is_empty() {
         return None;
@@ -131,72 +145,27 @@ fn incident(d: &Incident, severities: &[&str]) -> Option<EventOut> {
     let which = d
         .number
         .map_or_else(|| d.id.clone(), |number| format!("#{number}"));
-    let channel = first_url(&d.channels);
-    let bridge = first_url(&d.conference_bridges);
-    let mut text = titled(&words(&["FireHydrant incident", &which, &verb]), &d.name);
-    line(&mut text, "Milestone: ", milestone);
-    line(&mut text, "Severity: ", &d.severity.slug);
-    line(&mut text, "Priority: ", &d.priority.slug);
-    line(&mut text, "Started: ", &d.started_at);
-    line(&mut text, "Summary: ", &d.summary);
-    line(&mut text, "Customer impact: ", &d.customer_impact_summary);
-    line(&mut text, "Description: ", &d.description);
-    for channel in &d.channels {
-        line(
-            &mut text,
-            "Channel: ",
-            &words(&[&channel.name, &channel.url]),
-        );
-    }
-    for bridge in &d.conference_bridges {
-        line(&mut text, "Bridge: ", &words(&[&bridge.name, &bridge.url]));
-    }
-    line(
-        &mut text,
-        "Internal status page: ",
-        &d.private_status_page_url,
-    );
-    let out = EventOut::new(name, Value::String(text))
-        .subject(&titled(&words(&["FireHydrant", &which, &verb]), &d.name))
-        .dedup_key(format!("incident/{}/{key}", d.id));
-    let out = faq(out, "Which incident?", &titled(&which, &d.name));
-    let out = faq(out, "What is the incident id?", &d.id);
-    let out = faq(out, "Which milestone is it at?", milestone);
-    let out = faq(out, "What is the severity?", &d.severity.slug);
-    let out = faq(out, "What is the priority?", &d.priority.slug);
-    let out = faq(out, "Where do responders talk?", channel);
-    Some(faq(out, "Where is the call?", bridge))
+    Some(Picked {
+        name: name.to_owned(),
+        subject: titled(&words(&["FireHydrant", &which, &verb]), &d.name),
+        key: format!("incident/{}/{key}", d.id),
+    })
 }
 
 /// The event of a Signals alert opened or resolved; none for another
 /// status.
-fn alert(a: &Alert) -> Option<EventOut> {
+fn alert(a: &Alert) -> Option<Picked> {
     let verb @ ("opened" | "resolved") = a.status.as_str() else {
         return None;
     };
     if a.id.is_empty() {
         return None;
     }
-    let mut text = titled(&words(&["FireHydrant alert", verb]), &a.summary);
-    line(&mut text, "", &a.body);
-    line(&mut text, "Started: ", &a.starts_at);
-    line(&mut text, "Decision: ", &a.decision);
-    let out = EventOut::new(format!("alert.{verb}"), Value::String(text))
-        .subject(&titled(&words(&["FireHydrant alert", verb]), &a.summary))
-        .dedup_key(format!("alert/{}/{verb}", a.id));
-    let out = faq(out, "Which alert?", &a.summary);
-    let out = faq(out, "What is the alert id?", &a.id);
-    let out = faq(out, "What is its status?", &a.status);
-    Some(faq(out, "What was decided?", &a.decision))
-}
-
-/// The URL of the first link that has one.
-fn first_url(links: &[Link]) -> &str {
-    links
-        .iter()
-        .map(|link| link.url.as_str())
-        .find(|url| !url.is_empty())
-        .unwrap_or_default()
+    Some(Picked {
+        name: format!("alert.{verb}"),
+        subject: titled(&words(&["FireHydrant alert", verb]), &a.summary),
+        key: format!("alert/{}/{verb}", a.id),
+    })
 }
 
 /// The words that are not empty, separated by spaces.
@@ -216,20 +185,6 @@ fn titled(head: &str, title: &str) -> String {
     } else {
         format!("{head}: {title}")
     }
-}
-
-/// `text` with a line of `label` and `value` when there is a value.
-fn line(text: &mut String, label: &str, value: &str) {
-    if !value.is_empty() {
-        text.push('\n');
-        text.push_str(label);
-        text.push_str(value);
-    }
-}
-
-/// `out` with the question `q` answered `a`, when there is an answer.
-fn faq(out: EventOut, q: &str, a: &str) -> EventOut {
-    if a.is_empty() { out } else { out.faq(q, a) }
 }
 
 #[cfg(test)]

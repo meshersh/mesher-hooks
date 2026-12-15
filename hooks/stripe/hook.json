@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "stripe",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Failed payments and invoices, disputes, early fraud warnings, subscription changes. Checks Stripe-Signature.",
   "group": "software",
   "category": "developer-tools",

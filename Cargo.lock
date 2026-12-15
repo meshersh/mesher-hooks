@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-firehydrant"
-version = "1.0.2"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -445,7 +445,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-incident-io"
-version = "1.0.2"
+version = "2.0.0"
 dependencies = [
  "base64",
  "hmac",
@@ -509,7 +509,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-opsgenie"
-version = "1.0.1"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-pagerduty"
-version = "1.0.2"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -529,7 +529,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-railway"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -560,7 +560,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-rootly"
-version = "1.0.2"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -631,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-stripe"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",

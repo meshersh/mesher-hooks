@@ -9,7 +9,7 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use hmac::{Hmac, KeyInit, Mac};
-use mesher_hook_sdk::{Faq, MAX_SUBJECT_LENGTH, Request};
+use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request};
 use serde_json::{Map, json};
 use sha2::Sha256;
 
@@ -32,10 +32,6 @@ const SVIX_SIGNATURE: &str = "v1,rAvfW3dJ/X/qxhsaXPOyyCGmRKsaKWcsNccKXlIktD0=";
 
 /// The host's time at [`SVIX_TIMESTAMP`].
 const NOW: &str = "2024-11-15T21:12:01Z";
-
-/// The incident in the examples: its permalink and id.
-const PERMALINK: &str = "https://app.incident.io/incidents/123";
-const INCIDENT_ID: &str = "01FDAG4SAP5TYPT98WGR2N7W91";
 
 /// `webhook-signature` for `body` sent as message `id` at `timestamp`,
 /// under [`SVIX_SECRET`].
@@ -136,18 +132,6 @@ fn rejected(output: &Output, reason: &str) {
     assert!(!output.accept);
     assert_eq!(output.reason, reason);
     assert_eq!(output.events, []);
-}
-
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faq(event: &EventOut) -> Vec<(&str, &str)> {
-    event
-        .faq
-        .iter()
-        .map(|Faq { q, a }| (q.as_str(), a.as_str()))
-        .collect()
 }
 
 #[test]
@@ -330,38 +314,32 @@ fn other_event_types_write_nothing() {
     }
 }
 
+/// The event `name` with `subject` of a delivery of `body`, whose payload
+/// is the webhook exactly as incident.io sent it.
+fn event(name: &str, subject: &str, body: &str) -> EventOut {
+    EventOut {
+        name: name.into(),
+        dedup_key: "msg_1".into(),
+        subject: subject.into(),
+        payload: serde_json::from_str(body).unwrap(),
+        faq: Vec::new(),
+    }
+}
+
 #[test]
-fn an_incident_created_says_what_it_is() {
-    let event = one(handle(&delivery(CREATED)));
-    assert_eq!(event.name, "incident.created");
+fn an_incident_created() {
     assert_eq!(
-        event.subject,
-        "incident.io INC-123 created: Our database is sad"
-    );
-    assert_eq!(
-        text(&event),
-        "incident.io incident INC-123 created: Our database is sad\n\
-         Status: Closed\n\
-         Severity: Minor\n\
-         Type: Production Outage\n\
-         Our database is really really sad, and we don't know why yet.\n\
-         https://app.incident.io/incidents/123"
-    );
-    assert_eq!(
-        faq(&event),
-        [
-            ("Which incident?", PERMALINK),
-            ("What is the incident id?", INCIDENT_ID),
-            ("What is the reference?", "INC-123"),
-            ("What is the severity?", "Minor"),
-            ("What is the status?", "Closed"),
-            ("What type of incident?", "Production Outage"),
-        ]
+        one(handle(&delivery(CREATED))),
+        event(
+            "incident.created",
+            "incident.io INC-123 created: Our database is sad",
+            CREATED
+        )
     );
 }
 
 #[test]
-fn an_incident_with_little_to_say_says_little() {
+fn an_incident_with_little_to_say() {
     let body = json!({
         "event_type": "public_incident.incident_created_v2",
         "public_incident.incident_created_v2": {
@@ -371,43 +349,20 @@ fn an_incident_with_little_to_say_says_little() {
     });
     let event = one(handle(&delivery(body.to_string())));
     assert_eq!(event.subject, "incident.io 01X created");
-    assert_eq!(text(&event), "incident.io incident 01X created\nMode: test");
-    assert_eq!(faq(&event), [("What is the incident id?", "01X")]);
+    assert_eq!(event.payload, body);
 }
 
 #[test]
-fn a_status_change_says_from_what_to_what() {
-    let body = changed(STATUS_UPDATED, |d| {
-        d["previous_status"]["name"] = json!("Investigating");
-        d["previous_status"]["category"] = json!("live");
-        d["new_status"]["name"] = json!("Monitoring");
-        d["new_status"]["category"] = json!("live");
-    });
-    let event = one(handle(&delivery(body)));
-    assert_eq!(event.name, "incident.status_changed");
-    assert_eq!(
-        event.subject,
-        "incident.io INC-123 status changed: Our database is sad"
-    );
-    assert_eq!(
-        text(&event),
-        "incident.io incident INC-123 status changed: Our database is sad\n\
-         Status: Investigating → Monitoring\n\
-         Update: We're working on a fix, hoping to ship in the next 30 minutes\n\
-         Severity: Minor\n\
-         Type: Production Outage\n\
-         Our database is really really sad, and we don't know why yet.\n\
-         https://app.incident.io/incidents/123"
-    );
-    let faq = faq(&event);
-    assert_eq!(
-        faq.last(),
-        Some(&("What was the status before?", "Investigating"))
-    );
+fn a_status_change() {
     // The example, as it is: from Closed to Closed, both triage.
-    let event = one(handle(&delivery(STATUS_UPDATED)));
-    assert_eq!(event.name, "incident.status_changed");
-    assert!(text(&event).contains("\nStatus: Closed → Closed\n"));
+    assert_eq!(
+        one(handle(&delivery(STATUS_UPDATED))),
+        event(
+            "incident.status_changed",
+            "incident.io INC-123 status changed: Our database is sad",
+            STATUS_UPDATED
+        )
+    );
 }
 
 #[test]
@@ -430,56 +385,28 @@ fn an_incident_moved_into_post_incident_or_closed_is_resolved() {
         assert_eq!(event.name, name, "{from} → {to}");
     }
     let body = changed(STATUS_UPDATED, |d| {
-        d["previous_status"] = json!({"name": "Fixing", "category": "live"});
-        d["new_status"] = json!({"name": "", "category": "closed"});
-        d["message"] = json!(null);
-    });
-    let event = one(handle(&delivery(body)));
-    assert_eq!(
-        event.subject,
-        "incident.io INC-123 resolved: Our database is sad"
-    );
-    assert!(text(&event).starts_with(
-        "incident.io incident INC-123 resolved: Our database is sad\nStatus: Fixing\nSeverity:"
-    ));
-    let body = changed(STATUS_UPDATED, |d| {
         d["previous_status"] = json!(null);
         d["new_status"] = json!({"name": "Closed", "category": "closed"});
     });
-    let event = one(handle(&delivery(body)));
-    assert_eq!(event.name, "incident.resolved");
-    assert!(text(&event).contains("\nStatus: Closed\n"));
-    assert!(
-        !faq(&event)
-            .iter()
-            .any(|(q, _)| *q == "What was the status before?")
+    assert_eq!(
+        one(handle(&delivery(&body))),
+        event(
+            "incident.resolved",
+            "incident.io INC-123 resolved: Our database is sad",
+            &body
+        )
     );
 }
 
 #[test]
-fn a_follow_up_says_what_to_do() {
-    let event = one(handle(&delivery(FOLLOW_UP)));
-    assert_eq!(event.name, "follow_up.created");
+fn a_follow_up() {
     assert_eq!(
-        event.subject,
-        "incident.io follow-up: Cat is stuck in the tree"
-    );
-    assert_eq!(
-        text(&event),
-        "incident.io follow-up created on incident 01FCNDV6P870EA6S7TK1DSYDG0: Cat is stuck in the tree\n\
-         Call the fire brigade\n\
-         Status: outstanding\n\
-         Priority: Urgent\n\
-         Assigned to: Lisa Karlin Curtis"
-    );
-    assert_eq!(
-        faq(&event),
-        [
-            ("What is the follow-up id?", "01FCNDV6P870EA6S7TK1DSYDG0"),
-            ("What is the incident id?", "01FCNDV6P870EA6S7TK1DSYDG0"),
-            ("Who is it assigned to?", "Lisa Karlin Curtis"),
-            ("What is the priority?", "Urgent"),
-        ]
+        one(handle(&delivery(FOLLOW_UP))),
+        event(
+            "follow_up.created",
+            "incident.io follow-up: Cat is stuck in the tree",
+            FOLLOW_UP
+        )
     );
     let bare = json!({
         "event_type": "public_incident.follow_up_created_v2",
@@ -487,30 +414,26 @@ fn a_follow_up_says_what_to_do() {
     });
     let event = one(handle(&delivery(bare.to_string())));
     assert_eq!(event.subject, "incident.io follow-up");
-    assert_eq!(text(&event), "incident.io follow-up created on incident");
-    assert_eq!(faq(&event), []);
 }
 
 #[test]
 fn private_resources_come_with_their_id_only() {
-    let event = one(handle(&delivery(PRIVATE_CREATED)));
-    assert_eq!(event.name, "incident.created");
-    assert_eq!(event.subject, "incident.io private incident created");
     assert_eq!(
-        text(&event),
-        "A private incident was created in incident.io\nId: abc123\n\
-         The webhook carries its id only: read it with an API key that can see private incidents."
-    );
-    assert_eq!(faq(&event), [("What is the incident id?", "abc123")]);
-    let event = one(handle(&delivery(PRIVATE_FOLLOW_UP)));
-    assert_eq!(event.name, "follow_up.created");
-    assert_eq!(event.subject, "incident.io follow-up on a private incident");
-    assert!(
-        text(&event).starts_with(
-            "A follow-up was created on a private incident in incident.io\nId: abc123\n"
+        one(handle(&delivery(PRIVATE_CREATED))),
+        event(
+            "incident.created",
+            "incident.io private incident created",
+            PRIVATE_CREATED
         )
     );
-    assert_eq!(faq(&event), [("What is the follow-up id?", "abc123")]);
+    assert_eq!(
+        one(handle(&delivery(PRIVATE_FOLLOW_UP))),
+        event(
+            "follow_up.created",
+            "incident.io follow-up on a private incident",
+            PRIVATE_FOLLOW_UP
+        )
+    );
 }
 
 #[test]

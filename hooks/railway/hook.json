@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "railway",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Railway: deployments failed, crashed or out of memory, volume and monitor alerts, automation runs failed. Checks an Authorization bearer token custom header (Railway does not sign webhooks).",
   "group": "software",
   "category": "developer-tools",

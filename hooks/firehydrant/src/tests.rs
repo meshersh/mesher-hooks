@@ -9,7 +9,7 @@
 //! [`ALERT_SIGNATURE`] is `openssl dgst -sha256 -hmac s3cret` of the alert
 //! fixture.
 
-use mesher_hook_sdk::{Faq, MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -106,20 +106,6 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faqs(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).into(),
-            a: (*a).into(),
-        })
-        .collect()
-}
-
 #[test]
 fn declares_its_inputs_and_events() {
     let mut manifest = serde_json::to_value(manifest()).unwrap();
@@ -132,7 +118,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "firehydrant", "version": "1.0.2", "icon": null,
+            "abiVersion": 1, "name": "firehydrant", "version": "2.0.0", "icon": null,
             "description": "Incidents opened, moved to another milestone and resolved, and Signals alerts opened and resolved. Checks fh-signature.",
             "inputs": [
                 {
@@ -220,48 +206,22 @@ fn rejects_a_body_that_is_not_json_and_ignores_one_that_is_no_webhook() {
     assert_eq!(output.reason, NOT_A_WEBHOOK);
 }
 
+// The payload is the webhook exactly as FireHydrant sent it.
 #[test]
 fn writes_a_resolved_incident_from_the_docs_example() {
     let out = one(handle(&delivery(INCIDENT, &[])));
-    assert_eq!(out.name, "incident.resolved");
     assert_eq!(
-        out.subject,
-        "FireHydrant #602 resolved: Hark I hear an incident subscription webhook"
+        out,
+        EventOut {
+            name: "incident.resolved".into(),
+            dedup_key: format!("incident/{INCIDENT_ID}/resolved"),
+            subject: "FireHydrant #602 resolved: Hark I hear an incident subscription webhook"
+                .into(),
+            payload: serde_json::from_str(INCIDENT).unwrap(),
+            faq: Vec::new(),
+        }
     );
     assert!(out.subject.chars().count() <= MAX_SUBJECT_LENGTH);
-    assert_eq!(out.dedup_key, format!("incident/{INCIDENT_ID}/resolved"));
-    assert_eq!(
-        text(&out),
-        "FireHydrant incident #602 resolved: Hark I hear an incident subscription webhook\n\
-         Milestone: resolved\n\
-         Severity: SEV2\n\
-         Priority: P3\n\
-         Started: 2023-07-25 13:34:49 UTC\n\
-         Channel: inc-602-hark-i-hear-an-incident-subscription-webhook https://app.slack.com/client/TABC123/CABC123\n\
-         Bridge: Webex Bridge https://meet123.webex.com/meet191/j.php\n\
-         Internal status page: https://app.firehydrant.io/incidents/internal/status_page/OBSCURE_SLUG_HERE"
-    );
-    assert_eq!(
-        out.faq,
-        faqs(&[
-            (
-                "Which incident?",
-                "#602: Hark I hear an incident subscription webhook"
-            ),
-            ("What is the incident id?", INCIDENT_ID),
-            ("Which milestone is it at?", "resolved"),
-            ("What is the severity?", "SEV2"),
-            ("What is the priority?", "P3"),
-            (
-                "Where do responders talk?",
-                "https://app.slack.com/client/TABC123/CABC123"
-            ),
-            (
-                "Where is the call?",
-                "https://meet123.webex.com/meet191/j.php"
-            ),
-        ])
-    );
 }
 
 #[test]
@@ -276,7 +236,6 @@ fn writes_an_incident_opened_once_at_either_starting_milestone() {
         // One key for both, so an incident opened from an alert and then
         // acknowledged is opened once.
         assert_eq!(out.dedup_key, format!("incident/{INCIDENT_ID}/opened"));
-        assert!(text(&out).contains(&format!("\nMilestone: {milestone}\n")));
     }
 }
 
@@ -297,67 +256,17 @@ fn writes_any_other_milestone_once_per_milestone() {
                 .starts_with(&format!("FireHydrant #602 moved to {milestone}: Hark"))
         );
         assert_eq!(out.dedup_key, format!("incident/{INCIDENT_ID}/{milestone}"));
-        assert!(
-            text(&out).starts_with(&format!("FireHydrant incident #602 moved to {milestone}: "))
-        );
     }
 }
 
 #[test]
-fn writes_what_an_incident_has_and_skips_what_it_lacks() {
+fn names_an_incident_with_no_number_or_name_by_its_id() {
     let body = incident_with(|incident| {
         incident["number"] = Value::Null;
         incident["name"] = Value::Null;
-        incident["summary"] = json!("Checkout is down");
-        incident["customer_impact_summary"] = json!("No one can pay");
-        incident["description"] = json!("Since the deploy");
-        incident["severity"] = Value::Null;
-        incident["priority"] = json!({ "slug": "" });
-        incident["started_at"] = Value::Null;
-        incident["incident_channels"] = json!([{ "name": "", "url": "" }]);
-        incident["conference_bridges"] = Value::Null;
-        incident["private_status_page_url"] = json!("");
     });
     let out = one(handle(&delivery(body, &[])));
     assert_eq!(out.subject, format!("FireHydrant {INCIDENT_ID} resolved"));
-    assert_eq!(
-        text(&out),
-        format!(
-            "FireHydrant incident {INCIDENT_ID} resolved\n\
-             Milestone: resolved\n\
-             Summary: Checkout is down\n\
-             Customer impact: No one can pay\n\
-             Description: Since the deploy"
-        )
-    );
-    assert_eq!(
-        out.faq,
-        faqs(&[
-            ("Which incident?", INCIDENT_ID),
-            ("What is the incident id?", INCIDENT_ID),
-            ("Which milestone is it at?", "resolved"),
-        ])
-    );
-}
-
-#[test]
-fn answers_where_responders_talk_from_the_first_channel_with_a_url() {
-    let body = incident_with(|incident| {
-        incident["incident_channels"] = json!([
-            { "name": "inc-602", "url": "" },
-            { "name": "inc-602-teams", "url": "https://teams.example/602" }
-        ]);
-    });
-    let out = one(handle(&delivery(body, &[])));
-    assert!(
-        text(&out)
-            .contains("\nChannel: inc-602\nChannel: inc-602-teams https://teams.example/602\n")
-    );
-    assert!(
-        out.faq
-            .iter()
-            .any(|f| f.q == "Where do responders talk?" && f.a == "https://teams.example/602")
-    );
 }
 
 #[test]
@@ -387,51 +296,35 @@ fn watches_some_severities_only_when_asked() {
 #[test]
 fn writes_an_alert_opened_from_the_docs_example() {
     let out = one(handle(&delivery(ALERT, &[])));
-    assert_eq!(out.name, "alert.opened");
     assert_eq!(
-        out.subject,
-        "FireHydrant alert opened: This is the Summary/Title of the Alert"
-    );
-    assert_eq!(out.dedup_key, format!("alert/{ALERT_ID}/opened"));
-    assert_eq!(
-        text(&out),
-        "FireHydrant alert opened: This is the Summary/Title of the Alert\n\
-         This is the description of the Alert, if there is one\n\
-         Started: 2024-03-29 22:50:07 UTC"
-    );
-    assert_eq!(
-        out.faq,
-        faqs(&[
-            ("Which alert?", "This is the Summary/Title of the Alert"),
-            ("What is the alert id?", ALERT_ID),
-            ("What is its status?", "opened"),
-        ])
+        out,
+        EventOut {
+            name: "alert.opened".into(),
+            dedup_key: format!("alert/{ALERT_ID}/opened"),
+            subject: "FireHydrant alert opened: This is the Summary/Title of the Alert".into(),
+            payload: serde_json::from_str(ALERT).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
-fn writes_an_alert_resolved_with_its_decision() {
+fn writes_an_alert_resolved() {
     let mut body: Value = serde_json::from_str(ALERT).unwrap();
     body["event"]["operation"] = json!("UPDATED");
     body["data"]["alert"]["status"] = json!("resolved");
     body["data"]["alert"]["decision"] = json!("RESOLVE");
     body["data"]["alert"]["summary"] = Value::Null;
-    body["data"]["alert"]["body"] = json!("");
     let out = one(handle(&delivery(body.to_string(), &[])));
-    assert_eq!(out.name, "alert.resolved");
-    assert_eq!(out.subject, "FireHydrant alert resolved");
-    assert_eq!(out.dedup_key, format!("alert/{ALERT_ID}/resolved"));
     assert_eq!(
-        text(&out),
-        "FireHydrant alert resolved\nStarted: 2024-03-29 22:50:07 UTC\nDecision: RESOLVE"
-    );
-    assert_eq!(
-        out.faq,
-        faqs(&[
-            ("What is the alert id?", ALERT_ID),
-            ("What is its status?", "resolved"),
-            ("What was decided?", "RESOLVE"),
-        ])
+        out,
+        EventOut {
+            name: "alert.resolved".into(),
+            dedup_key: format!("alert/{ALERT_ID}/resolved"),
+            subject: "FireHydrant alert resolved".into(),
+            payload: body,
+            faq: Vec::new(),
+        }
     );
 }
 

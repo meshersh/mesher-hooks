@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -72,16 +72,6 @@ fn rejected(output: &Output, reason: &str) {
 
 const NO_TOKEN: &str = "X-Hook-Token does not match the token";
 
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
-}
-
 /// `body` with `change` applied to its JSON.
 fn changed(body: &str, change: impl FnOnce(&mut Value)) -> String {
     let mut value: Value = serde_json::from_str(body).unwrap();
@@ -101,7 +91,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "opsgenie", "version": "1.0.1", "icon": null,
+            "abiVersion": 1, "name": "opsgenie", "version": "2.0.0", "icon": null,
             "description": "Alerts: created, acknowledged, closed, escalated. Checks the X-Hook-Token custom header.",
             "inputs": [
                 {"name": "token", "label": "Token: the integration's custom header X-Hook-Token, with the token as its value", "type": "string", "secret": true, "required": true},
@@ -152,38 +142,19 @@ fn rejects_a_body_that_is_not_json_and_ignores_other_json() {
     assert_eq!(output.reason, "the body is not an Opsgenie alert action");
 }
 
+// The payload is the alert action exactly as Opsgenie sent it.
 #[test]
 fn writes_alert_created_from_the_docs_example() {
     let event = one(send(CREATE, &json!({})));
-    assert_eq!(event.name, "alert.created");
     assert_eq!(
-        event.payload,
-        Value::String(
-            "Opsgenie alert #23 created: test alert\n\
-             Alias: aliastest\n\
-             Source: fili@ifountain.com\n\
-             Tags: tag1, tag2\n\
-             Team ids: team1, team2\n\
-             By: fili@ifountain.com\n\
-             Integration: Integration1"
-                .into()
-        )
-    );
-    assert_eq!(event.subject, "Opsgenie alert #23 created: test alert");
-    assert_eq!(
-        event.dedup_key,
-        "052652ac-5d1c-464a-812a-7dd18bbfba8c/Create/1420452193166002000"
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which alert?", "052652ac-5d1c-464a-812a-7dd18bbfba8c"),
-            ("What is its tiny id?", "23"),
-            ("What is its alias?", "aliastest"),
-            ("Which tags?", "tag1, tag2"),
-            ("Who did it?", "fili@ifountain.com"),
-            ("Which integration?", "Integration1"),
-        ])
+        event,
+        EventOut {
+            name: "alert.created".into(),
+            dedup_key: "052652ac-5d1c-464a-812a-7dd18bbfba8c/Create/1420452193166002000".into(),
+            subject: "Opsgenie alert #23 created: test alert".into(),
+            payload: serde_json::from_str(CREATE).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -207,32 +178,6 @@ fn writes_alert_acknowledged_and_closed_from_the_docs_examples() {
 }
 
 #[test]
-fn writes_the_priority_and_description_when_the_action_has_them() {
-    let body = changed(CREATE, |v| {
-        v["alert"]["priority"] = json!("P1");
-        v["alert"]["description"] = json!("disk full on db-1");
-        v["alert"]["entity"] = json!("db-1");
-    });
-    let event = one(send(&body, &json!({})));
-    assert_eq!(
-        event.payload,
-        Value::String(
-            "Opsgenie alert #23 created: test alert\n\
-             Priority: P1\n\
-             Alias: aliastest\n\
-             Entity: db-1\n\
-             Source: fili@ifountain.com\n\
-             Tags: tag1, tag2\n\
-             Team ids: team1, team2\n\
-             By: fili@ifountain.com\n\
-             Integration: Integration1\n\
-             Description: disk full on db-1"
-                .into()
-        )
-    );
-}
-
-#[test]
 fn names_the_alert_by_its_id_or_not_at_all_when_fields_are_missing() {
     let body = changed(CLOSE, |v| {
         v["alert"]["tinyId"] = json!("");
@@ -250,13 +195,8 @@ fn names_the_alert_by_its_id_or_not_at_all_when_fields_are_missing() {
     );
 
     let event = one(send(r#"{"action": "Close"}"#, &json!({})));
-    assert_eq!(
-        event.payload,
-        Value::String("An Opsgenie alert closed".into())
-    );
     assert_eq!(event.subject, "An Opsgenie alert closed");
     assert_eq!(event.dedup_key, "/Close");
-    assert_eq!(event.faq, []);
 }
 
 #[test]
@@ -271,58 +211,26 @@ fn cuts_a_long_subject() {
 #[test]
 fn writes_alert_escalated_from_the_docs_example() {
     let event = one(send(ESCALATE, &json!({})));
-    assert_eq!(event.name, "alert.escalated");
     assert_eq!(
-        event.payload,
-        Value::String(
-            "Opsgenie alert 7ba97e3a-d328-4b5e-8f9a-39e945a3869a escalated by test_esc\n\
-             Notified: test@ifountain.com (user)\n\
-             Repeat: 0\n\
-             Integration: Webhook_Test"
-                .into()
-        )
-    );
-    assert_eq!(
-        event.subject,
-        "Opsgenie alert 7ba97e3a-d328-4b5e-8f9a-39e945a3869a escalated by test_esc"
-    );
-    assert_eq!(
-        event.dedup_key,
-        "7ba97e3a-d328-4b5e-8f9a-39e945a3869a/Escalate/51859f57-7fad-467b-ad79-59acbc69cb6a/\
-         64818849-71d6-40ce-87c6-ed5e588702fd/0/0"
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which alert?", "7ba97e3a-d328-4b5e-8f9a-39e945a3869a"),
-            ("Which escalation?", "test_esc"),
-            ("Who was notified?", "test@ifountain.com (user)"),
-            ("Which integration?", "Webhook_Test"),
-        ])
+        event,
+        EventOut {
+            name: "alert.escalated".into(),
+            dedup_key: "7ba97e3a-d328-4b5e-8f9a-39e945a3869a/Escalate/51859f57-7fad-467b-ad79-59acbc69cb6a/\
+                        64818849-71d6-40ce-87c6-ed5e588702fd/0/0"
+                .into(),
+            subject: "Opsgenie alert 7ba97e3a-d328-4b5e-8f9a-39e945a3869a escalated by test_esc"
+                .into(),
+            payload: serde_json::from_str(ESCALATE).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn writes_an_escalation_with_missing_fields() {
-    let body = changed(ESCALATE, |v| {
-        v["escalationNotify"]["entity"] = json!("");
-    });
-    let event = one(send(&body, &json!({})));
-    assert!(
-        event
-            .payload
-            .as_str()
-            .unwrap()
-            .contains("Notified: test@ifountain.com\n")
-    );
-
     let event = one(send(r#"{"action": "Escalate"}"#, &json!({})));
-    assert_eq!(
-        event.payload,
-        Value::String("An Opsgenie alert escalated".into())
-    );
+    assert_eq!(event.subject, "An Opsgenie alert escalated");
     assert_eq!(event.dedup_key, "/Escalate////");
-    assert_eq!(event.faq, []);
 }
 
 #[test]

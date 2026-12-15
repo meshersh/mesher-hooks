@@ -8,7 +8,7 @@
 //! `incident` and `incident_note` data) and
 //! <https://docs.pagerduty.com/integrations/webhooks> (the test event).
 
-use mesher_hook_sdk::{Faq, MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -110,20 +110,6 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faqs(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).into(),
-            a: (*a).into(),
-        })
-        .collect()
-}
-
 #[test]
 fn declares_its_inputs_and_events() {
     let mut manifest = serde_json::to_value(manifest()).unwrap();
@@ -136,7 +122,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "pagerduty", "version": "1.0.2", "icon": null,
+            "abiVersion": 1, "name": "pagerduty", "version": "2.0.0", "icon": null,
             "description": "Incidents triggered, acknowledged, escalated, reassigned, reopened and resolved, and notes. Checks X-PagerDuty-Signature.",
             "inputs": [
                 {"name": "secret", "label": "Secret of the PagerDuty webhook subscription", "type": "string", "secret": true, "fromProvider": true, "required": true},
@@ -294,42 +280,20 @@ fn other_event_types_write_nothing() {
     }
 }
 
+// The payload is the webhook exactly as PagerDuty sent it.
 #[test]
 fn an_incident_triggered() {
-    let event = one(handle(&delivery(
-        webhook("incident.triggered", incident_data()),
-        &[],
-    )));
-    assert_eq!(event.name, "incident.triggered");
+    let body = webhook("incident.triggered", incident_data());
+    let event = one(handle(&delivery(&body, &[])));
     assert_eq!(
-        text(&event),
-        "PagerDuty incident #2 triggered: A little bump in the road\n\
-         Service: API Service\n\
-         Urgency: high\n\
-         Priority: P1\n\
-         Assigned to: User 123\n\
-         Escalation policy: Default\n\
-         By: Tenex Engineer\n\
-         https://acme.pagerduty.com/incidents/PGR0VU2"
-    );
-    assert_eq!(
-        event.subject,
-        "PagerDuty #2 triggered: A little bump in the road"
-    );
-    assert_eq!(event.dedup_key, EVENT_ID);
-    assert_eq!(
-        event.faq,
-        faqs(&[
-            (
-                "Which incident?",
-                "https://acme.pagerduty.com/incidents/PGR0VU2"
-            ),
-            ("What is the incident id?", "PGR0VU2"),
-            ("Which service?", "API Service (PF9KMXH)"),
-            ("What is the urgency?", "high"),
-            ("Who is it assigned to?", "User 123"),
-            ("Who did it?", "Tenex Engineer"),
-        ])
+        event,
+        EventOut {
+            name: "incident.triggered".into(),
+            dedup_key: EVENT_ID.into(),
+            subject: "PagerDuty #2 triggered: A little bump in the road".into(),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -341,12 +305,6 @@ fn every_incident_event_is_named_by_its_verb() {
             &[],
         )));
         assert_eq!(event.name, format!("incident.{verb}"));
-        assert!(
-            text(&event).starts_with(&format!(
-                "PagerDuty incident #2 {verb}: A little bump in the road\n"
-            )),
-            "{verb}"
-        );
         assert_eq!(
             event.subject,
             format!("PagerDuty #2 {verb}: A little bump in the road")
@@ -355,53 +313,20 @@ fn every_incident_event_is_named_by_its_verb() {
 }
 
 #[test]
-fn an_incident_reassigned_to_several_by_automation() {
-    let mut data = incident_data();
-    data["assignees"] = json!([
-        {"id": "PTUXL6G", "summary": "User 123", "type": "user_reference"},
-        {"id": "PXPGF42", "summary": null, "type": "user_reference"},
-    ]);
-    data["priority"] = Value::Null;
-    data["service"]["summary"] = Value::Null;
-    let mut body: Value = serde_json::from_str(&webhook("incident.reassigned", data)).unwrap();
-    body["event"]["agent"] = Value::Null;
-    let event = one(handle(&delivery(body.to_string(), &[])));
-    assert_eq!(
-        text(&event),
-        "PagerDuty incident #2 reassigned: A little bump in the road\n\
-         Service: PF9KMXH\n\
-         Urgency: high\n\
-         Assigned to: User 123, PXPGF42\n\
-         Escalation policy: Default\n\
-         https://acme.pagerduty.com/incidents/PGR0VU2"
-    );
-    assert_eq!(event.faq[2], faqs(&[("Which service?", "PF9KMXH")])[0]);
-    assert_eq!(
-        event.faq.last().unwrap(),
-        &faqs(&[("Who is it assigned to?", "User 123, PXPGF42")])[0]
-    );
-}
-
-#[test]
 fn an_incident_with_little_data() {
-    let event = one(handle(&delivery(
-        r#"{"event":{"event_type":"incident.resolved","data":{"id":"PGR0VU2","service":{"summary":"API Service"}}}}"#,
-        &[],
-    )));
+    let body = r#"{"event":{"event_type":"incident.resolved","data":{"id":"PGR0VU2","service":{"summary":"API Service"}}}}"#;
+    let event = one(handle(&delivery(body, &[])));
     assert_eq!(
-        text(&event),
-        "PagerDuty incident PGR0VU2 resolved\nService: API Service"
+        event,
+        EventOut {
+            name: "incident.resolved".into(),
+            // No event id: the delivery's.
+            dedup_key: "w-1".into(),
+            subject: "PagerDuty PGR0VU2 resolved".into(),
+            payload: serde_json::from_str(body).unwrap(),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(event.subject, "PagerDuty PGR0VU2 resolved");
-    assert_eq!(
-        event.faq,
-        faqs(&[
-            ("What is the incident id?", "PGR0VU2"),
-            ("Which service?", "API Service"),
-        ])
-    );
-    // No event id: the delivery's.
-    assert_eq!(event.dedup_key, "w-1");
 
     let mut input = delivery(
         r#"{"event":{"id":"","event_type":"incident.resolved","data":null}}"#,
@@ -409,9 +334,7 @@ fn an_incident_with_little_data() {
     );
     input.request.headers.remove("x-webhook-id");
     let event = one(handle(&input));
-    assert_eq!(text(&event), "PagerDuty incident resolved");
     assert_eq!(event.subject, "PagerDuty resolved");
-    assert_eq!(event.faq, []);
     assert_eq!(event.dedup_key, "");
 }
 
@@ -431,58 +354,32 @@ fn a_long_title_makes_a_short_subject() {
 
 #[test]
 fn a_note_added() {
-    let event = one(handle(&delivery(
-        webhook("incident.annotated", note_data()),
-        &[],
-    )));
-    assert_eq!(event.name, "incident.annotated");
+    let body = webhook("incident.annotated", note_data());
+    let event = one(handle(&delivery(&body, &[])));
     assert_eq!(
-        text(&event),
-        "Tenex Engineer added a note to PagerDuty incident A little bump in the road:\n\
-         I sure am glad we are using PagerDuty!\n\
-         https://acme.pagerduty.com/incidents/PGR0VU2"
-    );
-    assert_eq!(event.subject, "PagerDuty note on A little bump in the road");
-    assert_eq!(event.dedup_key, EVENT_ID);
-    assert_eq!(
-        event.faq,
-        faqs(&[
-            (
-                "Which incident?",
-                "https://acme.pagerduty.com/incidents/PGR0VU2"
-            ),
-            ("What is the incident id?", "PGR0VU2"),
-            ("What is the note id?", "P2LA89X"),
-            ("Who wrote it?", "Tenex Engineer"),
-        ])
+        event,
+        EventOut {
+            name: "incident.annotated".into(),
+            dedup_key: EVENT_ID.into(),
+            subject: "PagerDuty note on A little bump in the road".into(),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
-fn a_trimmed_note_by_automation() {
+fn a_note_on_an_incident_with_no_summary() {
     let mut data = note_data();
-    data["trimmed"] = json!(true);
     data["incident"]["summary"] = Value::Null;
-    let mut body: Value = serde_json::from_str(&webhook("incident.annotated", data)).unwrap();
-    body["event"]["agent"] = Value::Null;
-    let event = one(handle(&delivery(body.to_string(), &[])));
-    assert_eq!(
-        text(&event),
-        "Someone added a note to PagerDuty incident PGR0VU2:\n\
-         I sure am glad we are using PagerDuty!\n\
-         (The note was trimmed: PagerDuty has all of it.)\n\
-         https://acme.pagerduty.com/incidents/PGR0VU2"
-    );
+    let event = one(handle(&delivery(webhook("incident.annotated", data), &[])));
     assert_eq!(event.subject, "PagerDuty note on PGR0VU2");
-    assert_eq!(event.faq.len(), 3, "nobody wrote it");
 
     let event = one(handle(&delivery(
         r#"{"event":{"event_type":"incident.annotated"}}"#,
         &[],
     )));
-    assert_eq!(text(&event), "Someone added a note to PagerDuty incident");
     assert_eq!(event.subject, "PagerDuty note on");
-    assert_eq!(event.faq, []);
 }
 
 #[test]

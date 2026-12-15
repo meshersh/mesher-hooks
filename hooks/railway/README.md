@@ -63,7 +63,6 @@ Every other type (the other deployment statuses, `Automation.reported`) writes n
 | Monitor Triggered | `monitor.triggered` |
 | `Automation.failed` | `automation.failed` |
 
-Each says which workspace, project, environment (and whether it is a PR environment), service and
-deployment it is about, with the severity and time. A deployment event adds its source, branch and
-commit; the others pass on their `details` as Railway sent them, since its docs do not list those
-fields.
+Each event's payload is the webhook as Railway sent it (its `resource`, `details`, `severity`,
+`timestamp`, ...); its subject says what happened, to which service and environment, in which
+project.

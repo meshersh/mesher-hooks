@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -79,16 +79,6 @@ fn rejected(output: &Output, reason: &str) {
     assert!(!output.accept);
     assert_eq!(output.reason, reason);
     assert_eq!(output.events, []);
-}
-
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
 }
 
 /// A body of `type` about the service `api` of `production` in `shop`.
@@ -168,82 +158,38 @@ fn refuses_a_body_that_is_not_json() {
     );
 }
 
+// The payload is the webhook exactly as Railway sent it.
 #[test]
 fn writes_the_docs_example_as_a_failed_deployment() {
     let event = one(send(DOCS_EXAMPLE, &json!({})));
-    assert_eq!(event.name, "deploy.failed");
-    let subject =
-        "Railway: deployment failed for <service name> (<environment name>) in <project name>";
-    assert_eq!(event.subject, mesher_hook_sdk::subject(subject));
     assert_eq!(
-        event.payload,
-        Value::String(
-            [
-                subject,
-                "Workspace: <workspace name> (<workspace id>)",
-                "Project: <project name> (<project id>)",
-                "Environment: <environment name> (<environment id>)",
-                "Service: <service name> (<service id>)",
-                "Deployment: <deployment id>",
-                "Source: GitHub",
-                "Branch: ...",
-                "Commit: ...",
-                "Author: ...",
-                "Message: ...",
-                "Severity: WARNING",
-                "At: 2025-11-21T23:48:42.311Z",
-            ]
-            .join("\n")
-        )
-    );
-    assert_eq!(
-        event.dedup_key,
-        "deploy.failed/<deployment id>/2025-11-21T23:48:42.311Z"
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which project?", "<project name> (<project id>)"),
-            (
-                "Which environment?",
-                "<environment name> (<environment id>)"
+        event,
+        EventOut {
+            name: "deploy.failed".into(),
+            dedup_key: "deploy.failed/<deployment id>/2025-11-21T23:48:42.311Z".into(),
+            subject: mesher_hook_sdk::subject(
+                "Railway: deployment failed for <service name> (<environment name>) in <project name>"
             ),
-            ("Which service?", "<service name> (<service id>)"),
-            ("Which deployment?", "<deployment id>"),
-            ("Which branch?", "..."),
-            ("Which commit?", "..."),
-            ("Who made the commit?", "..."),
-            ("What does the commit say?", "..."),
-            ("How severe is it?", "WARNING"),
-            ("When did it happen?", "2025-11-21T23:48:42.311Z"),
-        ])
+            payload: serde_json::from_str(DOCS_EXAMPLE).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
-fn writes_the_guide_example_with_its_commit() {
+fn writes_the_guide_example() {
     let event = one(send(GUIDE_EXAMPLE, &json!({})));
-    assert_eq!(event.name, "deploy.failed");
     assert_eq!(
-        event.subject,
-        mesher_hook_sdk::subject("Railway: deployment failed for api (production) in my-project")
-    );
-    let Value::String(text) = &event.payload else {
-        panic!("{:?}", event.payload)
-    };
-    for line in [
-        "Project: my-project (...)",
-        "Environment: production (...)",
-        "Branch: main",
-        "Commit: abc123",
-        "Author: octocat",
-        "Message: fix: handle null response",
-    ] {
-        assert!(text.lines().any(|have| have == line), "{line} in {text}");
-    }
-    assert_eq!(
-        event.dedup_key,
-        "deploy.failed/.../2025-11-21T23:48:42.311Z"
+        event,
+        EventOut {
+            name: "deploy.failed".into(),
+            dedup_key: "deploy.failed/.../2025-11-21T23:48:42.311Z".into(),
+            subject: mesher_hook_sdk::subject(
+                "Railway: deployment failed for api (production) in my-project"
+            ),
+            payload: serde_json::from_str(GUIDE_EXAMPLE).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -290,18 +236,15 @@ fn writes_nothing_for_other_types() {
 }
 
 #[test]
-fn passes_on_the_details_of_an_alert() {
+fn writes_an_alert_with_its_details() {
     let details = json!({"threshold": 90, "unit": "%"});
-    let event = one(send(&body("Monitor.triggered", &details), &json!({})));
+    let sent = body("Monitor.triggered", &details);
+    let event = one(send(&sent, &json!({})));
     assert_eq!(
         event.subject,
         mesher_hook_sdk::subject("Railway: monitor triggered for api (production) in shop")
     );
-    let Value::String(text) = &event.payload else {
-        panic!("{:?}", event.payload)
-    };
-    assert!(text.ends_with(&format!("\nDetails: {details}")), "{text}");
-    assert!(!text.contains("Commit"), "{text}");
+    assert_eq!(event.payload, serde_json::from_str::<Value>(&sent).unwrap());
     // An alert's key ends with the 16 hex digits of its details' digest.
     let (key, digest) = event.dedup_key.rsplit_once('/').unwrap();
     assert_eq!(key, "monitor.triggered/d1/2026-12-09T20:00:00.000Z");
@@ -309,13 +252,13 @@ fn passes_on_the_details_of_an_alert() {
         digest.len() == 16 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
         "{digest}"
     );
-    // Details that are empty or not an object add no line.
+    // Details that are empty or not an object add no digest.
     for details in [json!({}), json!("x"), Value::Null] {
         let event = one(send(&body("VolumeAlert.triggered", &details), &json!({})));
-        let Value::String(text) = &event.payload else {
-            panic!("{:?}", event.payload)
-        };
-        assert!(!text.contains("Details"), "{text}");
+        assert_eq!(
+            event.dedup_key,
+            "volume.alert_triggered/d1/2026-12-09T20:00:00.000Z"
+        );
     }
 }
 
@@ -331,10 +274,6 @@ fn a_deployment_without_one_in_resource_is_its_details_id() {
         &json!({}),
     ));
     assert_eq!(event.subject, "Railway: deployment crashed");
-    assert_eq!(
-        event.payload,
-        json!("Railway: deployment crashed\nDeployment: d9\nAt: t")
-    );
     assert_eq!(event.dedup_key, "deploy.crashed/d9/t");
     // An alert's `details.id` is not a deployment.
     let event = one(send(
@@ -407,29 +346,6 @@ fn says_where_with_whatever_names_it_has() {
         "Railway: deployment failed for staging in shop"
     );
     assert_eq!(subject(json!({"project": 1})), "Railway: deployment failed");
-}
-
-#[test]
-fn marks_a_pr_environment() {
-    let event = one(send(
-        &json!({
-            "type": "Deployment.failed",
-            "resource": {"environment": {"id": "e2", "name": "shop-pr-12", "isEphemeral": true}}
-        })
-        .to_string(),
-        &json!({}),
-    ));
-    assert_eq!(
-        event.faq,
-        faq(&[("Which environment?", "shop-pr-12 (e2), a PR environment")])
-    );
-    // A PR environment with no name or id is not said to be one.
-    let event = one(send(
-        &json!({"type": "Deployment.failed", "resource": {"environment": {"isEphemeral": true}}})
-            .to_string(),
-        &json!({}),
-    ));
-    assert_eq!(event.faq, []);
 }
 
 #[test]

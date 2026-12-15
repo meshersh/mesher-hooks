@@ -1,7 +1,7 @@
 [package]
 name = "mesher-hook-stripe"
-description = "The Stripe webhook hook: checks Stripe-Signature and writes events for failed payments, disputes, fraud warnings and subscription changes an agent can act on."
-version = "1.0.0"
+description = "The Stripe webhook hook: checks Stripe-Signature and writes events for failed payments, disputes, fraud warnings and subscription changes, each with the Stripe event as Stripe sent it."
+version = "2.0.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

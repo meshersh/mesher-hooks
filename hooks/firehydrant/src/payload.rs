@@ -20,12 +20,10 @@ pub(crate) struct Webhook {
 }
 
 /// The kind of thing a delivery is about (`resource_type`: `incident`,
-/// `change_event`, `signals_alerts`) and what was done to it (`operation`).
+/// `change_event`, `signals_alerts`).
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Event {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) operation: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) resource_type: String,
 }
@@ -51,29 +49,12 @@ pub(crate) struct Incident {
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) summary: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) description: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) customer_impact_summary: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) current_milestone: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) started_at: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) severity: Level,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) priority: Level,
-    #[serde(rename = "incident_channels", deserialize_with = "nullable")]
-    pub(crate) channels: Vec<Link>,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) conference_bridges: Vec<Link>,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) private_status_page_url: String,
 }
 
-/// An incident's severity or priority: `slug` is what it is called
-/// (`SEV2`, `P3`).
+/// An incident's severity: `slug` is what it is called (`SEV2`).
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Level {
@@ -81,18 +62,8 @@ pub(crate) struct Level {
     pub(crate) slug: String,
 }
 
-/// An incident's chat channel or conference bridge.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub(crate) struct Link {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
-}
-
 /// A Signals alert: `status` is `opened`, `acknowledged`, `resolved` or
-/// `ignored`; `decision` what moved it there (`null` when it was created).
+/// `ignored`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Alert {
@@ -101,13 +72,7 @@ pub(crate) struct Alert {
     #[serde(deserialize_with = "nullable")]
     pub(crate) summary: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) body: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) status: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) decision: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) starts_at: String,
 }
 
 /// A value, or its default when it is `null`.
