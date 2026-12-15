@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -95,21 +95,6 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-/// An event's payload text.
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).into(),
-            a: (*a).into(),
-        })
-        .collect()
-}
-
 #[test]
 fn declares_its_inputs_and_events() {
     let manifest = manifest();
@@ -147,38 +132,15 @@ fn hook_json_describes_this_hook() {
 #[test]
 fn the_docs_new_item_is_a_created_issue() {
     let event = one(delivered(DOCS_NEW_ITEM));
-    assert_eq!(event.name, "issue.created");
     assert_eq!(
-        event.payload,
-        "New Rollbar item: testing aobg98wrwe\n\
-         Item: #4\n\
-         Environment: production\n\
-         Level: error\n\
-         Occurrences: 1\n\
-         Message: testing aobg98wrwe\n\
-         URL: https://rollbar.com/rollbar-acct/frontend-app/items/40"
-    );
-    assert_eq!(event.subject, "New Rollbar item: testing aobg98wrwe");
-    assert_eq!(event.dedup_key, "new_item/272716944/issue.created");
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("What is the item?", "testing aobg98wrwe"),
-            ("What is the item's counter (its number in Rollbar)?", "4"),
-            ("What is the item id?", "272716944"),
-            ("What is the project id?", "90"),
-            ("Which environment?", "production"),
-            ("What level?", "error"),
-            ("How many times has it occurred?", "1"),
-            (
-                "What is the last occurrence's uuid?",
-                "d2036647-e0b7-4cad-bc98-934831b9b6d1"
-            ),
-            (
-                "Where is it?",
-                "https://rollbar.com/rollbar-acct/frontend-app/items/40"
-            ),
-        ])
+        event,
+        EventOut {
+            name: "issue.created".into(),
+            dedup_key: "new_item/272716944/issue.created".into(),
+            subject: "New Rollbar item: testing aobg98wrwe".into(),
+            payload: serde_json::from_str(DOCS_NEW_ITEM).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -188,81 +150,34 @@ fn the_docs_every_occurrence_writes_nothing() {
 }
 
 #[test]
-fn says_the_exception_of_the_last_occurrence() {
-    // The docs' "Every occurrence" item, as a new item.
-    let body = DOCS_OCCURRENCE.replace("\"occurrence\"", "\"new_item\"");
-    let event = one(delivered(&body));
-    assert_eq!(
-        event.payload,
-        "New Rollbar item: ValueError: Test\n\
-         Item: #2\n\
-         Environment: production\n\
-         Level: error\n\
-         Occurrences: 1\n\
-         Exception: ValueError: Test\n\
-         URL: https://rollbar.com/rollbar-acct/frontend-app/items/40"
-    );
-    assert!(
-        event
-            .faq
-            .contains(&faq(&[("What was the exception?", "ValueError: Test")])[0])
-    );
-    let exception = |class: Value, message: Value| {
-        exception(
-            &json!({"last_occurrence": {"body": {"trace": {"exception": {
-                "class": class, "message": message,
-            }}}}}),
-        )
-    };
-    assert_eq!(exception(json!("ValueError"), json!(null)), "ValueError");
-    assert_eq!(exception(json!(null), json!("Test")), "Test");
-    assert_eq!(exception(json!(null), json!(null)), "");
-}
-
-#[test]
 fn the_docs_high_occurrence_rate_is_a_spiking_issue() {
     let event = one(delivered(DOCS_ITEM_VELOCITY));
-    assert_eq!(event.name, "issue.spiking");
     assert_eq!(
-        event.payload,
-        "Rollbar item at a high occurrence rate: testing aobg98wrwe\n\
-         Item: #4\n\
-         Environment: production\n\
-         Level: error\n\
-         Occurrences: 10\n\
-         Rate: 100 occurrences in 5 minutes\n\
-         Message: testing aobg98wrwe\n\
-         URL: https://rollbar.com/rollbar-acct/frontend-app/items/40"
+        event,
+        EventOut {
+            name: "issue.spiking".into(),
+            dedup_key: "item_velocity/272716944/481777744/100/300/issue.spiking".into(),
+            subject: mesher_hook_sdk::subject(
+                "Rollbar item at a high occurrence rate: testing aobg98wrwe"
+            ),
+            payload: serde_json::from_str(DOCS_ITEM_VELOCITY).unwrap(),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(
-        event.subject,
-        mesher_hook_sdk::subject("Rollbar item at a high occurrence rate: testing aobg98wrwe")
-    );
-    assert_eq!(
-        event.dedup_key,
-        "item_velocity/272716944/481777744/100/300/issue.spiking"
-    );
-}
-
-#[test]
-fn a_rate_needs_its_threshold_and_window() {
-    let mut body: Value = serde_json::from_str(DOCS_ITEM_VELOCITY).unwrap();
-    body["data"]["trigger"]["window_size_description"] = json!(null);
-    let event = one(delivered(&body.to_string()));
-    assert!(!text(&event).contains("Rate:"), "{}", event.payload);
 }
 
 #[test]
 fn the_docs_10_nth_occurrence_is_a_milestone() {
     let event = one(delivered(DOCS_EXP_REPEAT_ITEM));
-    assert_eq!(event.name, "issue.milestone");
     assert_eq!(
-        event.subject,
-        "Rollbar item reached 10 occurrences: testing aobg98wrwe"
-    );
-    assert_eq!(
-        event.dedup_key,
-        "exp_repeat_item/272716944/10/issue.milestone"
+        event,
+        EventOut {
+            name: "issue.milestone".into(),
+            dedup_key: "exp_repeat_item/272716944/10/issue.milestone".into(),
+            subject: "Rollbar item reached 10 occurrences: testing aobg98wrwe".into(),
+            payload: serde_json::from_str(DOCS_EXP_REPEAT_ITEM).unwrap(),
+            faq: Vec::new(),
+        }
     );
     // The 100th is another event.
     let body = DOCS_EXP_REPEAT_ITEM.replace("\"occurrences\": 10", "\"occurrences\": 100");
@@ -275,35 +190,17 @@ fn the_docs_10_nth_occurrence_is_a_milestone() {
 #[test]
 fn the_docs_deploy_is_reported() {
     let event = one(delivered(DOCS_DEPLOY));
-    assert_eq!(event.name, "deploy.reported");
     assert_eq!(
-        event.payload,
-        "Rollbar deploy to production: e4b9b7db860b2e5ac799f8c06b9498b71ab270bb\n\
-         Revision: e4b9b7db860b2e5ac799f8c06b9498b71ab270bb\n\
-         Environment: production\n\
-         Comment: deploying webs\n\
-         Deployed by: brian"
-    );
-    assert_eq!(
-        event.subject,
-        mesher_hook_sdk::subject(
-            "Rollbar deploy to production: e4b9b7db860b2e5ac799f8c06b9498b71ab270bb"
-        )
-    );
-    assert_eq!(event.dedup_key, "deploy/187585");
-    assert_eq!(
-        event.faq,
-        faq(&[
-            (
-                "Which revision?",
-                "e4b9b7db860b2e5ac799f8c06b9498b71ab270bb"
+        event,
+        EventOut {
+            name: "deploy.reported".into(),
+            dedup_key: "deploy/187585".into(),
+            subject: mesher_hook_sdk::subject(
+                "Rollbar deploy to production: e4b9b7db860b2e5ac799f8c06b9498b71ab270bb"
             ),
-            ("Which environment?", "production"),
-            ("What is the deploy id?", "187585"),
-            ("What is the project id?", "90"),
-            ("Who deployed?", "brian"),
-            ("What does its comment say?", "deploying webs"),
-        ])
+            payload: serde_json::from_str(DOCS_DEPLOY).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -313,12 +210,8 @@ fn a_deploy_without_an_environment_is_still_reported() {
         &json!({"event_name": "deploy", "data": {"deploy": {"id": 7, "revision": "abc"}}})
             .to_string(),
     ));
-    assert_eq!(event.payload, "Rollbar deploy reported: abc\nRevision: abc");
+    assert_eq!(event.subject, "Rollbar deploy reported: abc");
     assert_eq!(event.dedup_key, "deploy/7");
-    assert_eq!(
-        event.faq,
-        faq(&[("Which revision?", "abc"), ("What is the deploy id?", "7")])
-    );
 }
 
 #[test]
@@ -330,15 +223,15 @@ fn a_reactivated_item_is_unresolved_and_regressed() {
     let events = events(delivered(&body));
     let names: Vec<_> = events.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["issue.unresolved", "issue.regressed"]);
+    // Each carries the whole notification.
+    let sent: Value = serde_json::from_str(&body).unwrap();
     for event in &events {
         assert_eq!(
             event.subject,
             "Rollbar item reactivated: testing aobg98wrwe"
         );
-        assert!(
-            text(event).starts_with("Rollbar item reactivated: testing aobg98wrwe\nItem: #4\n")
-        );
-        assert_eq!(event.faq.len(), 9);
+        assert_eq!(event.payload, sent);
+        assert_eq!(event.faq, []);
     }
     assert_eq!(
         events[0].dedup_key,
@@ -385,26 +278,12 @@ fn an_item_resolved_twice_is_two_events() {
 }
 
 #[test]
-fn reads_a_level_by_name_only() {
-    // The webhook examples carry `level` as a number; the Read API as a name.
-    let body = new_item_as("new_item", |item| {
-        item.as_object_mut().unwrap().remove("last_occurrence");
-    });
-    assert!(!text(&one(delivered(&body))).contains("Level:"));
-    let body = new_item_as("new_item", |item| {
-        item.as_object_mut().unwrap().remove("last_occurrence");
-        item["level"] = json!("critical");
-    });
-    assert!(text(&one(delivered(&body))).contains("\nLevel: critical\n"));
-}
-
-#[test]
 fn an_item_without_a_counter_or_ids_still_writes() {
     let body = json!({"event_name": "new_item", "data": {"item": {"title": "Boom", "id": null}}});
     let event = one(delivered(&body.to_string()));
-    assert_eq!(event.payload, "New Rollbar item: Boom");
+    assert_eq!(event.subject, "New Rollbar item: Boom");
     assert_eq!(event.dedup_key, "new_item//issue.created");
-    assert_eq!(event.faq, faq(&[("What is the item?", "Boom")]));
+    assert_eq!(event.payload, body);
 }
 
 #[test]
@@ -468,24 +347,6 @@ fn reads_strings_and_numbers_as_text() {
     assert_eq!(scalar(&value, "/z"), "");
     assert_eq!(scalar(&value, "/o"), "");
     assert_eq!(scalar(&value, "/missing"), "");
-}
-
-/// A long exception or message is cut, so the event stays well under the
-/// host's 64 KiB; one that fits is whole.
-#[test]
-fn long_texts_are_cut() {
-    let mut body: Value = serde_json::from_str(DOCS_ITEM_VELOCITY).unwrap();
-    let long = format!("{}é", "x".repeat(MAX_TEXT - 1));
-    body["data"]["item"]["last_occurrence"]["body"] =
-        json!({"trace": {"exception": {"message": long}}});
-    let event = one(delivered(&body.to_string()));
-    let cut = format!("{}{CUT}", "x".repeat(MAX_TEXT - 1));
-    assert!(text(&event).contains(&format!("Exception: {cut}")));
-    body["data"]["item"]["last_occurrence"]["body"] = json!({"message": {"body": long}});
-    assert!(text(&one(delivered(&body.to_string()))).contains(&format!("Message: {cut}")));
-    let fits = "y".repeat(MAX_TEXT);
-    body["data"]["item"]["last_occurrence"]["body"] = json!({"message": {"body": fits}});
-    assert!(text(&one(delivered(&body.to_string()))).contains(&format!("Message: {fits}\n")));
 }
 
 /// Two High occurrence rate rules passed by one occurrence are two events.

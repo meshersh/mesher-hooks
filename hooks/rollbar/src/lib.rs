@@ -4,13 +4,14 @@
 
 //! The Rollbar hook: for a project's Webhook notifications (Settings →
 //! Notifications → Webhook), with the hook's token in the URL as the `auth`
-//! query parameter. It writes one event an agent can act on: an item (an
-//! error or message) is new, reactivated, reopened, resolved, at a high
-//! occurrence rate or at its 10th, 100th, 1,000th, … occurrence, or a deploy
-//! was reported. Each says what happened in a few lines, has a subject and
-//! answers the questions an agent asks first. A registration may watch some
-//! environments only; anything else (an "Every occurrence" rule, say) is
-//! accepted and writes nothing.
+//! query parameter. It writes an event when an item (an error or message)
+//! is new, reactivated, reopened, resolved, at a high occurrence rate or at
+//! its 10th, 100th, 1,000th, … occurrence, or when a deploy was reported.
+//! The event's payload is the notification exactly as Rollbar sent it, for
+//! the routes' tools and workflows to read; the hook only names the event
+//! and gives it a subject. A registration may watch some environments only;
+//! anything else (an "Every occurrence" rule, say) is accepted and writes
+//! nothing.
 //!
 //! Rollbar signs nothing: its docs recommend a token of your own "into your
 //! URI like `https://hook.yoursite.com/poke?auth=abc123seekrettttt`" that the
@@ -32,17 +33,15 @@
 //!   `id`, `counter`, `project_id`, `environment`, `title`, `level`,
 //!   `total_occurrences`, `last_activated_timestamp`,
 //!   `last_resolved_timestamp`, `last_muted_timestamp`,
-//!   `activating_occurrence_id` and `last_occurrence_id`. The webhook
-//!   examples carry `level` as a number (40) where the Read API says a
-//!   name, so the level is read from `last_occurrence.level` (`"error"` in
-//!   every example) and from `level` only when it is a name.
+//!   `activating_occurrence_id` and `last_occurrence_id`.
 //! - <https://docs.rollbar.com/docs/notifications>: what each trigger means
 //!   ("Item Reopened": "An error/message is marked Active by a user", "Item
 //!   Reactivated": "occurs again after being marked Resolved").
 //!
 //! An item reactivated is also unresolved, as with the Sentry hook: it
-//! writes `issue.unresolved` and `issue.regressed`, so a route on
-//! `issue.unresolved` hears of every item active again.
+//! writes `issue.unresolved` and `issue.regressed`, each with the whole
+//! notification, so a route on `issue.unresolved` hears of every item active
+//! again.
 //!
 //! Rollbar's docs name no delivery or event id: each dedup key is made of
 //! the event and the item's or deploy's fields that change when the same
@@ -87,13 +86,6 @@ const EVENTS: [(&str, &str, &str); 7] = [
     ),
     ("deploy", "deploy.reported", "A deploy was reported"),
 ];
-
-/// The most of a free text (an exception, a message) an event carries:
-/// Rollbar takes reports up to 1 MB, and a host refuses an event whose
-/// payload and FAQ pass 64 KiB.
-const MAX_TEXT: usize = 4 << 10;
-/// What a text that was cut ends with.
-const CUT: &str = "\n… (cut; the rest is in Rollbar)";
 
 /// What the hook is.
 #[must_use]
@@ -143,26 +135,36 @@ pub fn handle(input: &HandleInput) -> Output {
         return Output::accept(Vec::new());
     };
     let data = body.get("data").unwrap_or(&Value::Null);
-    // Nothing for an environment not watched, or a body without its item
-    // or deploy.
-    let events = if rollbar_event == "deploy" {
+    let deploy = rollbar_event == "deploy";
+    let chosen = if deploy {
         data.get("deploy")
             .filter(|d| d.is_object())
             .and_then(|deploy| deploy_event(input, deploy))
-            .into_iter()
-            .collect()
     } else {
         data.get("item")
             .filter(|i| i.is_object())
-            .map_or_default(|item| {
-                let names = if rollbar_event == "reactivated_item" {
-                    vec!["issue.unresolved", name]
-                } else {
-                    vec![name]
-                };
-                item_events(input, rollbar_event, &names, data, item)
-            })
+            .and_then(|item| item_event(input, rollbar_event, data, item))
     };
+    // Nothing for an environment not watched, or a body without its item
+    // or deploy.
+    let Some((what, key)) = chosen else {
+        return Output::accept(Vec::new());
+    };
+    let event = |name: &str, payload: Value| {
+        let key = if deploy {
+            key.clone()
+        } else {
+            // One delivery, two events (reactivated): a key each.
+            format!("{key}/{name}")
+        };
+        EventOut::new(name, payload).dedup_key(key).subject(&what)
+    };
+    // Each event carries the whole notification.
+    let mut events = Vec::new();
+    if rollbar_event == "reactivated_item" {
+        events.push(event("issue.unresolved", body.clone()));
+    }
+    events.push(event(name, body));
     Output::accept(events)
 }
 
@@ -172,102 +174,31 @@ fn watched(input: &HandleInput, environment: &str) -> bool {
     environments.is_empty() || environments.contains(&environment)
 }
 
-/// The events `names` of an item's notification, if its environment is
-/// watched.
-fn item_events(
+/// The subject of an item's notification and its dedup key without the
+/// event's name, if its environment is watched.
+fn item_event(
     input: &HandleInput,
     rollbar_event: &str,
-    names: &[&str],
     data: &Value,
     item: &Value,
-) -> Vec<EventOut> {
-    let environment = text(item, "/environment");
-    if !watched(input, environment) {
-        return Vec::new();
+) -> Option<(String, String)> {
+    if !watched(input, text(item, "/environment")) {
+        return None;
     }
     let title = text(item, "/title");
-    let id = scalar(item, "/id");
-    let counter = scalar(item, "/counter");
-    let occurrences = scalar(data, "/occurrences");
-    let number = match counter.as_str() {
-        "" => String::new(),
-        counter => format!("#{counter}"),
-    };
     let what = match rollbar_event {
         "new_item" => format!("New Rollbar item: {title}"),
         "reactivated_item" => format!("Rollbar item reactivated: {title}"),
         "reopened_item" => format!("Rollbar item reopened: {title}"),
         "resolved_item" => format!("Rollbar item resolved: {title}"),
         "item_velocity" => format!("Rollbar item at a high occurrence rate: {title}"),
-        _ => format!("Rollbar item reached {occurrences} occurrences: {title}"),
-    };
-    let level = first_name(item, &["/last_occurrence/level", "/level"]);
-    let total = scalar(item, "/total_occurrences");
-    let rate = match (
-        scalar(data, "/trigger/threshold"),
-        text(data, "/trigger/window_size_description"),
-    ) {
-        (threshold, window) if !threshold.is_empty() && !window.is_empty() => {
-            format!("{threshold} occurrences in {window}")
-        }
-        _ => String::new(),
-    };
-    let exception = exception(item);
-    let message = cut(text(item, "/last_occurrence/body/message/body"));
-    let url = text(data, "/url");
-    let mut payload = what.clone();
-    for (label, value) in [
-        ("Item", number.as_str()),
-        ("Environment", environment),
-        ("Level", level),
-        ("Occurrences", total.as_str()),
-        ("Rate", rate.as_str()),
-        ("Exception", exception.as_str()),
-        ("Message", message.as_str()),
-        ("URL", url),
-    ] {
-        if !value.is_empty() {
-            payload.extend(["\n", label, ": ", value]);
-        }
-    }
-    let key = item_key(rollbar_event, &id, data, item);
-    let project = scalar(item, "/project_id");
-    let mut faq = Vec::new();
-    for (q, a) in [
-        ("What is the item?", title),
-        (
-            "What is the item's counter (its number in Rollbar)?",
-            counter.as_str(),
+        _ => format!(
+            "Rollbar item reached {} occurrences: {title}",
+            scalar(data, "/occurrences")
         ),
-        ("What is the item id?", id.as_str()),
-        ("What is the project id?", project.as_str()),
-        ("Which environment?", environment),
-        ("What level?", level),
-        ("How many times has it occurred?", total.as_str()),
-        ("What was the exception?", exception.as_str()),
-        (
-            "What is the last occurrence's uuid?",
-            text(item, "/last_occurrence/uuid"),
-        ),
-        ("Where is it?", url),
-    ] {
-        if !a.is_empty() {
-            faq.push((q, a));
-        }
-    }
-    names
-        .iter()
-        .map(|&name| {
-            // One delivery, two events (reactivated): a key each.
-            let mut event = EventOut::new(name, Value::String(payload.clone()))
-                .dedup_key(format!("{key}/{name}"))
-                .subject(&what);
-            for &(q, a) in &faq {
-                event = event.faq(q, a);
-            }
-            event
-        })
-        .collect()
+    };
+    let key = item_key(rollbar_event, &scalar(item, "/id"), data, item);
+    Some((what, key))
 }
 
 /// The dedup key of an item's notification, from the fields that change
@@ -294,8 +225,9 @@ fn item_key(rollbar_event: &str, id: &str, data: &Value, item: &Value) -> String
     }
 }
 
-/// The event of a deploy's notification, if its environment is watched.
-fn deploy_event(input: &HandleInput, deploy: &Value) -> Option<EventOut> {
+/// The subject and dedup key of a deploy's notification, if its
+/// environment is watched.
+fn deploy_event(input: &HandleInput, deploy: &Value) -> Option<(String, String)> {
     let environment = text(deploy, "/environment");
     if !watched(input, environment) {
         return None;
@@ -305,74 +237,7 @@ fn deploy_event(input: &HandleInput, deploy: &Value) -> Option<EventOut> {
         "" => format!("Rollbar deploy reported: {revision}"),
         environment => format!("Rollbar deploy to {environment}: {revision}"),
     };
-    let id = scalar(deploy, "/id");
-    let comment = text(deploy, "/comment");
-    let by = text(deploy, "/local_username");
-    let mut payload = what.clone();
-    for (label, value) in [
-        ("Revision", revision),
-        ("Environment", environment),
-        ("Comment", comment),
-        ("Deployed by", by),
-    ] {
-        if !value.is_empty() {
-            payload.extend(["\n", label, ": ", value]);
-        }
-    }
-    let mut event = EventOut::new("deploy.reported", Value::String(payload))
-        .dedup_key(format!("deploy/{id}"))
-        .subject(&what);
-    for (q, a) in [
-        ("Which revision?", revision),
-        ("Which environment?", environment),
-        ("What is the deploy id?", id.as_str()),
-        (
-            "What is the project id?",
-            scalar(deploy, "/project_id").as_str(),
-        ),
-        ("Who deployed?", by),
-        ("What does its comment say?", comment),
-    ] {
-        if !a.is_empty() {
-            event = event.faq(q, a);
-        }
-    }
-    Some(event)
-}
-
-/// The last occurrence's exception, as `class: message`, cut to
-/// [`MAX_TEXT`].
-fn exception(item: &Value) -> String {
-    let class = text(item, "/last_occurrence/body/trace/exception/class");
-    let message = text(item, "/last_occurrence/body/trace/exception/message");
-    cut(&match (class, message) {
-        ("", message) => message.to_owned(),
-        (class, "") => class.to_owned(),
-        (class, message) => format!("{class}: {message}"),
-    })
-}
-
-/// `text`, or its first [`MAX_TEXT`] bytes (on a character boundary) and
-/// [`CUT`].
-fn cut(text: &str) -> String {
-    if text.len() <= MAX_TEXT {
-        return text.to_owned();
-    }
-    let mut end = MAX_TEXT;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{CUT}", &text[..end])
-}
-
-/// The first of `pointers` in `value` that is a non-empty string (a
-/// level's name; a number is not).
-fn first_name<'a>(value: &'a Value, pointers: &[&str]) -> &'a str {
-    pointers
-        .iter()
-        .map(|p| text(value, p))
-        .find(|t| !t.is_empty())
-        .unwrap_or_default()
+    Some((what, format!("deploy/{}", scalar(deploy, "/id"))))
 }
 
 /// The string at `pointer` in `value`; empty when it is missing or not a
