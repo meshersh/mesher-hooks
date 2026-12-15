@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -106,14 +106,9 @@ fn rejected(output: &Output, reason: &str) {
 const NO_TOKEN: &str = "X-Hook-Token does not match the token";
 const NOT_JSON: &str = "the body is not JSON: give the webhook the hook's body template";
 
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
+/// `body` parsed: what the event's payload must be.
+fn parsed(body: &str) -> Value {
+    serde_json::from_str(body).unwrap()
 }
 
 /// The acknowledged incident of [`EXAMPLES`].
@@ -144,7 +139,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "betterstack", "version": "1.0.2", "icon": null,
+            "abiVersion": 1, "name": "betterstack", "version": "2.0.0", "icon": null,
             "description": "Incidents: started, acknowledged, resolved (a monitor or heartbeat down or up). Checks the X-Hook-Token custom header.",
             "inputs": [
                 {"name": "token", "label": "Token: the webhook's custom header X-Hook-Token, with the token as its value", "type": "string", "secret": true, "required": true},
@@ -233,85 +228,46 @@ fn the_body_must_be_json() {
     );
 }
 
+// The payload is the body the template rendered, as Better Stack sent it.
 #[test]
 fn a_started_incident() {
-    let event = one(send(&[], &json!({})));
-    assert_eq!(event.name, "incident.started");
     assert_eq!(
-        event.dedup_key,
-        "123456789/started/2020-03-09T17:37:56.662Z"
-    );
-    assert_eq!(event.subject, "Better Stack started: uptime homepage");
-    assert_eq!(
-        event.payload,
-        json!(
-            "Better Stack incident 123456789 started: uptime homepage\n\
-             Cause: Status 404\n\
-             URL: https://uptime.betterstack.com/\n\
-             Started: 2020-03-09T17:37:56.662Z\n\
-             Team: Testing team\n\
-             Link: https://uptime.betterstack.com/team/0/incidents/123456789"
-        )
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which incident?", "123456789"),
-            ("What is the cause?", "Status 404"),
-            ("Which monitor?", "2"),
-            ("What raised it?", "Monitor"),
-            ("Which resource?", "2"),
-            ("Which URL is checked?", "https://uptime.betterstack.com/"),
-            ("Which team?", "Testing team"),
-            (
-                "Where is the incident?",
-                "https://uptime.betterstack.com/team/0/incidents/123456789"
-            ),
-        ])
+        one(send(&[], &json!({}))),
+        EventOut {
+            name: "incident.started".into(),
+            dedup_key: "123456789/started/2020-03-09T17:37:56.662Z".into(),
+            subject: "Better Stack started: uptime homepage".into(),
+            payload: parsed(&filled(&[])),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn an_acknowledged_incident() {
-    let event = one(send(&ACKNOWLEDGED, &json!({})));
-    assert_eq!(event.name, "incident.acknowledged");
     assert_eq!(
-        event.dedup_key,
-        "123456789/acknowledged/2020-03-09T17:40:00Z"
-    );
-    assert_eq!(event.subject, "Better Stack acknowledged: uptime homepage");
-    assert_eq!(
-        event.payload,
-        json!(
-            "Better Stack incident 123456789 acknowledged: uptime homepage (by Jane Doe)\n\
-             Cause: Status 404\n\
-             URL: https://uptime.betterstack.com/\n\
-             Started: 2020-03-09T17:37:56.662Z\n\
-             Acknowledged: 2020-03-09T17:40:00Z\n\
-             Team: Testing team\n\
-             Link: https://uptime.betterstack.com/team/0/incidents/123456789"
-        )
+        one(send(&ACKNOWLEDGED, &json!({}))),
+        EventOut {
+            name: "incident.acknowledged".into(),
+            dedup_key: "123456789/acknowledged/2020-03-09T17:40:00Z".into(),
+            subject: "Better Stack acknowledged: uptime homepage".into(),
+            payload: parsed(&filled(&ACKNOWLEDGED)),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn a_resolved_incident() {
-    let event = one(send(&RESOLVED, &json!({})));
-    assert_eq!(event.name, "incident.resolved");
-    assert_eq!(event.dedup_key, "123456789/resolved/2020-03-09T17:55:00Z");
-    assert_eq!(event.subject, "Better Stack resolved: uptime homepage");
     assert_eq!(
-        event.payload,
-        json!(
-            "Better Stack incident 123456789 resolved: uptime homepage (by Jane Doe)\n\
-             Cause: Status 404\n\
-             URL: https://uptime.betterstack.com/\n\
-             Started: 2020-03-09T17:37:56.662Z\n\
-             Acknowledged: 2020-03-09T17:40:00Z\n\
-             Resolved: 2020-03-09T17:55:00Z\n\
-             Team: Testing team\n\
-             Link: https://uptime.betterstack.com/team/0/incidents/123456789"
-        )
+        one(send(&RESOLVED, &json!({}))),
+        EventOut {
+            name: "incident.resolved".into(),
+            dedup_key: "123456789/resolved/2020-03-09T17:55:00Z".into(),
+            subject: "Better Stack resolved: uptime homepage".into(),
+            payload: parsed(&filled(&RESOLVED)),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -375,20 +331,25 @@ fn numbers_are_read_as_text() {
         event.dedup_key,
         "123456789/started/2020-03-09T17:37:56.662Z"
     );
+    assert_eq!(event.subject, "Better Stack incident 123456789 started");
+    assert_eq!(event.payload, parsed(body));
 }
 
 #[test]
-fn what_the_template_leaves_empty_is_left_out() {
-    let event = one(handle(&delivery(
-        Some(TOKEN),
-        r#"{"status": "Acknowledged"}"#,
-        &json!({}),
-    )));
-    assert_eq!(event.name, "incident.acknowledged");
-    assert_eq!(event.subject, "A Better Stack incident acknowledged");
-    assert_eq!(event.payload, json!("A Better Stack incident acknowledged"));
-    assert_eq!(event.dedup_key, "");
-    assert_eq!(event.faq, []);
+fn a_bare_body_is_named_by_its_status() {
+    let body = json!({"status": "Acknowledged"});
+    assert_eq!(
+        one(handle(
+            &delivery(Some(TOKEN), body.to_string(), &json!({}),)
+        )),
+        EventOut {
+            name: "incident.acknowledged".into(),
+            dedup_key: String::new(),
+            subject: "A Better Stack incident acknowledged".into(),
+            payload: body,
+            faq: Vec::new(),
+        }
+    );
 }
 
 #[test]
