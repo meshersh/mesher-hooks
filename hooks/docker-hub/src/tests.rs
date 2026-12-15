@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -70,16 +70,6 @@ fn rejected(output: &Output, reason: &str) {
 
 const NO_TOKEN: &str = "the URL's token parameter does not match the token";
 
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
-}
-
 /// `body` with `change` applied to its JSON.
 fn changed(body: &str, change: impl FnOnce(&mut Value)) -> String {
     let mut value: Value = serde_json::from_str(body).unwrap();
@@ -91,7 +81,7 @@ fn changed(body: &str, change: impl FnOnce(&mut Value)) -> String {
 fn the_manifest_declares_the_inputs_and_the_event() {
     let manifest = manifest();
     assert_eq!(manifest.name, "docker-hub");
-    assert_eq!(manifest.version, "1.0.0");
+    assert_eq!(manifest.version, "2.0.0");
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let [token, tags] = <[Input; 2]>::try_from(manifest.inputs).unwrap();
     assert!(token.name == "token" && token.secret && token.required);
@@ -128,31 +118,19 @@ fn a_body_that_is_not_a_push_is_turned_away() {
     ignored(&send("{}", &json!({})), "the body has no push_data");
 }
 
+// The payload is the body exactly as Docker Hub sent it.
 #[test]
 fn the_docs_example_is_a_push() {
     let event = one(send(PUSH, &json!({})));
-    assert_eq!(event.name, "image.pushed");
     assert_eq!(
-        event.subject,
-        "Docker Hub: svendowideit/testhook:latest pushed by trustedbuilder"
-    );
-    assert_eq!(
-        event.payload,
-        "Docker Hub: svendowideit/testhook:latest pushed by trustedbuilder\n\
-         Repository: svendowideit/testhook\n\
-         Tag: latest\n\
-         Pusher: trustedbuilder\n\
-         Pushed at (Unix time): 1417566161\n\
-         Visibility: private"
-    );
-    assert_eq!(event.dedup_key, "svendowideit/testhook/latest/1417566161");
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which repository?", "svendowideit/testhook"),
-            ("Which tag?", "latest"),
-            ("Who pushed it?", "trustedbuilder"),
-        ])
+        event,
+        EventOut {
+            name: "image.pushed".into(),
+            dedup_key: "svendowideit/testhook/latest/1417566161".into(),
+            subject: "Docker Hub: svendowideit/testhook:latest pushed by trustedbuilder".into(),
+            payload: serde_json::from_str(PUSH).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -184,28 +162,22 @@ fn a_bare_push_says_what_it_can() {
         event.subject,
         "Docker Hub: acme/api:latest pushed by trustedbuilder"
     );
-    assert!(
-        event
-            .payload
-            .as_str()
-            .unwrap()
-            .ends_with("Pushed at (Unix time): soon\nVisibility: public")
+    assert_eq!(
+        event.payload,
+        serde_json::from_str::<Value>(&public).unwrap()
     );
+    assert_eq!(event.dedup_key, "acme/api/latest/soon");
 
     let bare =
         json!({ "repository": { "name": "api" }, "push_data": { "tag": "v1", "pushed_at": null } });
     let event = one(send(&bare.to_string(), &json!({})));
     assert_eq!(event.subject, "Docker Hub: api:v1 pushed");
-    assert_eq!(
-        event.payload,
-        "Docker Hub: api:v1 pushed\nRepository: api\nTag: v1"
-    );
+    assert_eq!(event.payload, bare);
     // No push time: no key, or two pushes of api:v1 would share one.
     assert_eq!(event.dedup_key, "");
 
     let event = one(send(r#"{"push_data": {"tag": "v2"}}"#, &json!({})));
     assert_eq!(event.subject, "Docker Hub: tag v2 pushed");
-    assert_eq!(event.faq, faq(&[("Which tag?", "v2")]));
 
     let event = one(send(
         r#"{"push_data": {}, "repository": {"repo_name": "a/b"}}"#,
@@ -216,7 +188,6 @@ fn a_bare_push_says_what_it_can() {
     let event = one(send(r#"{"push_data": {}}"#, &json!({})));
     assert_eq!(event.subject, "Docker Hub: an image pushed");
     assert_eq!(event.dedup_key, "");
-    assert_eq!(event.faq, []);
 }
 
 #[test]

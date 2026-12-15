@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "docker-hub",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Images pushed to a Docker Hub repository. Docker Hub signs nothing: checks a token in the webhook's URL, so keep the URL secret.",
   "group": "software",
   "category": "developer-tools",

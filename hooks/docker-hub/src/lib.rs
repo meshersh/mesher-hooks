@@ -13,9 +13,11 @@
 //! who has the URL can send it pushes that did not happen: keep the URL
 //! secret, as a password.
 //!
-//! It writes one event, `image.pushed`, for each push: the repository, the
-//! tag and who pushed it, with a subject and answers to the questions an
-//! agent asks first. A registration may watch some tags only. Docker Hub
+//! It writes one event, `image.pushed`, for each push. The event's payload
+//! is the body exactly as Docker Hub sent it, for the routes' tools and
+//! workflows to read; the hook only names the event and gives it a subject
+//! (the repository, the tag and who pushed it). A registration may watch
+//! some tags only. Docker Hub
 //! sends no delivery id: the dedup key is the repository, the tag and the
 //! push time, so a push posted twice fires once; a push with no time, or
 //! whose key would be over 255 bytes, has none.
@@ -74,12 +76,11 @@ pub fn handle(input: &HandleInput) -> Output {
     if token.is_empty() || !equal(token.as_bytes(), sent.as_bytes()) {
         return Output::reject("the URL's token parameter does not match the token");
     }
-    let body = match serde_json::from_slice::<Body>(&input.request.body) {
-        Ok(body) => body,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not a Docker Hub push");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(sent) = serde_json::from_slice::<Value>(&input.request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(body) = Body::deserialize(&sent) else {
+        return Output::ignore("the body is not a Docker Hub push");
     };
     let Some(push) = &body.push_data else {
         return Output::ignore("the body has no push_data");
@@ -88,7 +89,12 @@ pub fn handle(input: &HandleInput) -> Output {
     if !tags.is_empty() && !tags.iter().any(|tag| glob::matches(tag.trim(), &push.tag)) {
         return Output::accept(Vec::new());
     }
-    Output::accept(vec![body.pushed(push)])
+    let (subject, dedup_key) = body.pushed(push);
+    Output::accept(vec![
+        EventOut::new("image.pushed", sent)
+            .subject(&subject)
+            .dedup_key(dedup_key),
+    ])
 }
 
 /// A webhook's body, as far as the hook reads it. Every field is optional.
@@ -115,7 +121,6 @@ struct Repository {
     repo_name: String,
     namespace: String,
     name: String,
-    is_private: Option<bool>,
 }
 
 /// A number or a string as text; anything else is empty.
@@ -140,8 +145,9 @@ impl Body {
         }
     }
 
-    /// The `image.pushed` event for `push`.
-    fn pushed(&self, push: &Push) -> EventOut {
+    /// The subject of the `image.pushed` event for `push`, and its dedup
+    /// key (empty when it has none).
+    fn pushed(&self, push: &Push) -> (String, String) {
         let repository = self.repository();
         let image = match (repository.as_str(), push.tag.as_str()) {
             ("", "") => "an image".to_owned(),
@@ -149,47 +155,19 @@ impl Body {
             (repository, "") => repository.to_owned(),
             (repository, tag) => format!("{repository}:{tag}"),
         };
-        let mut head = format!("Docker Hub: {image} pushed");
+        let mut subject = format!("Docker Hub: {image} pushed");
         if !push.pusher.is_empty() {
-            head.extend([" by ", &push.pusher]);
+            subject.extend([" by ", &push.pusher]);
         }
         let at = text(&push.pushed_at);
-        let visibility = match self.repository.is_private {
-            Some(true) => "private",
-            Some(false) => "public",
-            None => "",
-        };
-        let mut lines = vec![head.clone()];
-        for (label, value) in [
-            ("Repository", repository.as_str()),
-            ("Tag", &push.tag),
-            ("Pusher", &push.pusher),
-            ("Pushed at (Unix time)", &at),
-            ("Visibility", visibility),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
-        }
-        let mut event =
-            EventOut::new("image.pushed", Value::String(lines.join("\n"))).subject(&head);
         // Without a push time two pushes of a tag would share a key; a
         // repository name (up to 255 characters) and a tag can make it too
         // long for the host.
         let key = [repository.as_str(), &push.tag, &at].join("/");
-        if !at.is_empty() && key.len() <= MAX_DEDUP_KEY {
-            event = event.dedup_key(key);
+        if at.is_empty() || key.len() > MAX_DEDUP_KEY {
+            return (subject, String::new());
         }
-        for (q, a) in [
-            ("Which repository?", repository.as_str()),
-            ("Which tag?", &push.tag),
-            ("Who pushed it?", &push.pusher),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a);
-            }
-        }
-        event
+        (subject, key)
     }
 }
 
