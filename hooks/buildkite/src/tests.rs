@@ -134,12 +134,9 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.reason, reason);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faq<'a>(event: &'a EventOut, q: &str) -> &'a str {
-    &event.faq.iter().find(|faq| faq.q == q).unwrap().a
+/// `body` as JSON: what an event's payload is.
+fn parsed(body: &str) -> Value {
+    serde_json::from_str(body).unwrap()
 }
 
 #[test]
@@ -272,47 +269,35 @@ fn a_body_not_json_or_of_another_shape() {
     }
 }
 
+// The payload is the webhook exactly as Buildkite sent it.
 #[test]
 fn a_build_that_passed() {
     let event = one(handle(&delivery(BUILD, &[])));
-    assert_eq!(event.name, "build.passed");
     assert_eq!(
-        text(&event),
-        "Build #2 passed on `main` @ abcd0b7 in Great Pipeline: Bumping to version 0.2-beta.6\nhttps://buildkite.com/my-great-org/my-pipeline/builds/2\nCreated by Keith Pitt"
-    );
-    assert_eq!(event.subject, "Buildkite Great Pipeline #2 passed on main");
-    assert_eq!(faq(&event, "Which pipeline?"), "great-pipeline");
-    assert_eq!(faq(&event, "Which branch?"), "main");
-    assert_eq!(
-        faq(&event, "Which commit?"),
-        "abcd0b72a1e580e90712cdd9eb26d3fb41cd09c8"
-    );
-    assert_eq!(
-        faq(&event, "Where is the build?"),
-        "https://buildkite.com/my-great-org/my-pipeline/builds/2"
-    );
-    assert_eq!(
-        event.dedup_key,
-        "build f62a1b4d-10f9-4790-bc1c-e2c3a0c80983 passed"
+        event,
+        EventOut {
+            name: "build.passed".into(),
+            dedup_key: "build f62a1b4d-10f9-4790-bc1c-e2c3a0c80983 passed".into(),
+            subject: "Buildkite Great Pipeline #2 passed on main".into(),
+            payload: parsed(BUILD),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn a_build_that_failed_signed() {
-    let body = edit(BUILD, |v| {
-        v["build"]["state"] = json!("failed");
-        v["build"]["message"] = json!("Fix it\n\nLonger body");
-        v["build"]["creator"] = json!(null);
-    });
+    let body = edit(BUILD, |v| v["build"]["state"] = json!("failed"));
     let event = one(handle(&signed(&body, SENT_AT)));
-    assert_eq!(event.name, "build.failed");
     assert_eq!(
-        text(&event),
-        "Build #2 failed on `main` @ abcd0b7 in Great Pipeline: Fix it\nhttps://buildkite.com/my-great-org/my-pipeline/builds/2"
-    );
-    assert_eq!(
-        event.dedup_key,
-        "build f62a1b4d-10f9-4790-bc1c-e2c3a0c80983 failed"
+        event,
+        EventOut {
+            name: "build.failed".into(),
+            dedup_key: "build f62a1b4d-10f9-4790-bc1c-e2c3a0c80983 failed".into(),
+            subject: "Buildkite Great Pipeline #2 failed on main".into(),
+            payload: parsed(&body),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -325,15 +310,11 @@ fn a_build_that_was_canceled() {
     });
     let event = one(handle(&delivery(&body, &[])));
     assert_eq!(event.name, "build.canceled");
-    assert!(
-        text(&event).ends_with("\nCancel reason: maximum_lifetime_reached\nCreated by Keith Pitt"),
-        "{}",
-        text(&event)
-    );
     assert_eq!(
         event.subject,
         "Buildkite Great Pipeline #2 was canceled on main"
     );
+    assert_eq!(event.payload, parsed(&body));
 }
 
 #[test]
@@ -374,36 +355,26 @@ fn a_job_that_failed() {
         v["job"]["exit_status"] = json!(1);
     });
     let event = one(handle(&delivery(&body, &[])));
-    assert_eq!(event.name, "job.failed");
     assert_eq!(
-        text(&event),
-        "Job `RSpec` failed with exit status 1 in build #2 on `main` @ abcd0b7 in Great Pipeline\nhttps://buildkite.com/my-great-org/my-pipeline/builds/2#b63254c0-3271-4a98-8270-7cfbd6c2f14e\nRaw log (REST API): https://api.buildkite.com/v2/organizations/my-great-org/pipelines/my-pipeline/builds/2/jobs/b63254c0-3271-4a98-8270-7cfbd6c2f14e/log.txt"
-    );
-    assert_eq!(event.subject, "Buildkite Great Pipeline #2: RSpec failed");
-    assert_eq!(faq(&event, "Which step?"), "rspec");
-    assert_eq!(
-        faq(&event, "Where are the logs?"),
-        "https://buildkite.com/my-great-org/my-pipeline/builds/2#b63254c0-3271-4a98-8270-7cfbd6c2f14e"
-    );
-    assert_eq!(
-        event.dedup_key,
-        "job b63254c0-3271-4a98-8270-7cfbd6c2f14e failed"
+        event,
+        EventOut {
+            name: "job.failed".into(),
+            dedup_key: "job b63254c0-3271-4a98-8270-7cfbd6c2f14e failed".into(),
+            subject: "Buildkite Great Pipeline #2: RSpec failed".into(),
+            payload: parsed(&body),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
-fn a_job_that_timed_out_unnamed_without_an_exit_status() {
+fn a_job_that_timed_out_unnamed() {
     let body = edit(JOB, |v| {
         v["job"]["state"] = json!("timed_out");
         v["job"]["exit_status"] = json!(null);
         v["job"]["name"] = json!(null);
     });
     let event = one(handle(&delivery(&body, &[])));
-    assert!(
-        text(&event).starts_with("Job `rspec` timed out in build #2 on `main`"),
-        "{}",
-        text(&event)
-    );
     assert_eq!(
         event.subject,
         "Buildkite Great Pipeline #2: rspec timed out"
