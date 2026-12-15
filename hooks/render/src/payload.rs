@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A Render webhook notification as <https://render.com/docs/webhooks.md>
-//! ("Request body") documents it: a thin payload naming the event's type,
-//! when it happened, and in `data` the event's id, its service and, for
-//! some types, a status. A field may be missing or `null`: either reads as
+//! ("Request body") documents it, the fields the hook reads: the event's
+//! type, and in `data` the event's id, its service and, for some types, a
+//! status. A field may be missing or `null`: either reads as
 //! empty.
 
 use serde::{Deserialize, Deserializer};
@@ -16,8 +16,6 @@ use serde::{Deserialize, Deserializer};
 pub(crate) struct Notification {
     #[serde(rename = "type", deserialize_with = "nullable")]
     pub(crate) kind: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) timestamp: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) data: Data,
 }

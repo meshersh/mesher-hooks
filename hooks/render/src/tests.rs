@@ -139,18 +139,6 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faq(event: &EventOut) -> Vec<(&str, &str)> {
-    event
-        .faq
-        .iter()
-        .map(|faq| (faq.q.as_str(), faq.a.as_str()))
-        .collect()
-}
-
 #[test]
 fn the_manifest_says_what_it_takes_and_writes() {
     let manifest = manifest();
@@ -307,32 +295,19 @@ fn other_event_types_and_statuses_write_nothing() {
     }
 }
 
+// The payload is the notification exactly as Render sent it.
 #[test]
 fn a_deploy_succeeded() {
     let event = one(handle(&delivery(DEPLOY_ENDED, &[])));
-    assert_eq!(event.name, "deploy.succeeded");
-    assert_eq!(event.subject, "Render deploy succeeded for my-service");
-    assert_eq!(event.dedup_key, EVENT_ID);
     assert_eq!(
-        text(&event),
-        "Render deploy succeeded for my-service\n\
-         Service: my-service (srv-cukouhrtq21c73e9scng)\n\
-         Event: evt-cuuuses015js70180jk0\n\
-         At: 2025-02-25T16:22:19.979294509Z\n\
-         Details (Render API): https://api.render.com/v1/events/evt-cuuuses015js70180jk0"
-    );
-    assert_eq!(
-        faq(&event),
-        [
-            ("Which service?", "my-service"),
-            ("What is the service id?", SERVICE_ID),
-            ("What is the event id?", EVENT_ID),
-            ("When did it happen?", "2025-02-25T16:22:19.979294509Z"),
-            (
-                "Where are the event's details?",
-                "https://api.render.com/v1/events/evt-cuuuses015js70180jk0"
-            ),
-        ]
+        event,
+        EventOut {
+            name: "deploy.succeeded".into(),
+            dedup_key: EVENT_ID.into(),
+            subject: "Render deploy succeeded for my-service".into(),
+            payload: serde_json::from_str(DEPLOY_ENDED).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -393,20 +368,16 @@ fn a_notification_with_little_data_says_little() {
         event.subject,
         "Render server failed for srv-cukouhrtq21c73e9scng"
     );
-    assert_eq!(
-        text(&event),
-        "Render server failed for srv-cukouhrtq21c73e9scng\n\
-         Service: srv-cukouhrtq21c73e9scng"
-    );
+    assert_eq!(event.payload, body);
     // A name only.
     let body = json!({"type": "server_failed", "data": {"serviceName": "api"}});
     let event = one(handle(&delivery(body.to_string(), &[])));
-    assert_eq!(text(&event), "Render server failed for api\nService: api");
+    assert_eq!(event.subject, "Render server failed for api");
     // Nothing at all, nulls included.
     let body = json!({"type": "service_suspended", "timestamp": null, "data": null});
     let event = one(handle(&delivery(body.to_string(), &[])));
     assert_eq!(event.subject, "Render service suspended");
-    assert_eq!(text(&event), "Render service suspended");
+    assert_eq!(event.payload, body);
     assert_eq!(event.faq, []);
 }
 
