@@ -5,13 +5,13 @@
 //! The Heroku hook: for a Heroku app webhook subscription. It takes a
 //! request whose `Heroku-Webhook-Hmac-SHA256` header is the base64
 //! HMAC-SHA256 of the body under the subscription's secret, and writes one
-//! event an agent can act on, not Heroku's notification as it came: a build
-//! that failed or succeeded, a release that failed or succeeded (its release
-//! phase, when the app has one), or a dyno that crashed. Each says what
-//! happened in a few lines, has a subject and answers the questions an agent
-//! asks first. A registration may watch some apps only; anything else (a
-//! build or release still pending, another entity, another dyno state) is
-//! accepted and writes nothing.
+//! event for a build that failed or succeeded, a release that failed or
+//! succeeded (its release phase, when the app has one), or a dyno that
+//! crashed. The event's payload is the notification exactly as Heroku sent
+//! it, for the routes' tools and workflows to read; the hook only names the
+//! event and gives it a subject. A registration may watch some apps only;
+//! anything else (a build or release still pending, another entity, another
+//! dyno state) is accepted and writes nothing.
 //!
 //! Heroku sends a release's `create` and then one or two `update`s, and the
 //! `create` of a release with no release phase already says `succeeded`:
@@ -41,6 +41,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use hmac::{Hmac, KeyInit, Mac};
 use mesher_hook_sdk::{EventOut, HandleInput, Input, InputType, Manifest, Output, equal, svg_icon};
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use sha2::Sha256;
@@ -93,23 +94,35 @@ pub fn handle(input: &HandleInput) -> Output {
             "Heroku-Webhook-Hmac-SHA256 is not the signature of the body under the secret",
         );
     }
-    let notification = match serde_json::from_slice::<Notification>(&request.body) {
-        Ok(notification) => notification,
-        Err(error) if error.is_data() => return Output::ignore(NOT_A_NOTIFICATION),
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(notification) = Notification::deserialize(&body) else {
+        return Output::ignore(NOT_A_NOTIFICATION);
     };
     let apps = input.input_strs("apps");
-    let out = match notification.resource.as_str() {
-        "build" => data(&notification).map(|d| build(&notification, &d, &apps)),
-        "release" => data(&notification).map(|d| release(&notification, &d, &apps)),
-        "dyno" => data(&notification).map(|d| dyno(&notification, &d, &apps)),
+    let event = match notification.resource.as_str() {
+        "build" => data(&body).map(|d| build(&notification, &d, &apps)),
+        "release" => data(&body).map(|d| release(&notification, &d, &apps)),
+        "dyno" => data(&body).map(|d| dyno(&notification, &d, &apps)),
         // Another entity.
         _ => Ok(None),
     };
-    match out {
-        Ok(out) => Output::accept(out.into_iter().collect()),
+    match event {
+        Ok(Some(Event { name, subject, key })) => Output::accept(vec![
+            EventOut::new(name, body).subject(&subject).dedup_key(key),
+        ]),
+        Ok(None) => Output::accept(Vec::new()),
         Err(reason) => Output::ignore(reason),
     }
+}
+
+/// The name, subject and key against duplicates of the event a
+/// notification stands for.
+struct Event {
+    name: String,
+    subject: String,
+    key: String,
 }
 
 const NOT_A_NOTIFICATION: &str = "the body is not a Heroku app webhook notification";
@@ -127,8 +140,8 @@ fn signed(secret: &[u8], body: &[u8], header: &str) -> bool {
 }
 
 /// A notification's `data` as the resource it is about.
-fn data<T: DeserializeOwned>(notification: &Notification) -> Result<T, &'static str> {
-    T::deserialize(&notification.data).map_err(|_| NOT_A_NOTIFICATION)
+fn data<T: DeserializeOwned>(body: &Value) -> Result<T, &'static str> {
+    T::deserialize(body.get("data").unwrap_or(&Value::Null)).map_err(|_| NOT_A_NOTIFICATION)
 }
 
 /// Whether `app` is one the registration watches.
@@ -138,95 +151,46 @@ fn watched(app: &App, apps: &[&str]) -> bool {
 
 /// The event of a build that failed or succeeded, unless its app is not
 /// watched.
-fn build(notification: &Notification, d: &Build, apps: &[&str]) -> Option<EventOut> {
+fn build(notification: &Notification, d: &Build, apps: &[&str]) -> Option<Event> {
     let status = outcome(&d.status)?;
     if !watched(&d.app, apps) {
         return None;
     }
-    let release = version(d.release.version);
-    let by = or(&d.user.email, &notification.actor.email);
-    let mut text = words(&["Heroku build", &of("of", &d.app), status]);
-    line(&mut text, "Build: ", &d.id);
-    line(&mut text, "Source version: ", &d.source_blob.version);
-    line(&mut text, "Stack: ", &d.stack);
-    line(&mut text, "Release: ", &release);
-    line(&mut text, "By: ", by);
-    line(&mut text, "Output: ", &d.output_stream_url);
-    let out = EventOut::new(format!("build.{status}"), Value::String(text))
-        .subject(&words(&["Heroku build", status, &of("for", &d.app)]))
-        .dedup_key(key("build", &d.id, status, &notification.id));
-    let out = app_faq(out, &d.app);
-    let out = faq(out, "What is the build id?", &d.id);
-    let out = faq(out, "Where is the build output?", &d.output_stream_url);
-    let out = faq(out, "Which source version?", &d.source_blob.version);
-    let out = faq(out, "Which release did it make?", &release);
-    Some(faq(out, "Who started it?", by))
+    Some(Event {
+        name: format!("build.{status}"),
+        subject: words(&["Heroku build", status, &of("for", &d.app)]),
+        key: key("build", &d.id, status, &notification.id),
+    })
 }
 
 /// The event of a release that failed or succeeded, unless its app is not
 /// watched.
-fn release(notification: &Notification, d: &Release, apps: &[&str]) -> Option<EventOut> {
+fn release(notification: &Notification, d: &Release, apps: &[&str]) -> Option<Event> {
     let status = outcome(&d.status)?;
     if !watched(&d.app, apps) {
         return None;
     }
     let name = version(d.version);
-    let by = or(&d.user.email, &notification.actor.email);
-    let what = words(&["Heroku release", &name, &of("of", &d.app), status]);
-    let mut text = titled(&what, &d.description);
-    line(&mut text, "Release: ", &d.id);
-    line(
-        &mut text,
-        "Current: ",
-        match d.current {
-            Some(true) => "yes",
-            Some(false) => "no",
-            None => "",
-        },
-    );
-    line(&mut text, "By: ", by);
-    let out = EventOut::new(format!("release.{status}"), Value::String(text))
-        .subject(&titled(
+    Some(Event {
+        name: format!("release.{status}"),
+        subject: titled(
             &words(&["Heroku release", &name, status, &of("for", &d.app)]),
             &d.description,
-        ))
-        .dedup_key(key("release", &d.id, status, &notification.id));
-    let out = app_faq(out, &d.app);
-    let out = faq(out, "Which release?", &name);
-    let out = faq(out, "What is the release id?", &d.id);
-    let out = faq(out, "What does it change?", &d.description);
-    Some(faq(out, "Who made it?", by))
+        ),
+        key: key("release", &d.id, status, &notification.id),
+    })
 }
 
 /// The event of a dyno that crashed, unless its app is not watched.
-fn dyno(notification: &Notification, d: &Dyno, apps: &[&str]) -> Option<EventOut> {
+fn dyno(notification: &Notification, d: &Dyno, apps: &[&str]) -> Option<Event> {
     if d.state != "crashed" || !watched(&d.app, apps) {
         return None;
     }
-    let exit = d.exit_status.map_or_default(|code| code.to_string());
-    let release = version(d.release.version);
-    let mut text = words(&["Heroku dyno", &d.name, &of("of", &d.app), "crashed"]);
-    line(&mut text, "Exit status: ", &exit);
-    line(&mut text, "Command: ", &d.command);
-    line(&mut text, "Process type: ", &d.kind);
-    line(&mut text, "Size: ", &d.size);
-    line(&mut text, "Release: ", &release);
-    let out = EventOut::new("dyno.crashed", Value::String(text)).subject(&words(&[
-        "Heroku dyno",
-        &d.name,
-        "crashed",
-        &of("on", &d.app),
-    ]));
-    let out = if notification.id.is_empty() {
-        out
-    } else {
-        out.dedup_key(&notification.id)
-    };
-    let out = app_faq(out, &d.app);
-    let out = faq(out, "Which dyno?", &d.name);
-    let out = faq(out, "What was its exit status?", &exit);
-    let out = faq(out, "What command was it running?", &d.command);
-    Some(faq(out, "Which release was it running?", &release))
+    Some(Event {
+        name: "dyno.crashed".to_owned(),
+        subject: words(&["Heroku dyno", &d.name, "crashed", &of("on", &d.app)]),
+        key: notification.id.clone(),
+    })
 }
 
 /// `status` when it is a final one the hook writes an event for.
@@ -249,11 +213,6 @@ fn version(version: Option<u64>) -> String {
     version.map_or_default(|v| format!("v{v}"))
 }
 
-/// `value`, else `fallback` when it is empty.
-fn or<'a>(value: &'a str, fallback: &'a str) -> &'a str {
-    if value.is_empty() { fallback } else { value }
-}
-
 /// `preposition` and the app's name, when it has one.
 fn of(preposition: &str, app: &App) -> String {
     if app.name.is_empty() {
@@ -261,12 +220,6 @@ fn of(preposition: &str, app: &App) -> String {
     } else {
         format!("{preposition} {}", app.name)
     }
-}
-
-/// `out` answering which app it is about.
-fn app_faq(out: EventOut, app: &App) -> EventOut {
-    let out = faq(out, "Which app?", &app.name);
-    faq(out, "What is the app id?", &app.id)
 }
 
 /// The words that are not empty, separated by spaces.
@@ -286,18 +239,6 @@ fn titled(head: &str, title: &str) -> String {
     } else {
         format!("{head}: {title}")
     }
-}
-
-/// `text` with a line of `label` and `value` when there is a value.
-fn line(text: &mut String, label: &str, value: &str) {
-    if !value.is_empty() {
-        text.extend(["\n", label, value]);
-    }
-}
-
-/// `out` with the question `q` answered `a`, when there is an answer.
-fn faq(out: EventOut, q: &str, a: &str) -> EventOut {
-    if a.is_empty() { out } else { out.faq(q, a) }
 }
 
 #[cfg(test)]
