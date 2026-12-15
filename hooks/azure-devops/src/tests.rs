@@ -102,12 +102,9 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.reason, reason);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faq<'a>(event: &'a EventOut, q: &str) -> &'a str {
-    &event.faq.iter().find(|faq| faq.q == q).unwrap().a
+/// `body` parsed, as the payload of an event.
+fn sent(body: &str) -> Value {
+    serde_json::from_str(body).unwrap()
 }
 
 #[test]
@@ -214,26 +211,20 @@ fn a_body_not_json_or_of_another_shape() {
     }
 }
 
+// The payload is the event exactly as Azure DevOps sent it.
 #[test]
 fn a_build_that_succeeded() {
     let event = one(handle(&delivery(BUILD, &[])));
-    assert_eq!(event.name, "build.succeeded");
     assert_eq!(
-        text(&event),
-        "Build 20241202.1 of MainRepo (1) succeeded in FabrikamFiberChat\nhttps://dev.azure.com/FabrikamFiber/e4e4e4e4-ffff-aaaa-bbbb-c5c5c5c5c5c5/_build/results?buildId=2727068\nBranch: main @ a6a6a6a\nRepository: MainRepo\nRequested for Fabrikam Fiber"
+        event,
+        EventOut {
+            name: "build.succeeded".into(),
+            dedup_key: "build/2727068/succeeded".into(),
+            subject: "Azure DevOps MainRepo (1) 20241202.1 succeeded".into(),
+            payload: sent(BUILD),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(
-        event.subject,
-        "Azure DevOps MainRepo (1) 20241202.1 succeeded"
-    );
-    assert_eq!(faq(&event, "Which project?"), "FabrikamFiberChat");
-    assert_eq!(faq(&event, "Which repository?"), "MainRepo");
-    assert_eq!(faq(&event, "Which branch?"), "main");
-    assert_eq!(
-        faq(&event, "Which commit?"),
-        "a6a6a6a6-bbbb-cccc-dddd-e7e7e7e7e7e7"
-    );
-    assert_eq!(event.dedup_key, "build/2727068/succeeded");
 }
 
 #[test]
@@ -263,14 +254,14 @@ fn a_build_that_failed_or_partially_succeeded() {
 
 #[test]
 fn a_minimal_build() {
-    // Resource details to send: the short sample, no links, branch, commit,
-    // repository or requester.
+    // Resource details to send: the short sample, no repository.
     let event = one(handle(&delivery(BUILD_MINIMAL, &[])));
     assert_eq!(event.name, "build.succeeded");
     assert_eq!(
-        text(&event),
-        "Build 20241202.1 of FabrikamFiber CI succeeded in FabrikamFiber\nhttps://dev.azure.com/FabrikamFiber/web/build.aspx?pcguid=e4e4e4e4-ffff-aaaa-bbbb-c5c5c5c5c5c5&builduri=azure-devops%3a%2f%2f%2fBuild%2fBuild%2f2727068"
+        event.subject,
+        "Azure DevOps FabrikamFiber CI 20241202.1 succeeded"
     );
+    assert_eq!(event.payload, sent(BUILD_MINIMAL));
     // No repository: the repository filter does not narrow it.
     one(handle(&delivery(
         BUILD_MINIMAL,
@@ -305,26 +296,22 @@ fn a_stage_that_failed() {
         ("repositories", json!(["other"])),
     ];
     let event = one(handle(&delivery(&body, &filters)));
-    assert_eq!(event.name, "stage.failed");
     assert_eq!(
-        text(&event),
-        "Stage `__default` failed in run 2 of TEST-CI\nhttps://codedev.ms/org/b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2/_build/results?buildId=2"
-    );
-    assert_eq!(
-        event.subject,
-        "Azure DevOps TEST-CI run 2: stage __default failed"
-    );
-    assert_eq!(faq(&event, "Which pipeline?"), "TEST-CI");
-    assert_eq!(
-        event.dedup_key,
-        "stage/2/c2c2c2c2-dddd-eeee-ffff-a3a3a3a3a3a3/failed"
+        event,
+        EventOut {
+            name: "stage.failed".into(),
+            dedup_key: "stage/2/c2c2c2c2-dddd-eeee-ffff-a3a3a3a3a3a3/failed".into(),
+            subject: "Azure DevOps TEST-CI run 2: stage __default failed".into(),
+            payload: sent(&body),
+            faq: Vec::new(),
+        }
     );
     let named = edit(&body, |v| {
         v["resource"]["stage"]["displayName"] = json!("Deploy");
     });
     assert_eq!(
-        faq(&one(handle(&delivery(&named, &[]))), "Which stage?"),
-        "Deploy"
+        one(handle(&delivery(&named, &[]))).subject,
+        "Azure DevOps TEST-CI run 2: stage Deploy failed"
     );
 }
 
@@ -341,52 +328,40 @@ fn other_stages_fire_nothing() {
 #[test]
 fn a_pull_request_created() {
     let event = one(handle(&delivery(PR, &[])));
-    assert_eq!(event.name, "pr.created");
     assert_eq!(
-        text(&event),
-        "Jamal Hartnett created pull request 1 in Fabrikam: my first pull request\n`mytopic` → `main`\nhttps://dev.azure.com/fabrikam/DefaultCollection/_apis/repos/git/repositories/b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2/pullRequests/1\n\n- test2"
+        event,
+        EventOut {
+            name: "pr.created".into(),
+            dedup_key: "pr/b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2/1/created".into(),
+            subject: "Azure DevOps Fabrikam PR 1 created: my first pull request".into(),
+            payload: sent(PR),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(
-        event.subject,
-        "Azure DevOps Fabrikam PR 1 created: my first pull request"
-    );
-    assert_eq!(faq(&event, "Which branch?"), "mytopic");
-    assert_eq!(faq(&event, "Into which branch?"), "main");
-    assert_eq!(
-        event.dedup_key,
-        "pr/b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2/1/created"
-    );
-    let bare = edit(PR, |v| v["resource"]["description"] = json!(null));
-    assert!(text(&one(handle(&delivery(&bare, &[])))).ends_with("/pullRequests/1"));
 }
 
 #[test]
 fn a_pull_request_comment() {
-    // The sample is an edit: last content update after publishing.
     let event = one(handle(&delivery(COMMENT, &[])));
-    assert_eq!(event.name, "pr.commented");
     assert_eq!(
-        text(&event),
-        "Jamal Hartnett edited a comment on pull request 1 in Fabrikam: my first pull request\nhttps://fabrikam.visualstudio.com/DefaultCollection/_git/Fabrikam/pullrequest/1#view=discussion\n\nThis is my comment."
+        event,
+        EventOut {
+            name: "pr.commented".into(),
+            dedup_key:
+                "pr/c2c2c2c2-dddd-eeee-ffff-a3a3a3a3a3a3/1/comment/2/2024-06-17T16:58:33.123889Z"
+                    .into(),
+            subject: "Azure DevOps Fabrikam PR 1 comment: my first pull request".into(),
+            payload: sent(COMMENT),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(
-        event.subject,
-        "Azure DevOps Fabrikam PR 1 comment: my first pull request"
-    );
-    assert_eq!(faq(&event, "Who commented?"), "Jamal Hartnett");
-    assert_eq!(
-        event.dedup_key,
-        "pr/c2c2c2c2-dddd-eeee-ffff-a3a3a3a3a3a3/1/comment/2/2024-06-17T16:58:33.123889Z"
-    );
-    let new = edit(COMMENT, |v| {
-        v["resource"]["comment"]["lastContentUpdatedDate"] = json!("2024-06-17T11:22:33.456789Z");
+    // An edit has a key of its own.
+    let edited = edit(COMMENT, |v| {
+        v["resource"]["comment"]["lastContentUpdatedDate"] = json!("2024-06-18T11:22:33.456789Z");
     });
-    assert!(text(&one(handle(&delivery(&new, &[])))).starts_with("Jamal Hartnett commented on"));
-    let unknown = edit(COMMENT, |v| {
-        v["resource"]["comment"]["lastContentUpdatedDate"] = json!(null);
-    });
-    assert!(
-        text(&one(handle(&delivery(&unknown, &[])))).starts_with("Jamal Hartnett commented on")
+    assert_eq!(
+        one(handle(&delivery(&edited, &[]))).dedup_key,
+        "pr/c2c2c2c2-dddd-eeee-ffff-a3a3a3a3a3a3/1/comment/2/2024-06-18T11:22:33.456789Z"
     );
     let system = edit(COMMENT, |v| {
         v["resource"]["comment"]["commentType"] = json!("system");
@@ -400,15 +375,16 @@ fn a_work_item_created() {
         WORK_ITEM,
         &[("repositories", json!(["other"]))],
     )));
-    assert_eq!(event.name, "workitem.created");
     assert_eq!(
-        text(&event),
-        "Bug 5 created by Jamal Hartnett in FabrikamCloud: Some great new idea!\nhttps://dev.azure.com/fabrikam-fiber-inc/DefaultCollection/_apis/wit/workItems/5\nState: New\nArea: FabrikamCloud\nIteration: FabrikamCloud\\Release 1\\Sprint 1"
+        event,
+        EventOut {
+            name: "workitem.created".into(),
+            dedup_key: "workitem/5/created".into(),
+            subject: "Azure DevOps Bug 5: Some great new idea!".into(),
+            payload: sent(WORK_ITEM),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(event.subject, "Azure DevOps Bug 5: Some great new idea!");
-    assert_eq!(faq(&event, "Which project?"), "FabrikamCloud");
-    assert_eq!(faq(&event, "Which type?"), "Bug");
-    assert_eq!(event.dedup_key, "workitem/5/created");
     none(&handle(&delivery(
         WORK_ITEM,
         &[("projects", json!(["other"]))],
@@ -419,15 +395,12 @@ fn a_work_item_created() {
 fn work_item_fields_as_text() {
     let body = edit(WORK_ITEM, |v| {
         let fields = &mut v["resource"]["fields"];
-        fields["System.CreatedBy"] = json!({"displayName": "Jamal Hartnett", "uniqueName": "j"});
-        fields["System.State"] = json!(2);
-        fields["System.AreaPath"] = json!(null);
-        fields["System.IterationPath"] = json!({});
-        v["resource"]["_links"]["html"] = json!({"href": "https://dev.azure.com/wi/5"});
+        fields["System.WorkItemType"] = json!(2);
+        fields["System.Title"] = json!({"text": "not text"});
     });
     assert_eq!(
-        text(&one(handle(&delivery(&body, &[])))),
-        "Bug 5 created by Jamal Hartnett in FabrikamCloud: Some great new idea!\nhttps://dev.azure.com/wi/5\nState: 2"
+        one(handle(&delivery(&body, &[]))).subject,
+        "Azure DevOps 2 5:"
     );
 }
 
