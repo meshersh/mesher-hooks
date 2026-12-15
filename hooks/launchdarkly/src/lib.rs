@@ -12,10 +12,13 @@
 //! request only when it does, so the webhook must have **Sign this webhook**
 //! checked.
 //!
-//! It writes one event an agent can act on for a feature flag created,
-//! deleted, turned on or off, its targeting changed, and an approval
-//! requested for a change to it, each naming the project, environment and
-//! flag from the entry's resource. Any other change (an environment, a
+//! It writes one event for a feature flag created, deleted, turned on or
+//! off, its targeting changed, and an approval requested for a change to
+//! it. Each event's payload is the entry exactly as LaunchDarkly sent it,
+//! for the routes' tools and workflows to read; the hook only names the
+//! event and gives it a subject naming the flag and environment from the
+//! entry's resource. An entry with several flag changes writes an event for
+//! each, each with the whole entry. Any other change (an environment, a
 //! member, a flag's name or tags, ...) is accepted and writes nothing.
 //!
 //! An entry names the actions it records in `accesses`; the event comes
@@ -116,20 +119,20 @@ pub fn handle(input: &HandleInput) -> Output {
     if !valid_hmac_sha256(secret.as_bytes(), &input.request.body, signature.trim()) {
         return Output::reject("X-LD-Signature does not match the secret");
     }
-    let entry = match serde_json::from_slice::<Entry>(&input.request.body) {
-        Ok(entry) => entry,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not a LaunchDarkly change history entry");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(body) = serde_json::from_slice::<Value>(&input.request.body) else {
+        return Output::reject("the body is not JSON");
     };
-    let mut events = Vec::new();
+    let Ok(entry) = Entry::deserialize(&body) else {
+        return Output::ignore("the body is not a LaunchDarkly change history entry");
+    };
+    // The name, subject and key of each event.
+    let mut found = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     for access in &entry.accesses {
         let Some(resource) = FlagResource::parse(&access.resource) else {
             continue;
         };
-        let Some(kind) = entry.kind_of(&access.action, &resource) else {
+        let Some(kind) = entry.kind_of(&body, &access.action, &resource) else {
             continue;
         };
         // Creating or deleting a flag affects every environment of its
@@ -146,10 +149,29 @@ pub fn handle(input: &HandleInput) -> Output {
             (resource, access.resource.clone())
         };
         if seen.insert((kind.name, specifier.clone())) {
-            events.push(entry.event(kind, &resource, &specifier));
+            found.push(entry.event(kind, &resource, &specifier));
         }
     }
+    // Each event's payload is the whole entry: a copy for each but the
+    // last, which takes it.
+    let mut events = Vec::with_capacity(found.len());
+    let last = found.pop();
+    for (name, subject, key) in found {
+        events.push(event(name, body.clone(), &subject, key));
+    }
+    if let Some((name, subject, key)) = last {
+        events.push(event(name, body, &subject, key));
+    }
     Output::accept(events)
+}
+
+/// The event `name` with `payload`, `subject` and, if any, `key`.
+fn event(name: &str, payload: Value, subject: &str, key: Option<String>) -> EventOut {
+    let event = EventOut::new(name, payload).subject(subject);
+    match key {
+        Some(key) => event.dedup_key(key),
+        None => event,
+    }
 }
 
 /// A change history entry, as far as the hook reads it. Every field is
@@ -162,14 +184,7 @@ struct Entry {
     accesses: Vec<Access>,
     kind: String,
     name: String,
-    description: String,
-    short_description: String,
-    comment: String,
-    member: Member,
-    token: Named,
-    app: Named,
     title_verb: String,
-    current_version: Value,
 }
 
 /// One action on one resource.
@@ -178,22 +193,6 @@ struct Entry {
 struct Access {
     action: String,
     resource: String,
-}
-
-/// The member who made the change.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct Member {
-    email: String,
-    first_name: String,
-    last_name: String,
-}
-
-/// An access token or an authorized application, by its name.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct Named {
-    name: String,
 }
 
 /// A flag resource specifier, `proj/<project>:env/<environment>:flag/<flag>`.
@@ -238,11 +237,11 @@ struct Kind {
 
 impl Entry {
     /// The event `action` on the flag `resource` makes, if any.
-    fn kind_of(&self, action: &str, resource: &FlagResource<'_>) -> Option<Kind> {
+    fn kind_of(&self, body: &Value, action: &str, resource: &FlagResource<'_>) -> Option<Kind> {
         let (name, verb) = match action {
             "createFlag" => ("flag.created", "created"),
             "deleteFlag" => ("flag.deleted", "deleted"),
-            "updateOn" => match self.turned_on(resource.environment) {
+            "updateOn" => match self.turned_on(body, resource.environment) {
                 Some(true) => ("flag.turned_on", "turned on"),
                 Some(false) => ("flag.turned_off", "turned off"),
                 None => ("flag.toggled", "turned on or off"),
@@ -261,10 +260,10 @@ impl Entry {
         })
     }
 
-    /// Whether the flag is now on in `environment`: from `currentVersion`,
-    /// else from the title's verb.
-    fn turned_on(&self, environment: &str) -> Option<bool> {
-        let current = self.current_version["environments"][environment]["on"].as_bool();
+    /// Whether the flag is now on in `environment`: from the entry's
+    /// (`body`'s) `currentVersion`, else from the title's verb.
+    fn turned_on(&self, body: &Value, environment: &str) -> Option<bool> {
+        let current = body["currentVersion"]["environments"][environment]["on"].as_bool();
         current.or_else(|| {
             let verb = self.title_verb.trim();
             if verb.starts_with("turned on") {
@@ -277,67 +276,28 @@ impl Entry {
         })
     }
 
-    /// Who made the change: the member, else the access token, else the
-    /// application.
-    fn by(&self) -> String {
-        let member = &self.member;
-        let name = format!("{} {}", member.first_name.trim(), member.last_name.trim());
-        match (name.trim(), member.email.trim()) {
-            ("", "") if !self.token.name.is_empty() => format!("token {}", self.token.name),
-            ("", "") => self.app.name.clone(),
-            ("", email) => email.to_owned(),
-            (name, "") => name.to_owned(),
-            (name, email) => format!("{name} ({email})"),
-        }
-    }
-
-    /// The event `kind` for the flag `resource` (as `specifier` writes it).
-    fn event(&self, kind: Kind, resource: &FlagResource<'_>, specifier: &str) -> EventOut {
+    /// The name, subject and dedup key (none when it would be too long for
+    /// the host) of the event `kind` for the flag `resource` (as `specifier`
+    /// writes it).
+    fn event(
+        &self,
+        kind: Kind,
+        resource: &FlagResource<'_>,
+        specifier: &str,
+    ) -> (&'static str, String, Option<String>) {
         // `name` is the name of the entry's resource: a flag's only when
         // its `kind` is `flag`.
         let flag = match self.name.trim() {
             name if self.kind == "flag" && !name.is_empty() => name,
             _ => resource.flag,
         };
-        let mut head = format!("LaunchDarkly flag {flag} {}", kind.verb);
+        let mut subject = format!("LaunchDarkly flag {flag} {}", kind.verb);
         if !resource.environment.is_empty() {
-            head.extend([" in ", resource.environment]);
+            subject.extend([" in ", resource.environment]);
         }
-        let change = if self.short_description.trim().is_empty() {
-            self.description.trim()
-        } else {
-            self.short_description.trim()
-        };
-        let by = self.by();
-        let mut lines = vec![head.clone()];
-        for (label, value) in [
-            ("Flag key", resource.flag),
-            ("Project", resource.project),
-            ("Environment", resource.environment),
-            ("By", &by),
-            ("Change", change),
-            ("Comment", self.comment.trim()),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
-        }
-        let mut event = EventOut::new(kind.name, Value::String(lines.join("\n"))).subject(&head);
         let key = [self.id.as_str(), kind.name, specifier].join("/");
-        if key.len() <= MAX_DEDUP_KEY {
-            event = event.dedup_key(key);
-        }
-        for (q, a) in [
-            ("Which flag?", resource.flag),
-            ("Which project?", resource.project),
-            ("Which environment?", resource.environment),
-            ("Who did it?", &by),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a);
-            }
-        }
-        event
+        let key = (key.len() <= MAX_DEDUP_KEY).then_some(key);
+        (kind.name, subject, key)
     }
 }
 

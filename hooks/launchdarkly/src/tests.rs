@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -82,16 +82,6 @@ fn rejected(output: &Output, reason: &str) {
 
 const BAD_SIGNATURE: &str = "X-LD-Signature does not match the secret";
 
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
-}
-
 /// `body` with `change` applied to its JSON.
 fn changed(body: &str, change: impl FnOnce(&mut Value)) -> String {
     let mut value: Value = serde_json::from_str(body).unwrap();
@@ -112,7 +102,7 @@ const RESOURCE: &str = "proj/example-project:env/production:flag/example-flag";
 fn the_manifest_declares_the_secret_and_the_events() {
     let manifest = manifest();
     assert_eq!(manifest.name, "launchdarkly");
-    assert_eq!(manifest.version, "1.0.0");
+    assert_eq!(manifest.version, "2.0.0");
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let [secret] = <[Input; 1]>::try_from(manifest.inputs).unwrap();
     assert!(secret.name == "secret" && secret.secret && secret.required);
@@ -178,36 +168,23 @@ fn the_webhooks_example_is_not_a_flag_change() {
     none(&send(ENVIRONMENT_NAME));
 }
 
+/// The body as JSON.
+fn parsed(body: &str) -> Value {
+    serde_json::from_str(body).unwrap()
+}
+
+// The payload is the entry exactly as LaunchDarkly sent it.
 #[test]
 fn the_flag_example_turns_the_flag_on() {
-    let event = one(send(FLAG_TURNED_ON));
-    assert_eq!(event.name, "flag.turned_on");
     assert_eq!(
-        event.subject,
-        "LaunchDarkly flag Example feature flag turned on in production"
-    );
-    assert_eq!(
-        event.payload,
-        "LaunchDarkly flag Example feature flag turned on in production\n\
-         Flag key: example-flag\n\
-         Project: example-project\n\
-         Environment: production\n\
-         By: Ariel Flores (ariel@acme.com)\n\
-         Change: Example, turning on the flag\n\
-         Comment: This is an automated test"
-    );
-    assert_eq!(
-        event.dedup_key,
-        format!("1234a56b7c89d012345e678f/flag.turned_on/{RESOURCE}")
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which flag?", "example-flag"),
-            ("Which project?", "example-project"),
-            ("Which environment?", "production"),
-            ("Who did it?", "Ariel Flores (ariel@acme.com)"),
-        ])
+        one(send(FLAG_TURNED_ON)),
+        EventOut {
+            name: "flag.turned_on".into(),
+            dedup_key: format!("1234a56b7c89d012345e678f/flag.turned_on/{RESOURCE}"),
+            subject: "LaunchDarkly flag Example feature flag turned on in production".into(),
+            payload: parsed(FLAG_TURNED_ON),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -319,6 +296,10 @@ fn every_flag_resource_of_an_entry_counts_once_per_event() {
         ]
     );
     assert!(events[1].subject.ends_with("in test"));
+    // Each event has the whole entry.
+    for event in &events {
+        assert_eq!(event.payload, parsed(&body));
+    }
 }
 
 #[test]
@@ -344,8 +325,9 @@ fn a_flag_created_in_every_environment_counts_once() {
             .dedup_key
             .ends_with("/proj/other:flag/example-flag")
     );
-    let text = events[0].payload.as_str().unwrap();
-    assert!(!text.contains("Environment"), "{text}");
+    for event in &events {
+        assert_eq!(event.payload, parsed(&body));
+    }
 }
 
 #[test]
@@ -399,45 +381,19 @@ fn flag_resources_are_read_as_specifiers() {
 }
 
 #[test]
-fn a_bare_entry_is_named_by_its_resource_and_who_made_it() {
-    let bare = |who: Value| {
-        let mut body = json!({
-            "_id": "e1",
-            "accesses": [{ "action": "deleteFlag", "resource": "flag/f" }],
-            "description": " Deleted it ",
-        });
-        body.as_object_mut()
-            .unwrap()
-            .extend(who.as_object().cloned().unwrap());
-        one(send(&body.to_string()))
-    };
-    let event = bare(json!({}));
-    assert_eq!(event.subject, "LaunchDarkly flag f deleted");
+fn a_bare_entry_is_named_by_its_resource() {
+    let body = json!({
+        "_id": "e1",
+        "accesses": [{ "action": "deleteFlag", "resource": "flag/f" }],
+    });
     assert_eq!(
-        event.payload,
-        "LaunchDarkly flag f deleted\nFlag key: f\nChange: Deleted it"
+        one(send(&body.to_string())),
+        EventOut {
+            name: "flag.deleted".into(),
+            dedup_key: "e1/flag.deleted/proj/:flag/f".into(),
+            subject: "LaunchDarkly flag f deleted".into(),
+            payload: body,
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(event.dedup_key, "e1/flag.deleted/proj/:flag/f");
-    assert_eq!(event.faq, faq(&[("Which flag?", "f")]));
-
-    for (who, by) in [
-        (json!({ "member": { "email": "a@b.c" } }), "a@b.c"),
-        (json!({ "member": { "firstName": "Ariel" } }), "Ariel"),
-        (
-            json!({ "token": { "name": "DevOps token" } }),
-            "token DevOps token",
-        ),
-        (json!({ "app": { "name": "An app" } }), "An app"),
-    ] {
-        let event = bare(who);
-        assert!(
-            event
-                .payload
-                .as_str()
-                .unwrap()
-                .contains(&format!("By: {by}")),
-            "{event:?}"
-        );
-        assert_eq!(event.faq.last().unwrap().a, by);
-    }
 }
