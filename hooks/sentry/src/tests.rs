@@ -84,7 +84,7 @@ fn none(output: &Output) {
 }
 
 fn rejected(output: &Output, reason: &str) {
-    assert!(!output.accept);
+    assert!(!output.accept, "{output:?}");
     assert_eq!(output.reason, reason);
     assert_eq!(output.events, []);
 }
@@ -148,7 +148,6 @@ fn declares_its_inputs_and_events() {
     );
 }
 
-// Go's TestTheSignatureIsChecked.
 #[test]
 fn the_signature_is_checked() {
     let mut input = delivery("installation", "{}", &[]);
@@ -201,7 +200,6 @@ fn issue(action: &str, assigned_to: &str) -> String {
     )
 }
 
-// Go's TestIssues.
 #[test]
 fn issues() {
     let body = issue("created", "null");
@@ -247,7 +245,6 @@ fn error_event(issue_id: &str, url: &str) -> String {
 const EVENT_URL: &str =
     "https://sentry.io/api/0/projects/acme/front-end/events/bb78c1407cea4519aa397afc059c793d/";
 
-// Go's TestErrors.
 #[test]
 fn errors() {
     let body = format!(
@@ -276,7 +273,6 @@ fn errors() {
     }
 }
 
-// Go's TestIssueAlerts.
 #[test]
 fn issue_alerts() {
     let body = format!(
@@ -301,7 +297,6 @@ fn metric_alert(action: &str) -> String {
     )
 }
 
-// Go's TestMetricAlerts.
 #[test]
 fn metric_alerts() {
     let body = metric_alert("critical");
@@ -341,7 +336,6 @@ fn comment(action: &str) -> String {
     )
 }
 
-// Go's TestComments.
 #[test]
 fn comments() {
     let body = comment("created");
@@ -360,7 +354,7 @@ fn comments() {
 }
 
 #[test]
-fn projects_are_read_as_go_reads_a_list_of_strings() {
+fn projects_that_are_not_strings_are_empty() {
     let body = format!(
         r#"{{"action":"created","data":{{"error":{}}}}}"#,
         error_event(r#""1""#, "")
@@ -382,71 +376,92 @@ fn projects_are_read_as_go_reads_a_list_of_strings() {
 }
 
 #[test]
-fn bodies_are_read_as_go_reads_them() {
-    // Names in any case, ſ for s; a later key wins, and objects merge.
-    let body = r#"{"ACTION":"created","Data":{"ISSUE":{"ſhortId":"S","title":"a","Title":"b","project":{"ſlug":"x"}},"issue":{"culprit":"c","İd":"1","web-url":"w"}}}"#;
-    assert_eq!(
-        one(handle(&delivery("issue", body, &["x"]))).name,
-        "issue.created"
-    );
-    // Keys of no field are skipped, however deep their values.
+fn fields_the_hook_does_not_read_are_skipped_whatever_their_values() {
     let body =
-        r#"{"action":"created","x":{"y":[1,{"z":"]}"}]},"data":{"error":{"title":"t","x":[[]]}}}"#;
+        r#"{"action":"created","x":{"y":[1,{"z":"]}"}]},"data":{"error":{"title":{},"x":[[]]}}}"#;
     assert_eq!(
         one(handle(&delivery("error", body, &[]))).name,
         "error.created"
     );
-    // null leaves a string as it was, and makes a pointer nil.
+    let body = r#"{"action":"created","data":{"triggered_rule":true,"issue":{"shortId":[],"title":40,"project":{"slug":"x"}}}}"#;
+    assert_eq!(
+        one(handle(&delivery("issue", body, &["x"]))).name,
+        "issue.created"
+    );
+    let body = r#"{"action":"critical","data":{"metric_alert":{"alert_rule":{"name":7,"projects":["a"]}}}}"#;
+    one(handle(&delivery("metric_alert", body, &["a"])));
+}
+
+#[test]
+fn keys_name_fields_in_their_own_case_only() {
+    let body = r#"{"ACTION":"created","data":{"issue":{"project":{"slug":"x"}}}}"#;
+    none(&handle(&delivery("issue", body, &[])));
+    let body = r#"{"action":"created","Data":{"issue":{"project":{"slug":"x"}}}}"#;
+    none(&handle(&delivery("issue", body, &[])));
+    let body = r#"{"action":"created","data":{"issue":{"project":{"Slug":"x"}}}}"#;
+    none(&handle(&delivery("issue", body, &["x"])));
+}
+
+#[test]
+fn null_is_empty() {
     none(&handle(&delivery(
         "issue",
-        r#"{"action":"created","data":{"issue":{"title":"x"},"issue":null}}"#,
+        r#"{"action":null,"data":{"issue":{}}}"#,
         &[],
     )));
-    let body = r#"{"action":"created","action":null,"data":{"comment":"x","project_slug":"s","project_slug":null,"issue_id":"7"}}"#;
-    assert_eq!(
-        one(handle(&delivery("comment", body, &["s"]))).name,
-        "comment.created"
-    );
+    none(&handle(&delivery(
+        "issue",
+        r#"{"action":"created","data":null}"#,
+        &[],
+    )));
+    none(&handle(&delivery(
+        "issue",
+        r#"{"action":"created","data":{"issue":null}}"#,
+        &[],
+    )));
     none(&handle(&delivery(
         "comment",
-        r#"{"action":"created","data":{"comment":"x","comment":null}}"#,
+        r#"{"action":"created","data":{"comment":null}}"#,
         &[],
     )));
-    // An id of any value fails nothing.
-    let body = comment("created").replacen(
-        r#""issue_id":100"#,
-        r#""issue_id":1.5e3,"Issue_id":"5","issue_id":null,"group_id":[]"#,
-        1,
-    );
-    assert_eq!(
-        one(handle(&delivery("comment", body, &[]))).name,
-        "comment.created"
-    );
-    // Bytes that are not UTF-8, and lone surrogates, are U+FFFD: still JSON.
-    let body = b"{\"action\":\"created\",\"data\":{\"issue\":{\"title\":\"a\xffb\\ud800c\\udc00d\\ud800\\ud800\\udc00e\xe2\x82f\"}}}";
+    let body = r#"{"action":"created","data":{"issue":{"substatus":null,"project":null}}}"#;
     assert_eq!(
         one(handle(&delivery("issue", body, &[]))).name,
         "issue.created"
     );
-    // A body of null is nothing; another value, or a value of the wrong
-    // type, is not JSON.
-    none(&handle(&delivery("issue", " null ", &[])));
+    let body = r#"{"action":"created","data":{"comment":"x","project_slug":null}}"#;
+    assert_eq!(
+        one(handle(&delivery("comment", body, &[]))).name,
+        "comment.created"
+    );
+    none(&handle(&delivery("comment", body, &["s"])));
+    let body = r#"{"action":"created","data":{"error":{"url":null}}}"#;
+    one(handle(&delivery("error", body, &[])));
+    let body = r#"{"action":"critical","data":{"metric_alert":{"alert_rule":null}}}"#;
+    one(handle(&delivery("metric_alert", body, &[])));
+    let body = r#"{"action":"critical","data":{"metric_alert":{"alert_rule":{"projects":null}}}}"#;
+    one(handle(&delivery("metric_alert", body, &[])));
+    none(&handle(&delivery("metric_alert", body, &["a"])));
+}
+
+#[test]
+fn a_body_that_is_not_a_json_object_of_the_fields_types_is_refused() {
     for body in [
-        "[]",
+        "null",
         r#""x""#,
         "",
         r#"{"action":5}"#,
-        r#"{"action":"created","data":{"error":{"url":[]}}}"#,
         r#"{"action":"created","data":5}"#,
         r#"{"action":"created","data":{"issue":5}}"#,
-        r#"{"action":"created","data":{"comment":"x","comment":5}}"#,
-        r#"{"action":"created","data":{"issue":{"title":40}}}"#,
-        r#"{"action":"created","data":{"issue":{"shortId":[]}}}"#,
-        r#"{"action":"created","data":{"error":{"title":{}}}}"#,
-        r#"{"action":"created","data":{"triggered_rule":true}}"#,
-        r#"{"action":"created","data":{"metric_alert":{"alert_rule":{"name":7}}}}"#,
+        r#"{"action":"created","data":{"issue":{"project":{"slug":1}}}}"#,
+        r#"{"action":"created","data":{"issue":{"substatus":5}}}"#,
+        r#"{"action":"created","data":{"error":{"url":[]}}}"#,
+        r#"{"action":"created","data":{"comment":5}}"#,
+        r#"{"action":"created","data":{"project_slug":5}}"#,
+        r#"{"action":"created","data":{"metric_alert":5}}"#,
         r#"{"action":"created","data":{"metric_alert":{"alert_rule":{"projects":"a"}}}}"#,
         r#"{"action":"created","data":{"metric_alert":{"alert_rule":{"projects":["a",1]}}}}"#,
+        r#"{"action":"created","data":{"metric_alert":{"alert_rule":{"projects":["a",null]}}}}"#,
         "{\"action\":\"created\"}\u{ff}",
     ] {
         rejected(&handle(&delivery("issue", body, &[])), NOT_JSON);
@@ -454,36 +469,39 @@ fn bodies_are_read_as_go_reads_them() {
 }
 
 #[test]
-fn a_later_list_of_projects_decodes_into_what_an_earlier_one_left() {
-    let rule =
-        |projects: &str| format!(r#""metric_alert":{{"alert_rule":{{"projects":{projects}}}}}"#);
-    let alert = |rules: &[&str]| {
-        let rules: Vec<_> = rules.iter().map(|projects| rule(projects)).collect();
-        format!(r#"{{"action":"critical","data":{{{}}}}}"#, rules.join(","))
-    };
-    // The projects the rules leave, then some they do not.
-    for (rules, there, gone) in [
-        (
-            &[
-                r#"["a","b","c"]"#,
-                r#"["x"]"#,
-                r#"["y",null]"#,
-                "[null,null,null,null]",
-            ][..],
-            &["y", "b", "c"][..],
-            &["a", "x"][..],
-        ),
-        (&[r#"["a","b"]"#, "[]", "[null,null]"], &[], &["a", "b"]),
-        (&[r#"["a","b"]"#, "null", "[null]"], &[], &["a", "b"]),
-    ] {
-        for project in there {
-            one(handle(&delivery("metric_alert", alert(rules), &[project])));
-        }
-        for project in gone {
-            none(&handle(&delivery("metric_alert", alert(rules), &[project])));
-        }
-    }
-    none(&handle(&delivery("metric_alert", alert(&["[]"]), &["a"])));
+fn of_keys_given_twice_the_later_wins_whole() {
+    let body = r#"{"action":"deleted","action":"created","data":{"issue":{"project":{"slug":"x"}},"issue":{"substatus":"s"}}}"#;
+    let e = one(handle(&delivery("issue", body, &[])));
+    assert_eq!(e.name, "issue.created");
+    // The earlier issue's project is gone with it.
+    none(&handle(&delivery("issue", body, &["x"])));
+}
+
+#[test]
+fn text_that_is_not_utf8_is_refused() {
+    rejected(
+        &handle(&delivery(
+            "issue",
+            b"{\"action\":\"created\",\"data\":{\"issue\":{\"title\":\"a\xffb\"}}}",
+            &[],
+        )),
+        NOT_JSON,
+    );
+    rejected(
+        &handle(&delivery(
+            "issue",
+            r#"{"action":"created","data":{"issue":{"substatus":"a\ud800b"}}}"#,
+            &[],
+        )),
+        NOT_JSON,
+    );
+}
+
+#[test]
+fn an_empty_list_of_projects_watches_none_of_a_registrations() {
+    let body = r#"{"action":"critical","data":{"metric_alert":{"alert_rule":{"projects":[]}}}}"#;
+    none(&handle(&delivery("metric_alert", body, &["a"])));
+    one(handle(&delivery("metric_alert", body, &[])));
 }
 
 #[test]
@@ -664,19 +682,20 @@ fn unknown_fields_are_skipped() {
 }
 
 #[test]
-fn fields_the_go_hook_skips_fail_nothing() {
-    // A regression whose fields of this hook's own have other shapes: the
-    // Go hook skips them, so the delivery is still taken, as `unresolved`.
-    let mut body: Value = serde_json::from_str(REGRESSED).unwrap();
-    body["data"]["issue"]["substatus"] = json!(5);
-    for (field, value) in [
-        ("activity", json!("a")),
-        ("root_cause", json!([])),
-        ("solution", json!(true)),
-        ("stop", json!("s")),
-    ] {
-        body["data"][field] = value;
+fn seer_and_activity_results_of_any_value_but_null_are_there() {
+    for value in [json!("a"), json!([]), json!(true), json!(5)] {
+        let body = json!({"action": "triggered", "data": {
+            "issue": {"project": {"slug": "web"}},
+            "activity": value,
+        }});
+        one(handle(&delivery("activity_alert", body.to_string(), &[])));
+        for (action, field) in [
+            ("root_cause_completed", "root_cause"),
+            ("solution_completed", "solution"),
+            ("stopped", "stop"),
+        ] {
+            let body = json!({"action": action, "data": {field: value}});
+            one(handle(&delivery("seer", body.to_string(), &[])));
+        }
     }
-    let e = one(handle(&delivery("issue", body.to_string(), &[])));
-    assert_eq!(e.name, "issue.unresolved");
 }

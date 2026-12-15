@@ -44,7 +44,7 @@ fn handles_a_request_on_stdin() {
     assert_eq!(answer["accept"], false);
 }
 
-// Another command is not understood: the hook exits 2, as Go's does.
+// Another command is not understood: the hook exits 2.
 #[test]
 fn refuses_another_command() {
     let output = Command::new(env!("CARGO_BIN_EXE_jira"))

@@ -370,7 +370,7 @@ fn filters() {
     none(&handle(&with(input, "actors", &["z-9"])));
 }
 
-// Go reads an item of a list that is not text as "": a filter of only such
+// An item of a list that is not text reads as "": a filter of only such
 // items is set, and passes nothing.
 #[test]
 fn a_list_item_that_is_not_text_is_empty() {
@@ -689,19 +689,19 @@ fn a_key_without_a_project() {
     none(&handle(&with(input(), "projects", &["ABC"])));
 }
 
-// A body Go cannot decode into the payload is refused.
+// A body that does not decode into the payload is refused.
 #[test]
 fn a_body_of_the_wrong_shape_is_not_json() {
     for body in [
-        "[]",
+        "1",
+        r#""text""#,
         r#"{"issue":"ABC-1"}"#,
-        r#"{"issue":["ABC-1"]}"#,
         r#"{"timestamp":"1"}"#,
         r#"{"issue":{"fields":{"labels":"x"}}}"#,
         r#"{"changelog":{"items":[1]}}"#,
-        // Fields the hook does not use, still of the wrong type.
-        r#"{"issue":{"fields":{"summary":1}}}"#,
-        r#"{"user":{"displayName":1}}"#,
+        r#"{"changelog":{"items":[{"to":10001}]}}"#,
+        r#"{"changelog":{"items":[{"fieldId":["assignee"]}]}}"#,
+        r#"{"webhookEvent":"a","webhookEvent":"b"}"#,
     ] {
         let output = handle(&automation(body));
         assert_eq!(
@@ -710,23 +710,61 @@ fn a_body_of_the_wrong_shape_is_not_json() {
             "{body}"
         );
     }
-    // Any value is read to 10000 levels, as Go reads it, and no deeper.
+    let mut input = automation("");
+    input.request.body = b"{\"webhookEvent\":\"a\xffb\"}".to_vec();
+    let output = handle(&input);
+    assert_eq!(
+        output.reason, "the body is not JSON",
+        "bytes that are not UTF-8"
+    );
+}
+
+// An array stands for an object as serde reads it: its items are the
+// object's fields in order.
+#[test]
+fn an_array_is_read_as_its_fields_in_order() {
+    none(&handle(&automation("[]")));
+    let output = handle(&automation(
+        r#"["","",0,{"accountId":"u-1"},["ABC-1",[null,{"accountId":"a-1"}]]]"#,
+    ));
+    assert_eq!(one(&output).name, ISSUE_SENT);
+}
+
+// A value the hook reads is read 127 levels deep, and no deeper; one it
+// skips may nest deeper, and the payload is then the body as text.
+#[test]
+fn a_body_nested_deep() {
     let deep = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
-    none(&handle(&automation(&format!(r#"{{"x":{}}}"#, deep(9999)))));
-    let output = handle(&automation(&format!(r#"{{"x":{}}}"#, deep(10_000))));
+    let comment = |depth: usize| {
+        format!(
+            r#"{{"webhookEvent":"comment_created","comment":{{"body":{},"author":{{"accountId":"c-1"}}}},"issue":{ISSUE}}}"#,
+            deep(depth)
+        )
+    };
+    // The body's object and the comment's are two of the 127 levels.
+    one(&handle(&webhook(&comment(125))));
+    let output = handle(&webhook(&comment(126)));
     assert_eq!(output.reason, "the body is not JSON");
-    // serde reads JSON 128 levels deep: deeper, the payload is the body as
-    // text.
     let body = format!(
         r#"{{{ACTOR},"issue":{{"key":"ABC-1","fields":{{{MINE},"description":{}}}}}}}"#,
-        deep(9997)
+        deep(10_000)
     );
     let output = handle(&automation(&body));
     assert_eq!(one(&output).payload, Value::String(body));
 }
 
+// Fields the hook does not read may hold anything.
 #[test]
-fn the_manifest_is_the_go_hooks_and_more() {
+fn fields_the_hook_does_not_read_are_skipped() {
+    let body = format!(
+        r#"{{{ACTOR},"issue":{{"key":"ABC-1","fields":{{{MINE},"summary":1}}}},"comment":{{"id":[]}}}}"#
+    );
+    assert_eq!(one(&handle(&automation(&body))).name, ISSUE_SENT);
+    none(&handle(&automation(r#"{"user":{"displayName":1}}"#)));
+}
+
+#[test]
+fn the_manifest() {
     let manifest = manifest();
     assert_eq!(manifest.icon, svg_icon(include_str!("../icon.svg")));
     let mut json = serde_json::to_value(&manifest).unwrap();
@@ -824,19 +862,6 @@ fn an_update_that_assigns() {
     let e = two(&output);
     assert_eq!(e.name, ISSUE_ASSIGNED);
     assert_eq!(e.payload, parsed(ASSIGNED));
-    // A raw value or id of another type than Jira's string fails nothing:
-    // the Go hook never read them.
-    for (to, events) in [("10001", 2), (r#"{"id": 1}"#, 1)] {
-        let odd = ASSIGNED
-            .replace(
-                r#""to": "5b10ac8d82e05b22cc7d4ef5""#,
-                &format!(r#""to": {to}"#),
-            )
-            .replace(r#""fieldId": "assignee""#, r#""fieldId": ["assignee"]"#);
-        let output = handle(&docs(&odd));
-        assert!(output.accept, "{output:?}");
-        assert_eq!(output.events.len(), events, "{output:?}");
-    }
     // Unassigned: only the update.
     let unassigned = ASSIGNED.replace(r#""to": "5b10ac8d82e05b22cc7d4ef5""#, r#""to": null"#);
     assert_ne!(unassigned, ASSIGNED);

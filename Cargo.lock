@@ -460,9 +460,9 @@ dependencies = [
 name = "mesher-hook-jira"
 version = "3.0.0"
 dependencies = [
- "gojson",
  "hook-file",
  "mesher-hook-sdk",
+ "serde",
  "serde_json",
 ]
 
@@ -585,9 +585,9 @@ dependencies = [
 name = "mesher-hook-sentry"
 version = "3.0.0"
 dependencies = [
- "gojson",
  "hook-file",
  "mesher-hook-sdk",
+ "serde",
  "serde_json",
 ]
 
