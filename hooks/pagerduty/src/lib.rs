@@ -5,11 +5,11 @@
 //! The PagerDuty hook: for a PagerDuty V3 webhook subscription. It takes a
 //! request whose `X-PagerDuty-Signature` carries, among its comma-separated
 //! `v1=` signatures, the hex HMAC-SHA256 of the body under the
-//! subscription's secret, and writes one event an agent can act on, not
-//! PagerDuty's payload as it came: an incident triggered, acknowledged,
-//! escalated, reassigned, reopened or resolved, or a note added to one. Each
-//! says what happened in a few lines, has a subject and answers the
-//! questions an agent asks first; the event's `id`, signed with the body,
+//! subscription's secret, and writes one event for an incident triggered,
+//! acknowledged, escalated, reassigned, reopened or resolved, or a note
+//! added to one. The event's payload is the webhook exactly as PagerDuty
+//! sent it, for the routes' tools and workflows to read; the hook only names
+//! the event and gives it a subject. The event's `id`, signed with the body,
 //! keeps a delivery sent twice from firing twice. A registration may watch
 //! some services only; anything else (the test event `pagey.ping`, any
 //! other event type) is accepted and writes nothing.
@@ -36,7 +36,9 @@ use mesher_hook_sdk::{
 };
 use serde_json::Value;
 
-use payload::{Event, Reference, Webhook};
+use serde::Deserialize;
+
+use payload::{Event, Webhook};
 
 mod payload;
 
@@ -98,22 +100,21 @@ pub fn handle(input: &HandleInput) -> Output {
             "X-PagerDuty-Signature has no v1 signature of the body under the secret",
         );
     }
-    let webhook = match serde_json::from_slice::<Webhook>(&request.body) {
-        Ok(webhook) => webhook,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not a PagerDuty V3 webhook event");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(webhook) = Webhook::deserialize(&body) else {
+        return Output::ignore("the body is not a PagerDuty V3 webhook event");
     };
     let event = &webhook.event;
     let services = input.input_strs("services");
-    let out = match event.kind.strip_prefix("incident.") {
+    let picked = match event.kind.strip_prefix("incident.") {
         Some("annotated") => note(event, &services),
         Some(verb) if INCIDENT_VERBS.contains(&verb) => incident(verb, event, &services),
         // The test event, another event type, or a service not watched.
         _ => None,
     };
-    let Some(out) = out else {
+    let Some((name, subject)) = picked else {
         return Output::accept(Vec::new());
     };
     // The event's id is signed with the body; the delivery's id, which
@@ -123,7 +124,9 @@ pub fn handle(input: &HandleInput) -> Output {
     } else {
         &event.id
     };
-    Output::accept(vec![out.dedup_key(key)])
+    Output::accept(vec![
+        EventOut::new(name, body).subject(&subject).dedup_key(key),
+    ])
 }
 
 /// Whether one of the `v1` signatures in `header`, comma-separated as
@@ -145,9 +148,9 @@ fn signed(secret: &[u8], body: &[u8], header: &str) -> bool {
         })
 }
 
-/// The event of an incident's `incident.<verb>`, unless its service is not
-/// watched.
-fn incident(verb: &str, event: &Event, services: &[&str]) -> Option<EventOut> {
+/// The name and subject of an incident's `incident.<verb>`, unless its
+/// service is not watched.
+fn incident(verb: &str, event: &Event, services: &[&str]) -> Option<(String, String)> {
     let d = &event.data;
     if !services.is_empty() && !services.contains(&d.service.id.as_str()) {
         return None;
@@ -155,65 +158,23 @@ fn incident(verb: &str, event: &Event, services: &[&str]) -> Option<EventOut> {
     let name = d
         .number
         .map_or_else(|| d.id.clone(), |number| format!("#{number}"));
-    let what = words(&["PagerDuty incident", &name, verb]);
-    let assignees = d
-        .assignees
-        .iter()
-        .map(Reference::name)
-        .collect::<Vec<_>>()
-        .join(", ");
-    let by = event.agent.name();
-    let mut text = titled(&what, &d.title);
-    line(&mut text, "Service: ", d.service.name());
-    line(&mut text, "Urgency: ", &d.urgency);
-    line(&mut text, "Priority: ", d.priority.name());
-    line(&mut text, "Assigned to: ", &assignees);
-    line(&mut text, "Escalation policy: ", d.escalation_policy.name());
-    line(&mut text, "By: ", by);
-    line(&mut text, "", &d.html_url);
-    let service = match (d.service.summary.as_str(), d.service.id.as_str()) {
-        ("", id) => id.to_owned(),
-        (summary, "") => summary.to_owned(),
-        (summary, id) => format!("{summary} ({id})"),
-    };
-    let out = EventOut::new(format!("incident.{verb}"), Value::String(text))
-        .subject(&titled(&words(&["PagerDuty", &name, verb]), &d.title));
-    let out = faq(out, "Which incident?", &d.html_url);
-    let out = faq(out, "What is the incident id?", &d.id);
-    let out = faq(out, "Which service?", &service);
-    let out = faq(out, "What is the urgency?", &d.urgency);
-    let out = faq(out, "Who is it assigned to?", &assignees);
-    Some(faq(out, "Who did it?", by))
+    Some((
+        format!("incident.{verb}"),
+        titled(&words(&["PagerDuty", &name, verb]), &d.title),
+    ))
 }
 
-/// The event of a note added to an incident. A note's data names its
-/// incident but not the incident's service, so a registration that watches
-/// some services only takes no note.
-fn note(event: &Event, services: &[&str]) -> Option<EventOut> {
+/// The name and subject of a note added to an incident. A note's data
+/// names its incident but not the incident's service, so a registration
+/// that watches some services only takes no note.
+fn note(event: &Event, services: &[&str]) -> Option<(String, String)> {
     if !services.is_empty() {
         return None;
     }
-    let d = &event.data;
-    let on = d.incident.name();
-    let who = match event.agent.name() {
-        "" => "Someone",
-        who => who,
-    };
-    let mut text = words(&[who, "added a note to PagerDuty incident", on]);
-    if !d.content.is_empty() {
-        text.push_str(":\n");
-        text.push_str(&d.content);
-    }
-    if d.trimmed {
-        text.push_str("\n(The note was trimmed: PagerDuty has all of it.)");
-    }
-    line(&mut text, "", &d.incident.html_url);
-    let out = EventOut::new("incident.annotated", Value::String(text))
-        .subject(&words(&["PagerDuty note on", on]));
-    let out = faq(out, "Which incident?", &d.incident.html_url);
-    let out = faq(out, "What is the incident id?", &d.incident.id);
-    let out = faq(out, "What is the note id?", &d.id);
-    Some(faq(out, "Who wrote it?", event.agent.name()))
+    Some((
+        "incident.annotated".to_owned(),
+        words(&["PagerDuty note on", event.data.incident.name()]),
+    ))
 }
 
 /// The words that are not empty, separated by spaces.
@@ -233,20 +194,6 @@ fn titled(head: &str, title: &str) -> String {
     } else {
         format!("{head}: {title}")
     }
-}
-
-/// `text` with a line of `label` and `value` when there is a value.
-fn line(text: &mut String, label: &str, value: &str) {
-    if !value.is_empty() {
-        text.push('\n');
-        text.push_str(label);
-        text.push_str(value);
-    }
-}
-
-/// `out` with the question `q` answered `a`, when there is an answer.
-fn faq(out: EventOut, q: &str, a: &str) -> EventOut {
-    if a.is_empty() { out } else { out.faq(q, a) }
 }
 
 #[cfg(test)]
