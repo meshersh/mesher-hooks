@@ -32,9 +32,8 @@
 //! as it does the update. Each of the events of one update has the whole
 //! body as its payload.
 //!
-//! The `site` input, which named the issue's link in the event's text, is
-//! still declared so that registrations that set it keep working, but the
-//! hook no longer reads it.
+//! 2.0.0 dropped the `site` input: it only named the issue's link in the
+//! event's text, and a host drops the value a registration kept for it.
 
 mod adf;
 mod go;
@@ -158,13 +157,6 @@ pub fn manifest() -> Manifest {
                 InputType::String,
             )
             .placeholder("/agent"),
-        )
-        .input(
-            Input::string(
-                "site",
-                "Jira site, for the issue's link; an Automation rule's request does not name it",
-            )
-            .placeholder("https://acme.atlassian.net"),
         )
         .event(
             ISSUE_SENT,

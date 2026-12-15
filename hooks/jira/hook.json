@@ -132,12 +132,6 @@
       "placeholder": "/agent",
       "type": "array",
       "items": "string"
-    },
-    {
-      "name": "site",
-      "label": "Jira site, for the issue's link; an Automation rule's request does not name it",
-      "placeholder": "https://acme.atlassian.net",
-      "type": "string"
     }
   ],
   "events": [

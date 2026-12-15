@@ -475,22 +475,6 @@ fn dedup_key() {
     assert_eq!(one(&handle(&input)).dedup_key, "x".repeat(255));
 }
 
-// The registration's site no longer names anything: it is still taken.
-#[test]
-fn the_site_is_not_read() {
-    let body =
-        format!(r#"{{{ACTOR},"issue":{{"key":"ABC-1","fields":{{"summary":"S",{MINE}}}}}}}"#);
-    let mut input = automation(&body);
-    input
-        .inputs
-        .insert("site".into(), json!("https://acme.atlassian.net"));
-    let output = handle(&input);
-    let e = one(&output);
-    assert_eq!(e.subject, "Jira issue ABC-1: S");
-    assert_eq!(e.payload, parsed(&body));
-    assert_eq!(e.dedup_key, "");
-}
-
 // Jira sends a comment twice: as comment_created and as a jira:issue_updated
 // of type issue_commented, changing nothing. Only the first starts a task.
 #[test]
@@ -772,7 +756,6 @@ fn the_manifest_is_the_go_hooks_and_more() {
                 {"name": "ignore", "label": "Ignore: Jira account ids whose own changes and comments never fire, such as the agent's", "placeholder": "712020:5c8f3d2a-9b1e-4c6d-8f7a-2e4b6d8a0c1f", "type": "array", "items": "string"},
                 {"name": "fields", "label": "Changed fields; an update must change one (empty is any change)", "placeholder": "status, assignee", "type": "array", "items": "string"},
                 {"name": "commentKeywords", "label": "Comment keywords; a comment must contain one (empty is any comment)", "placeholder": "/agent", "type": "array", "items": "string"},
-                {"name": "site", "label": "Jira site, for the issue's link; an Automation rule's request does not name it", "placeholder": "https://acme.atlassian.net", "type": "string"},
             ],
             "events": [
                 {"name": "jira.issue.sent", "description": "An Automation rule sent an issue, such as from a manual \"Send to AgentRQ\" action"},
