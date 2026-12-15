@@ -4,6 +4,7 @@ Writes an event when a Rollbar item (an error or message) is new, reopened,
 reactivated, resolved, at a high occurrence rate or at its 10th, 100th,
 1,000th, … occurrence, or when a deploy is reported, from a project's
 [webhook notifications](https://docs.rollbar.com/docs/webhooks).
+Each event's payload is the notification as Rollbar sent it.
 
 ## Setting it up
 
@@ -37,4 +38,3 @@ Rollbar's docs name no delivery id, so each event's dedup key is made of the
 item's or deploy's fields that change when the same thing happens again.
 A high occurrence rate's key also holds its rule (`trigger.threshold` and
 `trigger.window_size`), so two rules passed by one occurrence are two events.
-A long exception or message is cut to 4 KiB in the event.

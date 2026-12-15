@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -103,38 +103,6 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-/// An event's payload text.
-fn text_of(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).into(),
-            a: (*a).into(),
-        })
-        .collect()
-}
-
-/// The docs' error as a payload, under the line `what`.
-fn error_payload(what: &str) -> String {
-    format!(
-        "{what}\n\
-         Project: My Test Project\n\
-         Error: NoMethodError: Unable to connect to database.\n\
-         Context: auth/session#create\n\
-         Severity: error\n\
-         Status: open\n\
-         Release stage: staging\n\
-         App version: 1.1.3\n\
-         Trigger: 1000th exception\n\
-         By: Example User\n\
-         URL: https://app.bugsnag.com/my-company/my-test-project/errors/56b9ca7f17025f8756f69054?event_id=56b9ca7f17025f8756f69054"
-    )
-}
-
 const ERROR_TITLE: &str = "NoMethodError: Unable to connect to database.";
 
 #[test]
@@ -185,55 +153,37 @@ fn the_docs_example_every_time_an_error_occurs_writes_nothing() {
 
 #[test]
 fn a_new_error_is_a_created_issue() {
-    let event = one(delivered(&error_body("firstException", "")));
-    assert_eq!(event.name, "issue.created");
+    let body = error_body("firstException", "");
+    let event = one(delivered(&body));
     assert_eq!(
-        text_of(&event),
-        error_payload(&format!("New BugSnag error: {ERROR_TITLE}"))
-    );
-    assert_eq!(
-        event.subject,
-        mesher_hook_sdk::subject(&format!("New BugSnag error: {ERROR_TITLE}"))
-    );
-    assert_eq!(
-        event.dedup_key,
-        "firstException/56b9ca7f17025f8756f69054/staging/issue.created"
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which project?", "My Test Project"),
-            ("What was the exception?", ERROR_TITLE),
-            ("What is the error id?", "56b9ca7f17025f8756f69054"),
-            ("What is the event id?", "56b9ca7f17025f8756f69054"),
-            ("Where in the app did it happen?", "auth/session#create"),
-            (
-                "Which request URL?",
-                "http://localhost:3000/admin/raise_exception"
-            ),
-            ("Which release stage?", "staging"),
-            ("Which app version?", "1.1.3"),
-            ("Who is it assigned to?", "assigned.user@example.com"),
-            ("Who did it?", "Example User"),
-            (
-                "Where is it?",
-                "https://app.bugsnag.com/my-company/my-test-project/errors/56b9ca7f17025f8756f69054?event_id=56b9ca7f17025f8756f69054"
-            ),
-        ])
+        event,
+        EventOut {
+            name: "issue.created".into(),
+            dedup_key: "firstException/56b9ca7f17025f8756f69054/staging/issue.created".into(),
+            subject: mesher_hook_sdk::subject(&format!("New BugSnag error: {ERROR_TITLE}")),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn an_error_reopened_automatically_is_unresolved_and_regressed() {
-    let events = events(delivered(&error_body("reopened", "")));
+    let body = error_body("reopened", "");
+    let events = events(delivered(&body));
     let names: Vec<_> = events.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["issue.unresolved", "issue.regressed"]);
+    // Each carries the whole notification.
+    let sent: Value = serde_json::from_str(&body).unwrap();
     for event in &events {
-        assert!(
-            text_of(event).starts_with("BugSnag error reopened automatically: NoMethodError"),
-            "{}",
-            text_of(event)
+        assert_eq!(event.payload, sent);
+        assert_eq!(
+            event.subject,
+            mesher_hook_sdk::subject(&format!(
+                "BugSnag error reopened automatically: {ERROR_TITLE}"
+            ))
         );
+        assert_eq!(event.faq, []);
     }
     assert_eq!(
         events[0].dedup_key,
@@ -250,14 +200,19 @@ fn a_collaborators_state_change_is_its_event() {
         ("snoozed", "issue.archived", "BugSnag error snoozed"),
         ("ignored", "issue.archived", "BugSnag error ignored"),
     ] {
-        let event = one(delivered(&error_body("errorStateManualChange", state)));
-        assert_eq!(event.name, name);
-        assert_eq!(
-            text_of(&event),
-            error_payload(&format!("{what}: {ERROR_TITLE}"))
-        );
+        let body = error_body("errorStateManualChange", state);
+        let event = one(delivered(&body));
         // No key: the same change may come again (fixed, reopened, fixed).
-        assert_eq!(event.dedup_key, "");
+        assert_eq!(
+            event,
+            EventOut {
+                name: name.into(),
+                dedup_key: String::new(),
+                subject: mesher_hook_sdk::subject(&format!("{what}: {ERROR_TITLE}")),
+                payload: serde_json::from_str(&body).unwrap(),
+                faq: Vec::new(),
+            }
+        );
     }
     // A snooze cancelled, an error unignored: the docs don't say what the
     // error is then.
@@ -270,22 +225,35 @@ fn a_collaborators_state_change_is_its_event() {
 fn frequent_errors_milestones_and_comments() {
     let event = one(delivered(&error_body("errorEventFrequency", "")));
     assert_eq!(event.name, "issue.spiking");
-    assert!(text_of(&event).starts_with("BugSnag error occurring frequently: NoMethodError"));
+    assert_eq!(
+        event.subject,
+        mesher_hook_sdk::subject(&format!(
+            "BugSnag error occurring frequently: {ERROR_TITLE}"
+        ))
+    );
     assert_eq!(
         event.dedup_key,
         "errorEventFrequency/56b9ca7f17025f8756f69054/56b9ca7f17025f8756f69054/issue.spiking"
     );
     let event = one(delivered(&error_body("powerTen", "")));
     assert_eq!(event.name, "issue.milestone");
-    assert!(text_of(&event).starts_with("BugSnag error milestone: NoMethodError"));
-    let event = one(delivered(&error_body("comment", "")));
-    assert_eq!(event.name, "comment.created");
     assert_eq!(
-        text_of(&event),
-        error_payload(&format!("New BugSnag comment: {ERROR_TITLE}"))
+        event.subject,
+        mesher_hook_sdk::subject(&format!("BugSnag error milestone: {ERROR_TITLE}"))
     );
+    let body = error_body("comment", "");
+    let event = one(delivered(&body));
     // Its text is not documented, so two comments look alike: no key.
-    assert_eq!(event.dedup_key, "");
+    assert_eq!(
+        event,
+        EventOut {
+            name: "comment.created".into(),
+            dedup_key: String::new(),
+            subject: mesher_hook_sdk::subject(&format!("New BugSnag comment: {ERROR_TITLE}")),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
+        }
+    );
 }
 
 #[test]
@@ -308,29 +276,20 @@ fn names_an_error_by_its_class_or_message() {
 
 #[test]
 fn a_project_spike() {
-    let event = one(delivered(&body(
+    let sent = body(
         &json!({"type": "projectSpiking", "message": "Spike", "rate": 5000}),
         &["error", "release", "user", "comment"],
-    )));
-    assert_eq!(event.name, "project.spiking");
-    assert_eq!(
-        text_of(&event),
-        "BugSnag project My Test Project is spiking\n\
-         Events: 5000\n\
-         Trigger: Spike\n\
-         URL: https://app.bugsnag.com/my-company/my-test-project"
     );
-    assert_eq!(event.dedup_key, "");
+    let event = one(delivered(&sent));
     assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which project?", "My Test Project"),
-            ("What is the project id?", "56b9ca7f17025f8756f69054"),
-            (
-                "Where is it?",
-                "https://app.bugsnag.com/my-company/my-test-project"
-            ),
-        ])
+        event,
+        EventOut {
+            name: "project.spiking".into(),
+            dedup_key: String::new(),
+            subject: "BugSnag project My Test Project is spiking".into(),
+            payload: serde_json::from_str(&sent).unwrap(),
+            faq: Vec::new(),
+        }
     );
     // A spike names no release stage: it passes that filter.
     one(handle(&request(
@@ -344,26 +303,21 @@ fn a_project_spike() {
 
 #[test]
 fn a_new_release() {
-    let event = one(delivered(&body(
+    let sent = body(
         &json!({"type": "release", "message": "New release"}),
         &["error", "user", "comment"],
-    )));
-    assert_eq!(event.name, "release.created");
-    assert_eq!(
-        text_of(&event),
-        "BugSnag release 1.2.3 to staging\n\
-         Project: My Test Project\n\
-         Version: 1.2.3\n\
-         Release stage: staging\n\
-         Released by: John Smith\n\
-         Revision: 2ea8b513f049e8b9db8d3ad4f148242c422bb9e6\n\
-         URL: https://app.bugsnag.com/bugsnag/website/releases/5a8ef30ed1befa487890a0fc"
     );
+    let event = one(delivered(&sent));
     assert_eq!(
-        event.dedup_key,
-        "release/5a8ef30ed1befa487890a0fc/release.created"
+        event,
+        EventOut {
+            name: "release.created".into(),
+            dedup_key: "release/5a8ef30ed1befa487890a0fc/release.created".into(),
+            subject: "BugSnag release 1.2.3 to staging".into(),
+            payload: serde_json::from_str(&sent).unwrap(),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(event.faq.len(), 8);
     let event = one(delivered(
         &json!({"trigger": {"type": "release"}, "release": {"id": "r", "version": "2"}})
             .to_string(),
@@ -458,12 +412,4 @@ fn refuses_another_token_or_none() {
     let mut input = request(DOCS_PAYLOAD, Some(TOKEN), TOKEN, &[], &[]);
     input.inputs.remove("token");
     rejected(&handle(&input), NO_TOKEN);
-}
-
-#[test]
-fn reads_strings_and_numbers_as_text() {
-    let value = json!({"s": "x", "n": 12, "z": null});
-    assert_eq!(scalar(&value, "/s"), "x");
-    assert_eq!(scalar(&value, "/n"), "12");
-    assert_eq!(scalar(&value, "/z"), "");
 }

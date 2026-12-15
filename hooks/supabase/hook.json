@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "supabase",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Projects paused, restored, unhealthy and recovered, preview branches created and removed, leaked secrets. Checks webhook-signature (Standard Webhooks).",
   "group": "software",
   "category": "developer-tools",

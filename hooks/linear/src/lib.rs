@@ -5,13 +5,14 @@
 //! The Linear hook: for a Linear webhook. It takes a request whose
 //! `Linear-Signature` is the hex HMAC-SHA256 of the body under the webhook's
 //! signing secret and whose `webhookTimestamp` is within a minute of now, and
-//! writes the events an agent acts on, not Linear's payload as it came: an
-//! issue created, assigned, moved to another status, given another priority,
-//! added to a cycle, given a label or deleted; an issue's SLA at high risk or
-//! breached; a comment on an issue added or edited; and a project update
-//! posted. One update can change several of these at once and then writes
-//! one event for each. Each says what happened in a few lines, has a subject
-//! and answers the questions an agent asks first. A registration may take
+//! writes an event for an issue created, assigned, moved to another status,
+//! given another priority, added to a cycle, given a label or deleted; an
+//! issue's SLA at high risk or breached; a comment on an issue added or
+//! edited; and a project update posted. Each event's payload is the
+//! delivery exactly as Linear sent it, for the routes' tools and workflows
+//! to read; the hook only names the event and gives it a subject and a dedup
+//! key. One update can change several of these at once and then writes one
+//! event for each, each with the whole delivery. A registration may take
 //! only some teams, assignees and labels, only comments with a keyword, and
 //! may ignore the changes of some users (such as the agent's own); anything
 //! else (other changes, comment removals, projects, cycles, any other
@@ -38,6 +39,7 @@
 //!   <https://github.com/linear/linear/blob/master/packages/sdk/src/webhooks/types.ts>
 
 use mesher_hook_sdk::{EventOut, HandleInput, Input, InputType, Manifest, Output, svg_icon};
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -71,12 +73,8 @@ pub const COMMENT_UPDATED: &str = "comment.updated";
 /// A project update was posted.
 pub const PROJECT_UPDATE_CREATED: &str = "project_update.created";
 
-/// The most bytes of an issue's description an event carries.
-const MAX_DESCRIPTION: usize = 4 << 10;
-/// The most bytes of a comment or a project update an event carries.
-const MAX_COMMENT: usize = 4 << 10;
-/// What a description or comment that was cut ends with.
-const CUT: &str = "\n… (cut; the rest is in Linear)";
+/// An event to write: its name, subject and dedup key (none when empty).
+type Chosen = (&'static str, String, String);
 
 /// What the hook is.
 #[must_use]
@@ -174,12 +172,11 @@ pub fn handle(input: &HandleInput) -> Output {
     if let Err(reason) = auth::check(secret, request) {
         return Output::reject(reason);
     }
-    let webhook = match serde_json::from_slice::<Webhook>(&request.body) {
-        Ok(webhook) => webhook,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not a Linear webhook event");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(webhook) = Webhook::deserialize(&body) else {
+        return Output::ignore("the body is not a Linear webhook event");
     };
     if let Err(reason) = auth::fresh(webhook.sent, &input.now) {
         return Output::reject(reason);
@@ -192,23 +189,22 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    let events = match (webhook.kind.as_str(), webhook.action.as_str()) {
+    let field = |name: &str| body.get(name).unwrap_or(&Value::Null);
+    let chosen = match (webhook.kind.as_str(), webhook.action.as_str()) {
         ("Issue", "create" | "update" | "remove") => {
-            match data::<Issue>(&webhook, "data", &webhook.data, "issue") {
+            match data::<Issue>(&webhook, "data", field("data"), "issue") {
                 Ok(issue) => issue_events(input, &webhook, &issue),
                 Err(output) => return output,
             }
         }
         ("IssueSLA", action @ ("highRisk" | "breached")) => {
-            match data::<Issue>(&webhook, "issueData", &webhook.issue_data, "issue") {
-                Ok(issue) => sla_event(input, &webhook, &issue, action)
-                    .into_iter()
-                    .collect(),
+            match data::<Issue>(&webhook, "issueData", field("issueData"), "issue") {
+                Ok(issue) => sla_event(input, &issue, action).into_iter().collect(),
                 Err(output) => return output,
             }
         }
         ("Comment", "create" | "update") => {
-            match data(&webhook, "data", &webhook.data, "comment") {
+            match data(&webhook, "data", field("data"), "comment") {
                 Ok(comment) => comment_event(input, &webhook, &comment)
                     .into_iter()
                     .collect(),
@@ -216,8 +212,8 @@ pub fn handle(input: &HandleInput) -> Output {
             }
         }
         ("ProjectUpdate", "create") => {
-            match data(&webhook, "data", &webhook.data, "project update") {
-                Ok(update) => vec![project_update_event(&webhook, &update)],
+            match data(&webhook, "data", field("data"), "project update") {
+                Ok(update) => vec![project_update_event(&update)],
                 Err(output) => return output,
             }
         }
@@ -225,7 +221,22 @@ pub fn handle(input: &HandleInput) -> Output {
         // cycles, labels, reactions.
         _ => Vec::new(),
     };
-    Output::accept(events)
+    Output::accept(write(&chosen, body))
+}
+
+/// The events `chosen`, each with the whole delivery `body` as its payload.
+fn write(chosen: &[Chosen], body: Value) -> Vec<EventOut> {
+    let Some((last, rest)) = chosen.split_last() else {
+        return Vec::new();
+    };
+    let event = |(name, subject, key): &Chosen, payload| {
+        EventOut::new(*name, payload)
+            .subject(subject)
+            .dedup_key(key.as_str())
+    };
+    let mut events: Vec<EventOut> = rest.iter().map(|c| event(c, body.clone())).collect();
+    events.push(event(last, body));
+    events
 }
 
 /// The delivery's `field` (`data`, or an SLA event's `issueData`) as `T`,
@@ -266,7 +277,7 @@ fn labeled(input: &HandleInput, set: &[&Label]) -> bool {
 
 /// The events of an issue created, updated or deleted, for the issues the
 /// registration watches.
-fn issue_events(input: &HandleInput, webhook: &Webhook, issue: &Issue) -> Vec<EventOut> {
+fn issue_events(input: &HandleInput, webhook: &Webhook, issue: &Issue) -> Vec<Chosen> {
     let all: Vec<&Label> = issue.labels.iter().collect();
     if !watches(input, issue) {
         return Vec::new();
@@ -274,12 +285,8 @@ fn issue_events(input: &HandleInput, webhook: &Webhook, issue: &Issue) -> Vec<Ev
     let has_label = labeled(input, &all);
     let mut events = Vec::new();
     match webhook.action.as_str() {
-        "create" if has_label => {
-            events.push(issue_event(ISSUE_CREATED, "created", webhook, issue, &[]));
-        }
-        "remove" if has_label => {
-            events.push(issue_event(ISSUE_DELETED, "deleted", webhook, issue, &[]));
-        }
+        "create" if has_label => events.push(issue_event(ISSUE_CREATED, "created", issue)),
+        "remove" if has_label => events.push(issue_event(ISSUE_DELETED, "deleted", issue)),
         "update" => update_events(input, webhook, issue, has_label, &mut events),
         _ => {}
     }
@@ -292,41 +299,29 @@ fn update_events(
     webhook: &Webhook,
     issue: &Issue,
     has_label: bool,
-    events: &mut Vec<EventOut>,
+    events: &mut Vec<Chosen>,
 ) {
     let changed = &webhook.updated_from;
     let assignee = &issue.assignee;
     if has_label && changed.contains_key("assigneeId") && !assignee.id.is_empty() {
         let verb = words(&["assigned to", assignee.name()]);
-        events.push(issue_event(ISSUE_ASSIGNED, &verb, webhook, issue, &[]));
+        events.push(issue_event(ISSUE_ASSIGNED, &verb, issue));
     }
     if has_label && changed.contains_key("stateId") && !issue.state.name.is_empty() {
         let verb = format!("moved to {}", issue.state.name);
-        events.push(issue_event(
-            ISSUE_STATUS_CHANGED,
-            &verb,
-            webhook,
-            issue,
-            &[],
-        ));
+        events.push(issue_event(ISSUE_STATUS_CHANGED, &verb, issue));
     }
     if has_label && changed.contains_key("priority") {
         let verb = match issue.priority_label.as_str() {
             "" => "given another priority".to_owned(),
             label => format!("set to priority {label}"),
         };
-        events.push(issue_event(
-            ISSUE_PRIORITY_CHANGED,
-            &verb,
-            webhook,
-            issue,
-            &[],
-        ));
+        events.push(issue_event(ISSUE_PRIORITY_CHANGED, &verb, issue));
     }
     let cycle = issue.cycle.label();
     if has_label && changed.contains_key("cycleId") && !cycle.is_empty() {
         let verb = format!("added to {cycle}");
-        events.push(issue_event(ISSUE_CYCLE_CHANGED, &verb, webhook, issue, &[]));
+        events.push(issue_event(ISSUE_CYCLE_CHANGED, &verb, issue));
     }
     if let Some(before) = changed.get("labelIds") {
         let before: Vec<&str> = before
@@ -339,19 +334,14 @@ fn update_events(
             .collect();
         if !added.is_empty() && labeled(input, &added) {
             let verb = format!("labeled {}", names(&added));
-            events.push(issue_event(ISSUE_LABELED, &verb, webhook, issue, &added));
+            events.push(issue_event(ISSUE_LABELED, &verb, issue));
         }
     }
 }
 
 /// The event of an issue's SLA `action` (`highRisk` or `breached`), for an
 /// issue the registration watches.
-fn sla_event(
-    input: &HandleInput,
-    webhook: &Webhook,
-    issue: &Issue,
-    action: &str,
-) -> Option<EventOut> {
+fn sla_event(input: &HandleInput, issue: &Issue, action: &str) -> Option<Chosen> {
     let all: Vec<&Label> = issue.labels.iter().collect();
     if !watches(input, issue) || !labeled(input, &all) {
         return None;
@@ -361,69 +351,11 @@ fn sla_event(
     } else {
         (ISSUE_SLA_HIGH_RISK, "SLA at high risk")
     };
-    Some(issue_event(name, verb, webhook, issue, &[]))
+    Some(issue_event(name, verb, issue))
 }
 
-/// The event `name` of an issue that was `verb` (`created`, `moved to Done`),
-/// with the labels just `added`, if any.
-fn issue_event(
-    name: &str,
-    verb: &str,
-    webhook: &Webhook,
-    issue: &Issue,
-    added: &[&Label],
-) -> EventOut {
-    let link = if issue.url.is_empty() {
-        &webhook.url
-    } else {
-        &issue.url
-    };
-    let all: Vec<&Label> = issue.labels.iter().collect();
-    let by = webhook.actor.name();
-    let team = &issue.team;
-    let team_name = match (team.name.as_str(), team.key.as_str()) {
-        ("", key) | (key, "") => key.to_owned(),
-        (name, key) => format!("{name} ({key})"),
-    };
-    let state = match (issue.state.name.as_str(), issue.state.kind.as_str()) {
-        ("", kind) | (kind, "") => kind.to_owned(),
-        (name, kind) => format!("{name} ({kind})"),
-    };
-    let mut text = titled(
-        &words(&["Linear issue", &issue.identifier, verb]),
-        &issue.title,
-    );
-    line(&mut text, "Team: ", &team_name);
-    line(&mut text, "Status: ", &state);
-    line(&mut text, "Priority: ", &issue.priority_label);
-    line(&mut text, "Cycle: ", &issue.cycle.label());
-    line(&mut text, "Assignee: ", issue.assignee.name());
-    line(&mut text, "Labels: ", &names(&all));
-    line(&mut text, "Added labels: ", &names(added));
-    if name == ISSUE_SLA_HIGH_RISK || name == ISSUE_SLA_BREACHED {
-        // How the SLA's days are counted, as the schema's `slaType` says.
-        let days = match issue.sla_type.as_str() {
-            "all" => "calendar days",
-            "onlyBusinessDays" => "business days only",
-            other => other,
-        };
-        line(&mut text, "SLA counts: ", days);
-        line(&mut text, "SLA breaches at: ", &issue.sla_breaches_at);
-    }
-    line(
-        &mut text,
-        if verb == "created" {
-            "Created by: "
-        } else {
-            "Changed by: "
-        },
-        by,
-    );
-    line(&mut text, "", link);
-    if !issue.description.is_empty() {
-        text.push_str("\n\n");
-        text.push_str(&cut(&issue.description, MAX_DESCRIPTION));
-    }
+/// The event `name` of an issue that was `verb` (`created`, `moved to Done`).
+fn issue_event(name: &'static str, verb: &str, issue: &Issue) -> Chosen {
     let key = match name {
         ISSUE_CREATED => format!("issue/{}/created", issue.id),
         ISSUE_DELETED => format!("issue/{}/deleted", issue.id),
@@ -437,22 +369,13 @@ fn issue_event(
         }
         _ => format!("issue/{}/{}/{name}", issue.id, issue.updated_at),
     };
-    let out = EventOut::new(name, Value::String(text))
-        .subject(&titled(
-            &words(&["Linear", &issue.identifier, verb]),
-            &issue.title,
-        ))
-        .dedup_key(key);
-    let out = faq(out, "Which issue?", link);
-    let out = faq(out, "What is the issue id?", &issue.identifier);
-    let out = faq(out, "What is its status?", &issue.state.name);
-    let out = faq(out, "Who is it assigned to?", issue.assignee.name());
-    faq(out, "Who made the change?", by)
+    let subject = titled(&words(&["Linear", &issue.identifier, verb]), &issue.title);
+    (name, subject, key)
 }
 
 /// The event of a comment added to an issue or edited, unless the
 /// registration does not watch its team or it has none of the keywords.
-fn comment_event(input: &HandleInput, webhook: &Webhook, comment: &Comment) -> Option<EventOut> {
+fn comment_event(input: &HandleInput, webhook: &Webhook, comment: &Comment) -> Option<Chosen> {
     let created = webhook.action == "create";
     // A comment on a project update, an initiative update or a document; or
     // an update that left the text as it was, such as the thread resolved.
@@ -473,11 +396,6 @@ fn comment_event(input: &HandleInput, webhook: &Webhook, comment: &Comment) -> O
     {
         return None;
     }
-    let by = if comment.user.name().is_empty() {
-        webhook.actor.name()
-    } else {
-        comment.user.name()
-    };
     let on = if issue.identifier.is_empty() {
         "an issue"
     } else {
@@ -499,72 +417,27 @@ fn comment_event(input: &HandleInput, webhook: &Webhook, comment: &Comment) -> O
         };
         (COMMENT_UPDATED, "edited", key)
     };
-    let mut text = titled(
-        &words(&[
-            "Linear comment on",
-            on,
-            edited,
-            if by.is_empty() { "" } else { "by" },
-            by,
-        ]),
-        &issue.title,
-    );
-    line(&mut text, "", &webhook.url);
-    text.push_str("\n\n");
-    text.push_str(&cut(&comment.body, MAX_COMMENT));
-    let out = EventOut::new(name, Value::String(text))
-        .subject(&titled(
-            &words(&["Linear comment on", on, edited]),
-            &issue.title,
-        ))
-        .dedup_key(key);
-    let out = faq(out, "Which issue?", &issue.url);
-    let out = faq(out, "What is the issue id?", &issue.identifier);
-    let out = faq(out, "Where is the comment?", &webhook.url);
-    Some(faq(out, "Who commented?", by))
+    let subject = titled(&words(&["Linear comment on", on, edited]), &issue.title);
+    Some((name, subject, key))
 }
 
 /// The event of a project update posted. Its project names no team, so
 /// every registration takes it.
-fn project_update_event(webhook: &Webhook, update: &ProjectUpdate) -> EventOut {
-    let project = &update.project;
-    let link = if update.url.is_empty() {
-        &webhook.url
-    } else {
-        &update.url
-    };
-    let by = if update.user.name().is_empty() {
-        webhook.actor.name()
-    } else {
-        update.user.name()
-    };
+fn project_update_event(update: &ProjectUpdate) -> Chosen {
     let health = match update.health.as_str() {
         "onTrack" => "On track",
         "atRisk" => "At risk",
         "offTrack" => "Off track",
         other => other,
     };
-    let head = words(&["Linear project update on", &project.name]);
-    let head = if health.is_empty() {
+    let head = words(&["Linear project update on", &update.project.name]);
+    let subject = if health.is_empty() {
         head
     } else {
         format!("{head}: {health}")
     };
-    let mut text = head.clone();
-    line(&mut text, "Posted by: ", by);
-    line(&mut text, "Project: ", &project.url);
-    line(&mut text, "", link);
-    if !update.body.is_empty() {
-        text.push_str("\n\n");
-        text.push_str(&cut(&update.body, MAX_COMMENT));
-    }
-    let out = EventOut::new(PROJECT_UPDATE_CREATED, Value::String(text))
-        .subject(&head)
-        .dedup_key(format!("project_update/{}/created", update.id));
-    let out = faq(out, "Which project?", &project.url);
-    let out = faq(out, "Where is the update?", link);
-    let out = faq(out, "How is the project doing?", health);
-    faq(out, "Who posted it?", by)
+    let key = format!("project_update/{}/created", update.id);
+    (PROJECT_UPDATE_CREATED, subject, key)
 }
 
 /// Whether `list` has `value`, in any case; never for an empty value.
@@ -585,18 +458,6 @@ fn names(labels: &[&Label]) -> String {
         .join(", ")
 }
 
-/// `text`, cut to at most `max` bytes at a character boundary.
-fn cut(text: &str, max: usize) -> String {
-    if text.len() <= max {
-        return text.to_owned();
-    }
-    let mut end = max;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}{CUT}", &text[..end])
-}
-
 /// The words that are not empty, separated by spaces.
 fn words(words: &[&str]) -> String {
     words
@@ -614,20 +475,6 @@ fn titled(head: &str, title: &str) -> String {
     } else {
         format!("{head}: {title}")
     }
-}
-
-/// `text` with a line of `label` and `value` when there is a value.
-fn line(text: &mut String, label: &str, value: &str) {
-    if !value.is_empty() {
-        text.push('\n');
-        text.push_str(label);
-        text.push_str(value);
-    }
-}
-
-/// `out` with the question `q` answered `a`, when there is an answer.
-fn faq(out: EventOut, q: &str, a: &str) -> EventOut {
-    if a.is_empty() { out } else { out.faq(q, a) }
 }
 
 #[cfg(test)]

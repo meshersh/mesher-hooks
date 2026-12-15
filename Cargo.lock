@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-bugsnag"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-linear"
-version = "1.1.1"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -551,7 +551,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-rollbar"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -583,7 +583,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-sentry"
-version = "1.2.1"
+version = "2.0.0"
 dependencies = [
  "gojson",
  "hook-file",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-supabase"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "base64",
  "hmac",

@@ -16,10 +16,12 @@
 //! the user adds is all there is, which the `generic` hook takes. Auth Hooks
 //! are calls Supabase waits on for an answer, not events.)
 //!
-//! It writes one event an agent can act on for these, with a subject and the
-//! answers an agent asks first, and the body's `id` (the same across
-//! Supabase's retries, its documented deduplication key) as the dedup key. A
-//! test event (`is_test`) is written too, with "Test: " before its subject.
+//! It writes one event for these. The event's payload is the delivery exactly
+//! as Supabase sent it (the envelope with its `payload`), for the routes'
+//! tools and workflows to read; the hook only names the event, gives it a
+//! subject and the body's `id` (the same across Supabase's retries, its
+//! documented deduplication key) as the dedup key. A test event (`is_test`)
+//! is written too, with "Test: " before its subject.
 //! `project.recovered` is a status change straight from one of [`UNHEALTHY`]
 //! to `ACTIVE_HEALTHY`: a delivery names only the status before, so a
 //! recovery through another status (a retried restore goes `RESTORE_FAILED`,
@@ -117,18 +119,21 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    let id = if delivery.id.is_empty() {
-        input.request.header("webhook-id").unwrap_or_default()
-    } else {
-        &delivery.id
+    let Some((name, subject)) = delivery.event() else {
+        return Output::accept(Vec::new());
     };
-    Output::accept(
-        delivery
-            .event()
-            .map(|e| e.dedup_key(id))
-            .into_iter()
-            .collect(),
-    )
+    let id = if delivery.id.is_empty() {
+        input
+            .request
+            .header("webhook-id")
+            .unwrap_or_default()
+            .to_owned()
+    } else {
+        delivery.id
+    };
+    Output::accept(vec![
+        EventOut::new(name, body).subject(&subject).dedup_key(id),
+    ])
 }
 
 /// The field at `path` in `value` as text: a string trimmed, a number or a
@@ -141,18 +146,12 @@ fn text(value: &Value, path: &[&str]) -> String {
     }
 }
 
-/// Questions an agent asks about an event, and their answers.
-type Facts = Vec<(&'static str, String)>;
-
 /// What a delivery says.
 #[derive(Debug)]
 struct Delivery<'a> {
     id: String,
     kind: String,
-    timestamp: String,
-    organization: String,
     project: String,
-    actor: String,
     test: bool,
     payload: &'a Value,
 }
@@ -163,10 +162,7 @@ impl<'a> Delivery<'a> {
         Self {
             id: text(body, &["id"]),
             kind: text(body, &["type"]),
-            timestamp: text(body, &["timestamp"]),
-            organization: text(payload, &["organization_slug"]),
             project: text(payload, &["project_ref"]),
-            actor: text(payload, &["actor", "user_id"]),
             test: payload.get("is_test").and_then(Value::as_bool) == Some(true),
             payload,
         }
@@ -177,15 +173,8 @@ impl<'a> Delivery<'a> {
         text(self.payload, path)
     }
 
-    /// The event this delivery writes, if any.
-    fn event(&self) -> Option<EventOut> {
-        self.what()
-            .map(|(name, what, facts)| self.write(name, &what, &facts))
-    }
-
-    /// The event's name, what happened and the facts asked of it, if this
-    /// delivery writes one.
-    fn what(&self) -> Option<(&'static str, String, Facts)> {
+    /// The name and subject of the event this delivery writes, if any.
+    fn event(&self) -> Option<(&'static str, String)> {
         let project = if self.project.is_empty() {
             "of the organization".to_owned()
         } else {
@@ -195,25 +184,18 @@ impl<'a> Delivery<'a> {
         let previous = self.field(&["previous_status"]);
         let current = self.field(&["current_status"]);
         let branch = self.field(&["branch", "name"]);
-        Some(match self.kind.as_str() {
+        let (name, what) = match self.kind.as_str() {
+            "v1.project.paused" if reason.is_empty() => {
+                ("project.paused", format!("project {project} paused"))
+            }
             "v1.project.paused" => (
                 "project.paused",
-                if reason.is_empty() {
-                    format!("project {project} paused")
-                } else {
-                    format!("project {project} paused ({reason})")
-                },
-                vec![("Why was it paused?", reason)],
+                format!("project {project} paused ({reason})"),
             ),
-            "v1.project.restored" => (
-                "project.restored",
-                format!("project {project} restored"),
-                Vec::new(),
-            ),
+            "v1.project.restored" => ("project.restored", format!("project {project} restored")),
             "v1.project.status.changed" if UNHEALTHY.contains(&current.as_str()) => (
                 "project.unhealthy",
                 format!("project {project} is {current}"),
-                vec![("What is its status?", current), ("What was it?", previous)],
             ),
             "v1.project.status.changed"
                 if current == HEALTHY && UNHEALTHY.contains(&previous.as_str()) =>
@@ -221,18 +203,15 @@ impl<'a> Delivery<'a> {
                 (
                     "project.recovered",
                     format!("project {project} recovered from {previous}"),
-                    vec![("What is its status?", current), ("What was it?", previous)],
                 )
             }
             "v1.project.branch.created" => (
                 "branch.created",
                 format!("branch {branch} created in {project}"),
-                self.branch(),
             ),
             "v1.project.branch.removed" => (
                 "branch.removed",
                 format!("branch {branch} removed from {project}"),
-                self.branch(),
             ),
             "v1.project.secrets.leaked" | "v1.organization.secrets.leaked" => (
                 "secret.leaked",
@@ -241,79 +220,11 @@ impl<'a> Delivery<'a> {
                     self.field(&["secret", "token_name"]),
                     self.field(&["secret", "token_prefix"]),
                 ),
-                vec![
-                    ("What kind of secret?", self.field(&["secret", "kind"])),
-                    ("What is it called?", self.field(&["secret", "token_name"])),
-                    (
-                        "What does it start with?",
-                        self.field(&["secret", "token_prefix"]),
-                    ),
-                    (
-                        "Where was it found?",
-                        self.field(&["secret", "leak_source"]),
-                    ),
-                    ("Whose token is it?", self.field(&["member", "user_id"])),
-                ],
             ),
             _ => return None,
-        })
-    }
-
-    /// The event `name`: `what` happened, with `facts`.
-    fn write(&self, name: &str, what: &str, facts: &Facts) -> EventOut {
-        let test = if self.test { "Test: " } else { "" };
-        let mut lines = vec![format!("{test}Supabase {what}")];
-        for (label, value) in [
-            ("Type", self.kind.as_str()),
-            ("Organization", &self.organization),
-            ("Project", &self.project),
-            ("By", &self.actor),
-            ("At", &self.timestamp),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
-        }
-        lines.extend(
-            facts
-                .iter()
-                .filter(|(_, a)| !a.is_empty())
-                .map(|(q, a)| format!("{}: {a}", q.trim_end_matches('?'))),
-        );
-        let mut event = EventOut::new(name, Value::String(lines.join("\n")))
-            .subject(&format!("{test}Supabase: {what}"));
-        let actor = if self.actor.is_empty() {
-            "Supabase (no user)".to_owned()
-        } else {
-            self.actor.clone()
         };
-        for (q, a) in [
-            ("Which organization?", self.organization.as_str()),
-            ("Which project?", &self.project),
-            ("Who did it?", &actor),
-        ]
-        .into_iter()
-        .chain(facts.iter().map(|(q, a)| (*q, a.as_str())))
-        .chain([("Is it a test?", if self.test { "yes" } else { "" })])
-        {
-            if !a.is_empty() {
-                event = event.faq(q, a);
-            }
-        }
-        event
-    }
-
-    /// What a branch event says about the branch.
-    fn branch(&self) -> Facts {
-        vec![
-            ("Which branch?", self.field(&["branch", "name"])),
-            ("What is its ref?", self.field(&["branch", "ref"])),
-            ("Which Git branch?", self.field(&["branch", "git_branch"])),
-            (
-                "Is it the default branch?",
-                self.field(&["branch", "is_default"]),
-            ),
-        ]
+        let test = if self.test { "Test: " } else { "" };
+        Some((name, format!("{test}Supabase: {what}")))
     }
 }
 

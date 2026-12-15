@@ -3,7 +3,8 @@
 Events from a Supabase [Platform Webhooks](https://supabase.com/docs/guides/platform/webhooks)
 endpoint: a project paused, restored, turned unhealthy (or failed to start, pause or restore) and
 recovered, a preview branch created or removed, and a secret API key or personal access token
-found leaked and revoked, in one project or across an organization.
+found leaked and revoked, in one project or across an organization. Each event's payload is the delivery as Supabase
+sent it.
 
 Supabase signs every delivery as the [Standard Webhooks](https://www.standardwebhooks.com/)
 specification says: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of

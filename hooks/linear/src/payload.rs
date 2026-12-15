@@ -22,8 +22,10 @@ use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
 /// A delivery: what happened (`action`) to which kind of entity (`type`),
-/// by whom (`actor`), the entity as it is now (`data`), and for an update
-/// the previous values of the properties that changed (`updatedFrom`).
+/// by whom (`actor`), and for an update the previous values of the
+/// properties that changed (`updatedFrom`). The entity as it is now
+/// (`data`, or an SLA event's `issueData`) is read from the body as the
+/// type of entity it is.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct Webhook {
@@ -33,40 +35,21 @@ pub(crate) struct Webhook {
     pub(crate) kind: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) actor: Actor,
-    pub(crate) data: Value,
-    /// An `IssueSLA` event's issue, which it sends in place of `data`.
-    pub(crate) issue_data: Value,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) updated_from: Map<String, Value>,
     #[serde(rename = "webhookTimestamp")]
     pub(crate) sent: Option<f64>,
 }
 
-/// Who made the change: a user (`name`, `email`), an OAuth client (`name`) or
-/// an integration (`service`).
+/// Who made the change: a user, an OAuth client or an integration; the
+/// hook reads a user's `id` and `email`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Actor {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) email: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) service: String,
-}
-
-impl Actor {
-    /// Their name, else their email, else the integration's service.
-    pub(crate) fn name(&self) -> &str {
-        [&self.name, &self.email, &self.service]
-            .into_iter()
-            .find(|name| !name.is_empty())
-            .map_or("", String::as_str)
-    }
 }
 
 /// An issue, as `data` of an `Issue` delivery.
@@ -79,10 +62,6 @@ pub(crate) struct Issue {
     pub(crate) identifier: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) description: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) priority_label: String,
     #[serde(deserialize_with = "nullable")]
@@ -97,10 +76,6 @@ pub(crate) struct Issue {
     pub(crate) labels: Vec<Label>,
     #[serde(deserialize_with = "nullable")]
     pub(crate) cycle: Cycle,
-    /// How its SLA's days are counted: `all` (calendar days) or
-    /// `onlyBusinessDays`.
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) sla_type: String,
     /// When its SLA is breached.
     #[serde(deserialize_with = "nullable")]
     pub(crate) sla_breaches_at: String,
@@ -141,8 +116,6 @@ pub(crate) struct Comment {
     #[serde(deserialize_with = "nullable")]
     pub(crate) issue: IssueRef,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) user: User,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) updated_at: String,
 }
 
@@ -152,17 +125,11 @@ pub(crate) struct Comment {
 pub(crate) struct ProjectUpdate {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) body: String,
     /// `onTrack`, `atRisk` or `offTrack`.
     #[serde(deserialize_with = "nullable")]
     pub(crate) health: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) project: Project,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) user: User,
 }
 
 /// The project an update is about.
@@ -171,8 +138,6 @@ pub(crate) struct ProjectUpdate {
 pub(crate) struct Project {
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
 }
 
 /// The issue a comment is on.
@@ -184,30 +149,23 @@ pub(crate) struct IssueRef {
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) team: Team,
 }
 
-/// A team: its `key` (the `ENG` of `ENG-123`) and `name`.
+/// A team: its `key` (the `ENG` of `ENG-123`).
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Team {
     #[serde(deserialize_with = "nullable")]
     pub(crate) key: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
 }
 
-/// A workflow state: its `name` (such as `In Progress`) and `type` (such as
-/// `started`).
+/// A workflow state: its `name` (such as `In Progress`).
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct State {
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
-    #[serde(rename = "type", deserialize_with = "nullable")]
-    pub(crate) kind: String,
 }
 
 /// A Linear user.

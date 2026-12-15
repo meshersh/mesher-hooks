@@ -4,7 +4,7 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use hmac::{Hmac, KeyInit, Mac};
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 use sha2::Sha256;
 
@@ -126,21 +126,11 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
-}
-
 #[test]
 fn declares_its_inputs_and_events() {
     let manifest = manifest();
     assert_eq!(manifest.name, "supabase");
-    assert_eq!(manifest.version, "1.0.0");
+    assert_eq!(manifest.version, "2.0.0");
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let inputs: Vec<_> = manifest
         .inputs
@@ -291,66 +281,46 @@ fn refuses_a_signed_body_that_is_not_json() {
 #[test]
 fn a_project_paused_for_inactivity() {
     let event = one(send(PAUSED));
-    assert_eq!(event.name, "project.paused");
     assert_eq!(
-        event.subject,
-        "Supabase: project abcdefghijklmnoprstu paused (inactivity)"
-    );
-    assert_eq!(event.dedup_key, ID);
-    assert_eq!(
-        event.payload,
-        "Supabase project abcdefghijklmnoprstu paused (inactivity)\n\
-         Type: v1.project.paused\n\
-         Organization: my-org\n\
-         Project: abcdefghijklmnoprstu\n\
-         At: 2025-01-01T12:00:00.000Z\n\
-         Why was it paused: inactivity"
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which organization?", "my-org"),
-            ("Which project?", "abcdefghijklmnoprstu"),
-            ("Who did it?", "Supabase (no user)"),
-            ("Why was it paused?", "inactivity"),
-        ])
+        event,
+        EventOut {
+            name: "project.paused".into(),
+            dedup_key: ID.into(),
+            subject: "Supabase: project abcdefghijklmnoprstu paused (inactivity)".into(),
+            payload: serde_json::from_str(PAUSED).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn a_project_paused_by_a_user() {
     let event = one(send(PAUSED_BY_USER));
-    assert_eq!(event.name, "project.paused");
-    assert_eq!(event.subject, "Supabase: project your-project-ref paused");
-    assert_eq!(event.dedup_key, "019f3c9c-c758-766d-acb2-94eb089b3f69");
     assert_eq!(
-        event.payload,
-        format!(
-            "Supabase project your-project-ref paused\n\
-             Type: v1.project.paused\n\
-             Organization: your-org-slug\n\
-             Project: your-project-ref\n\
-             By: {USER}\n\
-             At: 2026-07-07T12:45:35.449Z"
-        )
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which organization?", "your-org-slug"),
-            ("Which project?", "your-project-ref"),
-            ("Who did it?", USER),
-        ])
+        event,
+        EventOut {
+            name: "project.paused".into(),
+            dedup_key: "019f3c9c-c758-766d-acb2-94eb089b3f69".into(),
+            subject: "Supabase: project your-project-ref paused".into(),
+            payload: serde_json::from_str(PAUSED_BY_USER).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn a_project_restored() {
-    let event = one(send(&envelope("v1.project.restored", RESTORED)));
-    assert_eq!(event.name, "project.restored");
+    let body = envelope("v1.project.restored", RESTORED);
+    let event = one(send(&body));
     assert_eq!(
-        event.subject,
-        "Supabase: project abcdefghijklmnoprstu restored"
+        event,
+        EventOut {
+            name: "project.restored".into(),
+            dedup_key: ID.into(),
+            subject: "Supabase: project abcdefghijklmnoprstu restored".into(),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -359,22 +329,18 @@ fn a_project_that_turns_unhealthy_or_fails() {
     for status in UNHEALTHY {
         let payload =
             json!({"previous_status": "ACTIVE_HEALTHY", "current_status": status, "actor": null});
-        let event = one(send(&envelope(
-            "v1.project.status.changed",
-            &payload.to_string(),
-        )));
-        assert_eq!(event.name, "project.unhealthy");
+        let body = envelope("v1.project.status.changed", &payload.to_string());
+        let event = one(send(&body));
         assert_eq!(
-            event.subject,
-            format!("Supabase: project abcdefghijklmnoprstu is {status}")
+            event,
+            EventOut {
+                name: "project.unhealthy".into(),
+                dedup_key: ID.into(),
+                subject: format!("Supabase: project abcdefghijklmnoprstu is {status}"),
+                payload: serde_json::from_str(&body).unwrap(),
+                faq: Vec::new(),
+            }
         );
-        assert!(event.faq.contains(&Faq {
-            q: "What is its status?".into(),
-            a: status.into()
-        }));
-        assert!(event.payload.as_str().unwrap().ends_with(&format!(
-            "What is its status: {status}\nWhat was it: ACTIVE_HEALTHY"
-        )));
     }
 }
 
@@ -429,49 +395,34 @@ fn preview_branches_created_and_removed() {
             "removed from",
         ),
     ] {
-        let event = one(send(&envelope(kind, payload)));
-        assert_eq!(event.name, name);
+        let body = envelope(kind, payload);
+        let event = one(send(&body));
         assert_eq!(
-            event.subject,
-            format!("Supabase: branch feature/login {verb} abcdefghijklmnoprstu")
-        );
-        assert_eq!(
-            event.faq,
-            faq(&[
-                ("Which organization?", "my-org"),
-                ("Which project?", "abcdefghijklmnoprstu"),
-                ("Who did it?", USER),
-                ("Which branch?", "feature/login"),
-                ("What is its ref?", "abcdefghijklmnoprstu"),
-                ("Which Git branch?", "feature/login"),
-                ("Is it the default branch?", "false"),
-            ])
+            event,
+            EventOut {
+                name: name.into(),
+                dedup_key: ID.into(),
+                subject: format!("Supabase: branch feature/login {verb} abcdefghijklmnoprstu"),
+                payload: serde_json::from_str(&body).unwrap(),
+                faq: Vec::new(),
+            }
         );
     }
 }
 
 #[test]
 fn a_leaked_secret_api_key() {
-    let event = one(send(&envelope(
-        "v1.project.secrets.leaked",
-        PROJECT_SECRET_API_KEY,
-    )));
-    assert_eq!(event.name, "secret.leaked");
+    let body = envelope("v1.project.secrets.leaked", PROJECT_SECRET_API_KEY);
+    let event = one(send(&body));
     assert_eq!(
-        event.subject,
-        "Supabase: secret API Key (sb_secret_abcd) leaked and revoked"
-    );
-    assert_eq!(
-        event.payload,
-        "Supabase secret API Key (sb_secret_abcd) leaked and revoked\n\
-         Type: v1.project.secrets.leaked\n\
-         Organization: my-org\n\
-         Project: abcdefghijklmnoprstu\n\
-         At: 2025-01-01T12:00:00.000Z\n\
-         What kind of secret: secret_api_key\n\
-         What is it called: API Key\n\
-         What does it start with: sb_secret_abcd\n\
-         Where was it found: https://github.com/some-organization/some-repository"
+        event,
+        EventOut {
+            name: "secret.leaked".into(),
+            dedup_key: ID.into(),
+            subject: "Supabase: secret API Key (sb_secret_abcd) leaked and revoked".into(),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -482,11 +433,7 @@ fn a_leaked_personal_access_token() {
         PROJECT_SECRET_PAT,
     )));
     assert_eq!(event.name, "secret.leaked");
-    assert!(event.faq.contains(&Faq {
-        q: "Whose token is it?".into(),
-        a: USER.into()
-    }));
-    assert!(!event.faq.iter().any(|f| f.q == "Where was it found?"));
+    assert_eq!(event.payload["payload"]["member"]["user_id"], json!(USER));
 }
 
 #[test]
@@ -504,7 +451,7 @@ fn an_organization_event_names_no_project() {
         event.subject,
         "Supabase: secret My token (sbp_fc12345abcde) leaked and revoked"
     );
-    assert!(!event.faq.iter().any(|f| f.q == "Which project?"));
+    assert_eq!(event.payload, serde_json::from_str::<Value>(&body).unwrap());
     // It names no project, so a project filter lets it through.
     one(send_with(&body, &json!({"projects": ["someone-else"]})));
 }
@@ -528,14 +475,7 @@ fn a_test_event_says_so() {
         event.subject,
         "Test: Supabase: project abcdefghijklmnoprstu restored"
     );
-    assert!(
-        event
-            .payload
-            .as_str()
-            .unwrap()
-            .starts_with("Test: Supabase")
-    );
-    assert_eq!(event.faq.last().unwrap().a, "yes");
+    assert_eq!(event.payload["payload"]["is_test"], json!(true));
 }
 
 #[test]
@@ -567,17 +507,14 @@ fn without_an_id_in_the_body_the_header_is_the_dedup_key() {
 }
 
 #[test]
-fn a_missing_payload_and_reason_leave_their_lines_out() {
-    let body = json!({"id": "p", "type": "v1.project.paused"}).to_string();
-    let event = one(send(&body));
+fn a_delivery_without_a_payload_or_reason_still_writes() {
+    let body = json!({"id": "p", "type": "v1.project.paused"});
+    let event = one(send(&body.to_string()));
     assert_eq!(
         event.subject,
         "Supabase: project of the organization paused"
     );
-    assert_eq!(
-        event.payload,
-        "Supabase project of the organization paused\nType: v1.project.paused"
-    );
+    assert_eq!(event.payload, body);
 }
 
 #[test]
