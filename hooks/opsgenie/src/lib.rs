@@ -9,11 +9,12 @@
 //! registration's token in the custom header [`TOKEN_HEADER`], and the hook
 //! takes a request only when that header holds the token.
 //!
-//! It writes one event an agent can act on for an alert created,
-//! acknowledged, closed or escalated; each says what happened in a few
-//! lines, has a subject and answers the questions an agent asks first. Any
-//! other action (a note, a tag, a custom action, ...) is accepted and writes
-//! nothing. A registration may watch alerts with some tags only.
+//! It writes one event for an alert created, acknowledged, closed or
+//! escalated. The event's payload is the alert action exactly as Opsgenie
+//! sent it, for the routes' tools and workflows to read; the hook only names
+//! the event and gives it a subject. Any other action (a note, a tag, a
+//! custom action, ...) is accepted and writes nothing. A registration may
+//! watch alerts with some tags only.
 //!
 //! Opsgenie sends no delivery id: the dedup key is the alert id, the action
 //! and the alert's `updatedAt` (an escalation: its escalation, the notified
@@ -74,24 +75,26 @@ pub fn handle(input: &HandleInput) -> Output {
     if token.is_empty() || !equal(token.as_bytes(), sent.as_bytes()) {
         return Output::reject("X-Hook-Token does not match the token");
     }
-    let action = match serde_json::from_slice::<Body>(&input.request.body) {
-        Ok(action) => action,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not an Opsgenie alert action");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(body) = serde_json::from_slice::<Value>(&input.request.body) else {
+        return Output::reject("the body is not JSON");
     };
-    let event = match action.action.as_str() {
-        "Create" => ("alert.created", "created"),
-        "Acknowledge" => ("alert.acknowledged", "acknowledged"),
-        "Close" => ("alert.closed", "closed"),
-        "Escalate" => return Output::accept(vec![action.escalated()]),
+    let Ok(action) = Body::deserialize(&body) else {
+        return Output::ignore("the body is not an Opsgenie alert action");
+    };
+    let (name, (subject, key)) = match action.action.as_str() {
+        "Create" => ("alert.created", action.event("created")),
+        "Acknowledge" => ("alert.acknowledged", action.event("acknowledged")),
+        "Close" => ("alert.closed", action.event("closed")),
+        "Escalate" => ("alert.escalated", action.escalated()),
         _ => return Output::accept(Vec::new()),
     };
-    if !tagged(&input.input_strs("tags"), &action.alert.tags) {
+    // An escalation names no tags.
+    if name != "alert.escalated" && !tagged(&input.input_strs("tags"), &action.alert.tags) {
         return Output::accept(Vec::new());
     }
-    Output::accept(vec![action.event(event)])
+    Output::accept(vec![
+        EventOut::new(name, body).subject(&subject).dedup_key(key),
+    ])
 }
 
 /// Whether one of `tags` is in `list`; an empty list takes every alert.
@@ -109,7 +112,6 @@ fn tagged(list: &[&str], tags: &[String]) -> bool {
 struct Body {
     action: String,
     alert: Alert,
-    integration_name: String,
     escalation_id: String,
     escalation_name: String,
     escalation_notify: Notify,
@@ -117,7 +119,7 @@ struct Body {
     repeat_count: Value,
 }
 
-/// The alert's fields the docs show.
+/// The alert's fields the hook reads.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Alert {
@@ -125,24 +127,15 @@ struct Alert {
     id: String,
     tiny_id: String,
     message: String,
-    alias: String,
-    entity: String,
-    source: String,
-    username: String,
-    priority: String,
-    description: String,
     tags: Vec<String>,
-    teams: Vec<String>,
     updated_at: Value,
 }
 
-/// Who an escalation notified: `entity` is user, group, team or schedule.
+/// Who an escalation notified.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Notify {
     id: String,
-    name: String,
-    entity: String,
 }
 
 /// A number or a string as text; anything else is empty.
@@ -167,100 +160,38 @@ impl Body {
         }
     }
 
-    /// The event `name` for an alert that was `verb`.
-    fn event(&self, (name, verb): (&str, &str)) -> EventOut {
+    /// The subject and dedup key of an alert that was `verb`.
+    fn event(&self, verb: &str) -> (String, String) {
         let alert = &self.alert;
-        let mut head = format!("{} {verb}", self.name());
+        let mut subject = format!("{} {verb}", self.name());
         if !alert.message.trim().is_empty() {
-            head.extend([": ", alert.message.trim()]);
-        }
-        let mut lines = vec![head.clone()];
-        let tags = alert.tags.join(", ");
-        let teams = alert.teams.join(", ");
-        for (label, value) in [
-            ("Priority", alert.priority.as_str()),
-            ("Alias", &alert.alias),
-            ("Entity", &alert.entity),
-            ("Source", &alert.source),
-            ("Tags", &tags),
-            ("Team ids", &teams),
-            ("By", &alert.username),
-            ("Integration", &self.integration_name),
-            ("Description", &alert.description),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
+            subject.extend([": ", alert.message.trim()]);
         }
         let mut key = [alert.id.as_str(), &self.action].join("/");
         let updated = text(&alert.updated_at);
         if !updated.is_empty() {
             key.extend(["/", &updated]);
         }
-        let mut event = EventOut::new(name, Value::String(lines.join("\n")))
-            .subject(&head)
-            .dedup_key(key);
-        for (q, a) in [
-            ("Which alert?", &alert.id),
-            ("What is its tiny id?", &alert.tiny_id),
-            ("What is its alias?", &alert.alias),
-            ("Which tags?", &tags),
-            ("Who did it?", &alert.username),
-            ("Which integration?", &self.integration_name),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a.as_str());
-            }
-        }
-        event
+        (subject, key)
     }
 
-    /// The `alert.escalated` event: its body names only the alert's id.
-    fn escalated(&self) -> EventOut {
-        let notify = &self.escalation_notify;
-        let mut head = format!("{} escalated", self.name());
+    /// The subject and dedup key of an escalation: its body names only the
+    /// alert's id.
+    fn escalated(&self) -> (String, String) {
+        let mut subject = format!("{} escalated", self.name());
         if !self.escalation_name.is_empty() {
-            head.extend([" by ", &self.escalation_name]);
-        }
-        let mut lines = vec![head.clone()];
-        let notified = match (notify.name.as_str(), notify.entity.as_str()) {
-            ("", _) => String::new(),
-            (name, "") => name.to_owned(),
-            (name, entity) => format!("{name} ({entity})"),
-        };
-        let repeat = text(&self.repeat_count);
-        for (label, value) in [
-            ("Notified", notified.as_str()),
-            ("Repeat", &repeat),
-            ("Integration", &self.integration_name),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
+            subject.extend([" by ", &self.escalation_name]);
         }
         let key = [
             self.alert.id.as_str(),
             &self.action,
             &self.escalation_id,
-            &notify.id,
-            &repeat,
+            &self.escalation_notify.id,
+            &text(&self.repeat_count),
             &text(&self.escalation_time),
         ]
         .join("/");
-        let mut event = EventOut::new("alert.escalated", Value::String(lines.join("\n")))
-            .subject(&head)
-            .dedup_key(key);
-        for (q, a) in [
-            ("Which alert?", &self.alert.id),
-            ("Which escalation?", &self.escalation_name),
-            ("Who was notified?", &notified),
-            ("Which integration?", &self.integration_name),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a.as_str());
-            }
-        }
-        event
+        (subject, key)
     }
 }
 

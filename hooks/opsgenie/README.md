@@ -2,7 +2,8 @@
 
 Alert actions from Opsgenie's outgoing
 [Webhook integration](https://support.atlassian.com/opsgenie/docs/integrate-opsgenie-with-webhook/):
-an alert created, acknowledged, closed or escalated.
+an alert created, acknowledged, closed or escalated. Each event's payload is the alert action as
+Opsgenie sent it.
 
 Atlassian ends Opsgenie on December 15, 2027 (end of sale was June 4, 2025; see
 [its notice](https://www.atlassian.com/software/opsgenie/migration)); until then the integration
@@ -22,8 +23,8 @@ it.
 3. In the integration's settings:
    - The URL to post to: the hook's URL.
    - Add a custom header named `X-Hook-Token` with the token as its value.
-   - Optionally tick sending the alert description: the hook shows it (Opsgenie cuts it to 1000
-     characters).
+   - Optionally tick sending the alert description: it is then in the payload (Opsgenie cuts it to
+     1000 characters).
 4. Under **Post to Webhook URL for Opsgenie alerts**, map the actions the hook reads to "post to
    url": alert is created, acknowledged, closed and escalated.
 
