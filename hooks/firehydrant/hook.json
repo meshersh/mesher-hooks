@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "firehydrant",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "description": "Incidents opened, moved to another milestone and resolved, and Signals alerts opened and resolved. Checks fh-signature.",
   "group": "software",
   "category": "developer-tools",
