@@ -1,8 +1,8 @@
 # stripe
 
-Events from a Stripe [webhook endpoint](https://docs.stripe.com/webhooks.md) an agent acts on:
-failed payments and invoice payments, disputes, early fraud warnings and subscription changes. Not
-every Stripe event: only the types below.
+Events from a Stripe [webhook endpoint](https://docs.stripe.com/webhooks.md): failed payments and
+invoice payments, disputes, early fraud warnings and subscription changes. Not every Stripe event:
+only the types below. Each event's payload is the Stripe event as Stripe sent it.
 
 Stripe signs each delivery in `Stripe-Signature`, and the hook checks it as
 [Verify webhook signatures manually](https://docs.stripe.com/webhooks.md#verify-manually) says:
@@ -33,21 +33,22 @@ Stripe signs each delivery in `Stripe-Signature`, and the hook checks it as
 
 ## Events
 
-| Stripe event type | Event | Says |
+| Stripe event type | Event | Subject says |
 | --- | --- | --- |
-| `payment_intent.payment_failed` | `payment.failed` | amount, customer, error message, code and decline code |
-| `invoice.payment_failed` | `invoice.payment_failed` | invoice number, customer, amount due, subscription, attempts, next attempt, invoice page |
+| `payment_intent.payment_failed` | `payment.failed` | amount, error message |
+| `invoice.payment_failed` | `invoice.payment_failed` | invoice number, customer, amount due |
 | `invoice.payment_action_required` | `invoice.payment_action_required` | the same |
-| `charge.dispute.created` | `dispute.created` | amount, reason, status, charge, evidence due date |
+| `charge.dispute.created` | `dispute.created` | amount, reason |
 | `charge.dispute.closed` | `dispute.closed` | the same, with the outcome (`won`, `lost`, `warning_closed`) |
-| `radar.early_fraud_warning.created` | `fraud_warning.created` | charge, fraud type, whether it can still be acted on |
-| `customer.subscription.created` | `subscription.created` | customer, status, prices |
-| `customer.subscription.updated` | `subscription.updated` | the status before and after, or the fields that changed (`data.previous_attributes`), cancellation |
-| `customer.subscription.deleted` | `subscription.canceled` | status, cancellation reason |
+| `radar.early_fraud_warning.created` | `fraud_warning.created` | fraud type, charge |
+| `customer.subscription.created` | `subscription.created` | status, subscription |
+| `customer.subscription.updated` | `subscription.updated` | the status before and after, or the fields that changed (`data.previous_attributes`) |
+| `customer.subscription.deleted` | `subscription.canceled` | status |
 | `customer.subscription.trial_will_end` | `subscription.trial_ending` | when the trial ends |
 
-Every event also says whether it is live or sandbox, the connected account (Connect), and the
-Stripe event's type and id. Any other type is accepted and writes nothing. Stripe may deliver an
-event more than once: its `id` is the dedup key. Amounts are written in the currency's units: Stripe
-sends them in minor units, two decimals unless the currency is one of
+The payload is the whole Stripe event: whether it is live or sandbox (`livemode`), the connected
+account (`account`, Connect), its type and id, and its object under `data.object`. Any other type
+is accepted and writes nothing. Stripe may deliver an event more than once: its `id` is the dedup
+key. Amounts in a subject are written in the currency's units: Stripe sends them in minor units,
+two decimals unless the currency is one of
 [the zero-decimal ones](https://docs.stripe.com/currencies.md#zero-decimal).
