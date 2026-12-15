@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -77,20 +77,6 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
-}
-
 const BAD_SIGNATURE: &str = "x-sonar-webhook-hmac-sha256 does not match the webhook secret";
 
 #[test]
@@ -101,7 +87,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "sonarqube-cloud", "version": "1.0.0", "icon": null,
+            "abiVersion": 1, "name": "sonarqube-cloud", "version": "2.0.0", "icon": null,
             "description": "Quality gates: failed, passed; analyses that failed. Checks the X-Sonar-Webhook-HMAC-SHA256 of a SonarQube Cloud webhook.",
             "inputs": [
                 {"name": "secret", "label": "Secret: the same value as the webhook's Secret", "type": "string", "secret": true, "required": true},
@@ -175,104 +161,42 @@ fn rejects_a_body_that_is_not_json() {
     rejected(&send("not json", &json!({})), "the body is not JSON");
 }
 
-#[test]
-fn a_failed_quality_gate_says_which_conditions_failed() {
-    let event = one(send(FAILED, &json!({})));
-    assert_eq!(event.name, "quality_gate.failed");
-    assert_eq!(
-        event.subject,
-        "SonarQube Cloud quality gate failed: My Project"
-    );
-    assert_eq!(event.dedup_key, "AVh21JS2JepAEhwQ-b3u");
-    assert_eq!(
-        text(&event),
-        "SonarQube Cloud quality gate failed: My Project\n\
-         Project: My Project (myProject)\n\
-         Quality gate: SonarQube way, ERROR\n\
-         Failed conditions: new_coverage is 72.5, must not be less than 80\n\
-         Analysed: 2016-11-18T10:46:28+0100\n\
-         Revision: c739069ec7105e01303e8b3065a81141aad9f129\n\
-         Properties: sonar.analysis.buildNumber=12345\n\
-         Background task: AVh21JS2JepAEhwQ-b3u (SUCCESS)\n\
-         Project page: https://mycompany.com/sonarqube/project/overview?id=myproject"
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which project?", "My Project"),
-            ("What is the project's key?", "myProject"),
-            ("Which quality gate?", "SonarQube way"),
-            (
-                "Which conditions failed?",
-                "new_coverage is 72.5, must not be less than 80"
-            ),
-            ("When was it analysed?", "2016-11-18T10:46:28+0100"),
-            (
-                "Which revision?",
-                "c739069ec7105e01303e8b3065a81141aad9f129"
-            ),
-            (
-                "Which analysis properties?",
-                "sonar.analysis.buildNumber=12345"
-            ),
-            (
-                "Where is the project?",
-                "https://mycompany.com/sonarqube/project/overview?id=myproject"
-            ),
-        ])
-    );
+/// The body as JSON.
+fn parsed(body: &str) -> Value {
+    serde_json::from_str(body).unwrap()
 }
 
+// The payload is the webhook call exactly as SonarQube Cloud sent it.
 #[test]
-fn describes_each_failed_condition() {
-    let body = changed(FAILED, |body| {
-        let conditions = &mut body["qualityGate"]["conditions"];
-        conditions[0]["status"] = json!("ERROR");
-        conditions[0]["value"] = json!(3);
-        // An operator the docs do not show, and a condition without value.
-        conditions[1]["status"] = json!("ERROR");
-        conditions[1]["operator"] = json!("NOT_EQUALS");
-        conditions[1]["value"] = Value::Null;
-        conditions[2]["status"] = json!("ERROR");
-        conditions[2]["operator"] = json!("LIKE");
-        conditions[2]["errorThreshold"] = Value::Null;
-    });
-    let event = one(send(&body, &json!({})));
-    assert!(
-        text(&event).contains(
-            "Failed conditions: new_security_rating is 3, must not be greater than 1; \
-             new_reliability_rating is no value, not equals 1; \
-             new_maintainability_rating is 1, like; \
-             new_coverage is 72.5, must not be less than 80\n"
-        ),
-        "{}",
-        text(&event)
+fn a_failed_quality_gate() {
+    assert_eq!(
+        one(send(FAILED, &json!({}))),
+        EventOut {
+            name: "quality_gate.failed".into(),
+            dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
+            subject: "SonarQube Cloud quality gate failed: My Project".into(),
+            payload: parsed(FAILED),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn a_passed_quality_gate_from_the_docs_example() {
-    let event = one(send(DOCS, &json!({})));
-    assert_eq!(event.name, "quality_gate.passed");
     assert_eq!(
-        event.subject,
-        "SonarQube Cloud quality gate passed: My Project"
-    );
-    assert_eq!(event.dedup_key, "AVh21JS2JepAEhwQ-b3u");
-    assert_eq!(
-        text(&event),
-        "SonarQube Cloud quality gate passed: My Project\n\
-         Project: My Project (myProject)\n\
-         Quality gate: SonarQube way, OK\n\
-         Analysed: 2016-11-18T10:46:28+0100\n\
-         Revision: c739069ec7105e01303e8b3065a81141aad9f129\n\
-         Background task: AVh21JS2JepAEhwQ-b3u (SUCCESS)\n\
-         Project page: https://mycompany.com/sonarqube/project/overview?id=myproject"
+        one(send(DOCS, &json!({}))),
+        EventOut {
+            name: "quality_gate.passed".into(),
+            dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
+            subject: "SonarQube Cloud quality gate passed: My Project".into(),
+            payload: parsed(DOCS),
+            faq: Vec::new(),
+        }
     );
 }
 
 /// "Webhooks sent because an issue update changed the quality gate status
-/// do not include a `taskId`": no key, and the event says why it came.
+/// do not include a `taskId`": no key.
 #[test]
 fn an_issue_update_that_changed_the_quality_gate_has_no_key() {
     let body = changed(FAILED, |body| {
@@ -283,19 +207,7 @@ fn an_issue_update_that_changed_the_quality_gate_has_no_key() {
     let event = one(send(&body, &json!({})));
     assert_eq!(event.name, "quality_gate.failed");
     assert_eq!(event.dedup_key, "");
-    assert!(
-        text(&event).contains(
-            "Cause: an issue update changed the quality gate status\n\
-             Analysed: "
-        ),
-        "{}",
-        text(&event)
-    );
-    assert!(!text(&event).contains("Background task"));
-    assert!(event.faq.contains(&Faq {
-        q: "Why was it sent?".into(),
-        a: "an issue update changed the quality gate status".into(),
-    }));
+    assert_eq!(event.payload, parsed(&body));
 }
 
 #[test]
@@ -304,25 +216,21 @@ fn a_failed_background_task_is_a_failed_analysis() {
         body["status"] = json!("FAILED");
         body.as_object_mut().unwrap().remove("qualityGate");
     });
-    let event = one(send(&body, &json!({})));
-    assert_eq!(event.name, "analysis.failed");
-    assert_eq!(event.subject, "SonarQube Cloud analysis failed: My Project");
-    assert_eq!(event.dedup_key, "AVh21JS2JepAEhwQ-b3u");
     assert_eq!(
-        text(&event),
-        "SonarQube Cloud analysis failed: My Project\n\
-         Project: My Project (myProject)\n\
-         Analysed: 2016-11-18T10:46:28+0100\n\
-         Revision: c739069ec7105e01303e8b3065a81141aad9f129\n\
-         Background task: AVh21JS2JepAEhwQ-b3u (FAILED)\n\
-         Project page: https://mycompany.com/sonarqube/project/overview?id=myproject"
+        one(send(&body, &json!({}))),
+        EventOut {
+            name: "analysis.failed".into(),
+            dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
+            subject: "SonarQube Cloud analysis failed: My Project".into(),
+            payload: parsed(&body),
+            faq: Vec::new(),
+        }
     );
     // A failed task wins over a quality gate it may carry.
     let body = changed(FAILED, |body| body["status"] = json!("FAILED"));
     let event = one(send(&body, &json!({})));
     assert_eq!(event.name, "analysis.failed");
-    assert!(!text(&event).contains("Quality gate"));
-    assert!(!text(&event).contains("Failed conditions"));
+    assert_eq!(event.payload, parsed(&body));
 }
 
 #[test]
@@ -360,45 +268,29 @@ fn watches_some_projects_only() {
 }
 
 #[test]
-fn names_what_the_payload_has() {
-    // Only a key, a gate without a name, a task without a status, a
-    // number as a property.
-    let body = changed(FAILED, |body| {
-        body["project"] = json!({"key": "myProject"});
-        body["qualityGate"].as_object_mut().unwrap().remove("name");
-        body.as_object_mut().unwrap().remove("status");
-        body["properties"] = json!({"sonar.analysis.attempt": 2});
-    });
-    let event = one(send(&body, &json!({})));
+fn the_subject_names_the_project_by_name_else_key() {
+    let body = changed(FAILED, |body| body["project"] = json!({"key": "myProject"}));
     assert_eq!(
-        event.subject,
+        one(send(&body, &json!({}))).subject,
         "SonarQube Cloud quality gate failed: myProject"
     );
-    let lines = text(&event);
-    for line in [
-        "Project: myProject\n",
-        "Quality gate: ERROR\n",
-        "Properties: sonar.analysis.attempt=2\n",
-        // The last line: the project has no page.
-        "\nBackground task: AVh21JS2JepAEhwQ-b3u",
-    ] {
-        assert!(lines.contains(line), "{line} in {lines}");
-    }
-    // Only a name, and then no project at all.
     let body = changed(DOCS, |body| body["project"] = json!({"name": "My Project"}));
-    assert!(text(&one(send(&body, &json!({})))).contains("Project: My Project\n"));
+    assert_eq!(
+        one(send(&body, &json!({}))).subject,
+        "SonarQube Cloud quality gate passed: My Project"
+    );
+    // No project at all; a number as the task id.
     let body = changed(DOCS, |body| {
         body.as_object_mut().unwrap().remove("project");
+        body["taskId"] = json!(42);
     });
     let event = one(send(&body, &json!({})));
     assert_eq!(
         event.subject,
         "SonarQube Cloud quality gate passed: a project"
     );
-    assert!(!text(&event).contains("Project:"));
-    // Booleans and other values in properties.
-    let body = changed(DOCS, |body| {
-        body["properties"] = json!({"a": true, "b": null});
-    });
-    assert!(text(&one(send(&body, &json!({})))).contains("Properties: a=true, b=\n"));
+    assert_eq!(event.dedup_key, "42");
+    // A boolean as the task id.
+    let body = changed(DOCS, |body| body["taskId"] = json!(true));
+    assert_eq!(one(send(&body, &json!({}))).dedup_key, "true");
 }

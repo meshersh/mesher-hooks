@@ -30,7 +30,7 @@ Webhooks need the Team or Enterprise plan.
 
 | Event | When |
 | --- | --- |
-| `quality_gate.failed` | `qualityGate.status` is `ERROR`: lists each condition whose `status` is `ERROR`, as `metric is value, must not be greater/less than threshold` |
+| `quality_gate.failed` | `qualityGate.status` is `ERROR` |
 | `quality_gate.passed` | `qualityGate.status` is `OK` |
 | `analysis.failed` | the background task's `status` is `FAILED` |
 
@@ -38,11 +38,11 @@ Any other call is accepted and writes nothing: a background task `CANCELED`, or 
 `WARN` or `NONE` (a project without one;
 [statuses](https://sonarcloud.io/web_api/api/qualitygates/project_status)).
 
-Each event gives the project (name and key), the quality gate, the analysis time, the revision, the
-`sonar.analysis.*` properties the scanner added, the background task and the project's page.
-SonarQube Cloud sends no delivery id: an analysis's `taskId` is its key, the same in every retry,
-as the docs say. A call for an issue update has no `taskId`, so its event has no key and says that
-an issue update sent it.
+Each event's payload is the webhook call's body exactly as SonarQube Cloud sent it (the project,
+the quality gate and its conditions, the analysis time, the revision, the `sonar.analysis.*`
+properties, the background task, ...), for the routes' tools and workflows to read; its subject
+names the project. SonarQube Cloud sends no delivery id: an analysis's `taskId` is its key, the same
+in every retry, as the docs say. A call for an issue update has no `taskId`, so its event has no
+key.
 
-The payload's `serverUrl` and the `X-SonarQube-Project` header (the project's key, also in the body)
-are not read.
+The `X-SonarQube-Project` header (the project's key, also in the body) is not read.
