@@ -127,12 +127,9 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.reason, reason);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faq<'a>(event: &'a EventOut, q: &str) -> &'a str {
-    &event.faq.iter().find(|f| f.q == q).unwrap().a
+/// The body as JSON.
+fn parsed(body: &str) -> serde_json::Value {
+    serde_json::from_str(body).unwrap()
 }
 
 #[test]
@@ -140,7 +137,7 @@ fn the_manifest() {
     let manifest = manifest();
     assert_eq!(
         (manifest.name.as_str(), manifest.version.as_str()),
-        ("gitlab", "1.1.1")
+        ("gitlab", "2.0.0")
     );
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let token = &manifest.inputs[0];
@@ -319,51 +316,28 @@ fn the_dedup_key_is_the_delivery_id() {
     assert_eq!(one(handle(&input)).dedup_key, "");
 }
 
+// The payload is the delivery's body exactly as GitLab sent it.
 #[test]
 fn a_pipeline_that_succeeded() {
-    let event = one(handle(&delivery("Pipeline Hook", PIPELINE, &json!({}))));
-    assert_eq!(event.name, "pipeline.succeeded");
     assert_eq!(
-        text(&event),
-        "Pipeline #31 `Pipeline for branch: master` succeeded on `master` @ bcbb5ec3 in gitlab-org/gitlab-test\n\
-         Pipeline: http://example.com/gitlab-org/gitlab-test/-/pipelines/31\n\
-         Commit: test (User)\n\
-         Failed job: test-build (test), script_failure"
-    );
-    assert_eq!(
-        event.subject,
-        "GitLab pipeline succeeded on master: gitlab-org/gitlab-test"
-    );
-    assert_eq!(faq(&event, "Which project?"), "gitlab-org/gitlab-test");
-    assert_eq!(faq(&event, "Which branch?"), "master");
-    assert_eq!(
-        faq(&event, "Which commit?"),
-        "bcbb5ec396a2c0f828686f14fac9b80b780504f2"
-    );
-    assert_eq!(
-        faq(&event, "Where is the pipeline?"),
-        "http://example.com/gitlab-org/gitlab-test/-/pipelines/31"
+        one(handle(&delivery("Pipeline Hook", PIPELINE, &json!({})))),
+        EventOut {
+            name: "pipeline.succeeded".into(),
+            dedup_key: format!("{ID}/pipeline.succeeded"),
+            subject: "GitLab pipeline succeeded on master: gitlab-org/gitlab-test".into(),
+            payload: parsed(PIPELINE),
+            faq: Vec::new(),
+        }
     );
 }
 
+// One event for the pipeline, its failed jobs in its `builds`, as sent.
 #[test]
 fn a_pipeline_that_failed() {
     let body = with(PIPELINE, "/object_attributes/status", json!("failed"));
-    let body = with(&body, "/object_attributes/name", json!(null));
-    let body = with(&body, "/builds/2/failure_reason", json!(null));
-    let body = with(&body, "/builds/2/allow_failure", json!(true));
     let event = one(handle(&delivery("Pipeline Hook", &body, &json!({}))));
     assert_eq!(event.name, "pipeline.failed");
-    assert!(
-        text(&event).starts_with("Pipeline #31 failed on `master`"),
-        "{}",
-        text(&event)
-    );
-    assert!(
-        text(&event).ends_with("\nFailed job: test-build (test), allowed to fail"),
-        "{}",
-        text(&event)
-    );
+    assert_eq!(event.payload, parsed(&body));
     for status in ["running", "canceled", "pending", ""] {
         let body = with(PIPELINE, "/object_attributes/status", json!(status));
         none(handle(&delivery("Pipeline Hook", &body, &json!({}))));
@@ -401,20 +375,17 @@ fn a_job_that_failed() {
     none(handle(&delivery("Job Hook", JOB, &json!({}))));
     let body = with(JOB, "/build_status", json!("failed"));
     let body = with(&body, "/build_failure_reason", json!("script_failure"));
-    let event = one(handle(&delivery("Job Hook", &body, &json!({}))));
-    assert_eq!(event.name, "job.failed");
     assert_eq!(
-        text(&event),
-        "Job `test` (stage test) failed on `gitlab-script-trigger` @ 2293ada6 in gitlab-org/gitlab-test: script_failure\n\
-         Job id 1977, pipeline id 2366\n\
-         Project: http://192.168.64.1:3005/gitlab-org/gitlab-test"
+        one(handle(&delivery("Job Hook", &body, &json!({})))),
+        EventOut {
+            name: "job.failed".into(),
+            dedup_key: format!("{ID}/job.failed"),
+            subject: "GitLab job test failed on gitlab-script-trigger: gitlab-org/gitlab-test"
+                .into(),
+            payload: parsed(&body),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(
-        event.subject,
-        "GitLab job test failed on gitlab-script-trigger: gitlab-org/gitlab-test"
-    );
-    assert_eq!(faq(&event, "What is the job id?"), "1977");
-    assert_eq!(faq(&event, "Why did it fail?"), "script_failure");
 
     let allowed = with(&body, "/build_allow_failure", json!(true));
     none(handle(&delivery("Job Hook", &allowed, &json!({}))));
@@ -434,39 +405,20 @@ fn a_job_that_failed() {
 
 #[test]
 fn a_merge_request_opened() {
-    let event = one(handle(&delivery(
-        "Merge Request Hook",
-        MERGE_REQUEST,
-        &json!({}),
-    )));
-    assert_eq!(event.name, "mr.opened");
     assert_eq!(
-        text(&event),
-        "Merge request !16 opened by agarcia in flightjs/flight-management: Add input validation to booking form\n\
-         `feature/booking-validation` → `main`\n\
-         Reviewers: sjones\n\
-         http://gitlab.example.com/flightjs/flight-management/-/merge_requests/16"
+        one(handle(&delivery(
+            "Merge Request Hook",
+            MERGE_REQUEST,
+            &json!({}),
+        ))),
+        EventOut {
+            name: "mr.opened".into(),
+            dedup_key: format!("{ID}/mr.opened"),
+            subject: "GL !16: Add input validation to booking form".into(),
+            payload: parsed(MERGE_REQUEST),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(
-        event.subject,
-        "GL !16: Add input validation to booking form"
-    );
-    assert_eq!(
-        faq(&event, "Which merge request?"),
-        "http://gitlab.example.com/flightjs/flight-management/-/merge_requests/16"
-    );
-
-    let body = with(MERGE_REQUEST, "/object_attributes/draft", json!(true));
-    let body = with(&body, "/reviewers", json!([]));
-    let event = one(handle(&delivery("Merge Request Hook", &body, &json!({}))));
-    assert!(
-        text(&event).contains("→ `main`\nDraft\nhttp"),
-        "{}",
-        text(&event)
-    );
-    let body = with(&body, "/object_attributes/draft", json!(false));
-    let event = one(handle(&delivery("Merge Request Hook", &body, &json!({}))));
-    assert!(text(&event).contains("→ `main`\nhttp"), "{}", text(&event));
 
     for inputs in [
         json!({"branches": ["main"], "users": ["agarcia"], "projects": ["flightjs/*"]}),
@@ -500,12 +452,7 @@ fn a_review_re_requested() {
         &json!({}),
     )));
     assert_eq!(event.name, "mr.review_requested");
-    assert!(
-        text(&event).starts_with("Merge request !0 review requested from user1 in : "),
-        "{}",
-        text(&event)
-    );
-    assert_eq!(faq(&event, "Who is asked to review?"), "user1");
+    assert_eq!(event.payload, parsed(MR_REREQUEST));
     // A review submitted is no request.
     let event = one(handle(&delivery(
         "Merge Request Hook",
@@ -529,14 +476,10 @@ fn a_reviewer_added() {
     }}));
     let event = one(handle(&delivery("Merge Request Hook", &body, &json!({}))));
     assert_eq!(event.name, "mr.review_requested");
-    assert_eq!(faq(&event, "Who is asked to review?"), "bob");
-    assert!(
-        text(&event).starts_with(
-            "Merge request !16 review requested from bob in flightjs/flight-management: "
-        ),
-        "{}",
-        text(&event)
-    );
+    assert_eq!(event.payload, parsed(&body));
+    // Only a reviewer without a username: no request.
+    let body = update(&json!({"reviewers": {"previous": [], "current": [{"username": ""}]}}));
+    none(handle(&delivery("Merge Request Hook", &body, &json!({}))));
     // A reviewer removed.
     let body =
         update(&json!({"reviewers": {"previous": [{"username": "sjones"}], "current": null}}));
@@ -557,14 +500,7 @@ fn a_label_added() {
     let body = update(&changes);
     let event = one(handle(&delivery("Merge Request Hook", &body, &json!({}))));
     assert_eq!(event.name, "mr.labeled");
-    assert_eq!(faq(&event, "Which labels were added?"), "code-review, API");
-    assert!(
-        text(&event).starts_with(
-            "Merge request !16 labeled code-review, API in flightjs/flight-management: "
-        ),
-        "{}",
-        text(&event)
-    );
+    assert_eq!(event.payload, parsed(&body));
     for (labels, fires) in [
         (json!(["code-review"]), true),
         (json!(["API", "x"]), true),
@@ -582,14 +518,15 @@ fn a_label_added() {
     let body = update(&json!({"labels": {"previous": [{"title": "x"}], "current": []}}));
     none(handle(&delivery("Merge Request Hook", &body, &json!({}))));
 
-    // A review asked and a label added at once: two events, two keys.
+    // A review asked and a label added at once: two events, two keys, each
+    // with the whole body.
     let mut changes = changes;
     changes["reviewers"] = json!({"previous": [], "current": [{"username": "bob"}]});
-    let events = accepted(handle(&delivery(
-        "Merge Request Hook",
-        &update(&changes),
-        &json!({}),
-    )));
+    let body = update(&changes);
+    let events = accepted(handle(&delivery("Merge Request Hook", &body, &json!({}))));
+    for event in &events {
+        assert_eq!(event.payload, parsed(&body));
+    }
     let names: Vec<(&str, &str)> = events
         .iter()
         .map(|e| (e.name.as_str(), e.dedup_key.as_str()))
@@ -607,17 +544,15 @@ fn a_label_added() {
 
 #[test]
 fn an_issue_opened() {
-    let event = one(handle(&delivery("Issue Hook", ISSUE, &json!({}))));
-    assert_eq!(event.name, "issue.opened");
     assert_eq!(
-        text(&event),
-        "Issue #23 opened by root in gitlabhq/gitlab-test: New API: create/update/delete file\n\
-         http://example.com/diaspora/issues/23"
-    );
-    assert_eq!(event.subject, "GL #23: New API: create/update/delete file");
-    assert_eq!(
-        faq(&event, "Which issue?"),
-        "http://example.com/diaspora/issues/23"
+        one(handle(&delivery("Issue Hook", ISSUE, &json!({})))),
+        EventOut {
+            name: "issue.opened".into(),
+            dedup_key: format!("{ID}/issue.opened"),
+            subject: "GL #23: New API: create/update/delete file".into(),
+            payload: parsed(ISSUE),
+            faq: Vec::new(),
+        }
     );
     let inputs = json!({"users": ["root"], "projects": ["gitlabhq/gitlab-test"]});
     assert_eq!(
@@ -640,19 +575,16 @@ fn an_issue_opened() {
 
 #[test]
 fn a_release_created() {
-    let event = one(handle(&delivery("Release Hook", RELEASE, &json!({}))));
-    assert_eq!(event.name, "release.created");
     assert_eq!(
-        text(&event),
-        "Release v1.1 (v1.1) created in gitlab-org/release-webhook-example\n\
-         Commit: ee0a3fb3 Release v1.1\n\
-         https://example.com/gitlab-org/release-webhook-example/-/releases/v1.1"
+        one(handle(&delivery("Release Hook", RELEASE, &json!({})))),
+        EventOut {
+            name: "release.created".into(),
+            dedup_key: format!("{ID}/release.created"),
+            subject: "GitLab release v1.1 in gitlab-org/release-webhook-example".into(),
+            payload: parsed(RELEASE),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(
-        event.subject,
-        "GitLab release v1.1 in gitlab-org/release-webhook-example"
-    );
-    assert_eq!(faq(&event, "Which tag?"), "v1.1");
     // No user in a release: a user filter does not hold it back.
     let inputs = json!({"users": ["root"]});
     assert_eq!(
@@ -672,23 +604,15 @@ fn a_release_created() {
 
 #[test]
 fn a_push() {
-    let event = one(handle(&delivery("Push Hook", PUSH, &json!({}))));
-    assert_eq!(event.name, "push");
     assert_eq!(
-        text(&event),
-        "John Smith pushed 4 commit(s) to `master` in mike/diaspora\n\
-         http://example.com/mike/diaspora\n\
-         - b6568db1 Update Catalan translation to e38cb41.\n\
-         - da156088 fixed readme"
-    );
-    assert_eq!(event.subject, "Push to master in mike/diaspora");
-    assert_eq!(faq(&event, "Which branch?"), "master");
-
-    // Fewer counted than listed: the list.
-    let body = with(PUSH, "/total_commits_count", json!(null));
-    assert!(
-        text(&one(handle(&delivery("Push Hook", &body, &json!({})))))
-            .contains("pushed 2 commit(s)")
+        one(handle(&delivery("Push Hook", PUSH, &json!({})))),
+        EventOut {
+            name: "push".into(),
+            dedup_key: format!("{ID}/push"),
+            subject: "Push to master in mike/diaspora".into(),
+            payload: parsed(PUSH),
+            faq: Vec::new(),
+        }
     );
 
     let inputs = json!({"branches": ["mas*"], "users": ["jsmith"], "projects": ["mike/diaspora"]});
@@ -707,13 +631,6 @@ fn a_push() {
     none(handle(&delivery("Push Hook", &tag, &json!({}))));
     let empty = with(PUSH, "/commits", json!([]));
     none(handle(&delivery("Push Hook", &empty, &json!({}))));
-}
-
-#[test]
-fn short_ids_and_names() {
-    assert_eq!(short("bcbb5ec396a2"), "bcbb5ec3");
-    assert_eq!(short("abc"), "abc");
-    assert_eq!(names(["a", "", "b", "a"].into_iter()), "a, b");
 }
 
 #[test]
@@ -748,26 +665,17 @@ const DEPLOYMENT: &str = include_str!("../fixtures/deployment.json");
 const TAG_PUSH: &str = include_str!("../fixtures/tag_push.json");
 const VULNERABILITY: &str = include_str!("../fixtures/vulnerability.json");
 
-const MR_URL: &str = "http://gitlab.example.com/flightjs/flight-management/-/merge_requests/16";
-
 #[test]
 fn a_merge_request_merged_closed_or_approved() {
-    for (action, name, verb) in [
-        ("merge", "pr.merged", "merged"),
-        ("close", "pr.closed", "closed"),
-        ("approval", "pr.approved", "approved"),
+    for (action, name) in [
+        ("merge", "pr.merged"),
+        ("close", "pr.closed"),
+        ("approval", "pr.approved"),
     ] {
         let body = with(MERGE_REQUEST, "/object_attributes/action", json!(action));
         let event = one(handle(&delivery("Merge Request Hook", &body, &json!({}))));
         assert_eq!(event.name, name);
-        assert_eq!(
-            text(&event),
-            format!(
-                "Merge request !16 {verb} by agarcia in flightjs/flight-management: Add input validation to booking form\n\
-                 `feature/booking-validation` → `main`\n\
-                 {MR_URL}"
-            )
-        );
+        assert_eq!(event.payload, parsed(&body));
         assert_eq!(
             event.subject,
             "GL !16: Add input validation to booking form"
@@ -795,12 +703,7 @@ fn changes_requested() {
         &json!({}),
     )));
     assert_eq!(event.name, "pr.changes_requested");
-    assert!(
-        text(&event).starts_with("Merge request !0 changes requested by user1 in : "),
-        "{}",
-        text(&event)
-    );
-    assert_eq!(faq(&event, "Who reviewed?"), "user1");
+    assert_eq!(event.payload, parsed(MR_SUBMIT_REVIEW));
     // Still requesting changes, approving, or a reviewer new in that state.
     let still = with(
         MR_SUBMIT_REVIEW,
@@ -831,20 +734,12 @@ fn changes_requested() {
 
 #[test]
 fn an_issue_closed_or_reopened() {
-    for (action, name, verb) in [
-        ("close", "issue.closed", "closed"),
-        ("reopen", "issue.reopened", "reopened"),
-    ] {
+    for (action, name) in [("close", "issue.closed"), ("reopen", "issue.reopened")] {
         let body = with(ISSUE, "/object_attributes/action", json!(action));
         let event = one(handle(&delivery("Issue Hook", &body, &json!({}))));
         assert_eq!(event.name, name);
-        assert_eq!(
-            text(&event),
-            format!(
-                "Issue #23 {verb} by root in gitlabhq/gitlab-test: New API: create/update/delete file\n\
-                 http://example.com/diaspora/issues/23"
-            )
-        );
+        assert_eq!(event.subject, "GL #23: New API: create/update/delete file");
+        assert_eq!(event.payload, parsed(&body));
         none(handle(&delivery(
             "Issue Hook",
             &body,
@@ -857,22 +752,15 @@ fn an_issue_closed_or_reopened() {
 
 #[test]
 fn comments() {
-    let event = one(handle(&delivery("Note Hook", NOTE_MR, &json!({}))));
-    assert_eq!(event.name, "pr.commented");
     assert_eq!(
-        text(&event),
-        "root commented on merge request !1 in gitlab-org/gitlab-test: Tempora et eos debitis quae laborum et.\n\
-         `master` → `markdown`\n\
-         > This MR needs work.\n\
-         http://example.com/gitlab-org/gitlab-test/merge_requests/1#note_1244"
-    );
-    assert_eq!(
-        event.subject,
-        "GL !1: Tempora et eos debitis quae laborum et."
-    );
-    assert_eq!(
-        faq(&event, "Where is the comment?"),
-        "http://example.com/gitlab-org/gitlab-test/merge_requests/1#note_1244"
+        one(handle(&delivery("Note Hook", NOTE_MR, &json!({})))),
+        EventOut {
+            name: "pr.commented".into(),
+            dedup_key: format!("{ID}/pr.commented"),
+            subject: "GL !1: Tempora et eos debitis quae laborum et.".into(),
+            payload: parsed(NOTE_MR),
+            faq: Vec::new(),
+        }
     );
     one(handle(&delivery(
         "Note Hook",
@@ -890,33 +778,22 @@ fn comments() {
         &json!({"users": ["jsmith"]}),
     )));
 
-    let event = one(handle(&delivery("Note Hook", NOTE_ISSUE, &json!({}))));
-    assert_eq!(event.name, "comment.created");
     assert_eq!(
-        text(&event),
-        "root commented on issue #17 in gitlab-org/gitlab-test: test\n\
-         > Hello world\n\
-         http://example.com/gitlab-org/gitlab-test/issues/17#note_1241"
+        one(handle(&delivery("Note Hook", NOTE_ISSUE, &json!({})))),
+        EventOut {
+            name: "comment.created".into(),
+            dedup_key: format!("{ID}/comment.created"),
+            subject: "GL #17: test".into(),
+            payload: parsed(NOTE_ISSUE),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(event.subject, "GL #17: test");
     // An issue comment names no branch.
     one(handle(&delivery(
         "Note Hook",
         NOTE_ISSUE,
         &json!({"branches": ["main"]}),
     )));
-
-    // A long comment is cut.
-    let long = with(
-        NOTE_ISSUE,
-        "/object_attributes/note",
-        json!("ab".repeat(MAX_QUOTE)),
-    );
-    let event = one(handle(&delivery("Note Hook", &long, &json!({}))));
-    let cut = format!("\n> {}…\n", "ab".repeat(MAX_QUOTE / 2));
-    assert!(text(&event).contains(&cut), "{}", text(&event));
-    assert_eq!(quote(" a\nb "), "\n> a\n> b");
-    assert_eq!(quote(""), "");
 
     // GitLab before 16.11 sent no `action`, and only for a new comment.
     let mut old: serde_json::Value = serde_json::from_str(NOTE_ISSUE).unwrap();
@@ -948,21 +825,15 @@ fn comments() {
 
 #[test]
 fn deployments() {
-    let event = one(handle(&delivery("Deployment Hook", DEPLOYMENT, &json!({}))));
-    assert_eq!(event.name, "deploy.succeeded");
     assert_eq!(
-        text(&event),
-        "Deployment #15 to `staging` by root succeeded in root/test-deployment-webhooks: 279484c0 Add new file\n\
-         Commit: http://10.126.0.2:3000/root/test-deployment-webhooks/-/commit/279484c09fbe69ededfced8c1bb6e6d24616b468\n\
-         Environment: https://staging.example.com"
-    );
-    assert_eq!(
-        event.subject,
-        "Deploy succeeded to staging in root/test-deployment-webhooks"
-    );
-    assert_eq!(
-        faq(&event, "Where are the logs?"),
-        "http://10.126.0.2:3000/root/test-deployment-webhooks/-/jobs/796"
+        one(handle(&delivery("Deployment Hook", DEPLOYMENT, &json!({})))),
+        EventOut {
+            name: "deploy.succeeded".into(),
+            dedup_key: format!("{ID}/deploy.succeeded"),
+            subject: "Deploy succeeded to staging in root/test-deployment-webhooks".into(),
+            payload: parsed(DEPLOYMENT),
+            faq: Vec::new(),
+        }
     );
     // A deployment names no branch.
     one(handle(&delivery(
@@ -977,17 +848,13 @@ fn deployments() {
     )));
 
     let failed = with(DEPLOYMENT, "/status", json!("failed"));
-    let failed = with(&failed, "/deployable_url", json!(null));
-    let failed = with(&failed, "/environment_external_url", json!(null));
     let event = one(handle(&delivery("Deployment Hook", &failed, &json!({}))));
     assert_eq!(event.name, "deploy.failed");
-    assert!(
-        text(&event).contains("by root failed in"),
-        "{}",
-        text(&event)
+    assert_eq!(
+        event.subject,
+        "Deploy failed to staging in root/test-deployment-webhooks"
     );
-    assert!(!text(&event).contains("Environment:"));
-    assert_eq!(event.faq.len(), 3);
+    assert_eq!(event.payload, parsed(&failed));
     for status in ["running", "canceled", "blocked", "approved", "rejected"] {
         let body = with(DEPLOYMENT, "/status", json!(status));
         none(handle(&delivery("Deployment Hook", &body, &json!({}))));
@@ -996,14 +863,16 @@ fn deployments() {
 
 #[test]
 fn tags() {
-    let event = one(handle(&delivery("Tag Push Hook", TAG_PUSH, &json!({}))));
-    assert_eq!(event.name, "tag.created");
     assert_eq!(
-        text(&event),
-        "Tag `v1.0.0` pushed by John Smith in jsmith/example @ 82b3d5ae: Tag message\n\
-         http://example.com/jsmith/example"
+        one(handle(&delivery("Tag Push Hook", TAG_PUSH, &json!({})))),
+        EventOut {
+            name: "tag.created".into(),
+            dedup_key: format!("{ID}/tag.created"),
+            subject: "GitLab tag v1.0.0 in jsmith/example".into(),
+            payload: parsed(TAG_PUSH),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(event.subject, "GitLab tag v1.0.0 in jsmith/example");
     // A tag is no branch: the branch filter does not hold it back.
     one(handle(&delivery(
         "Tag Push Hook",
@@ -1015,9 +884,6 @@ fn tags() {
         TAG_PUSH,
         &json!({"users": ["root"]}),
     )));
-    let lightweight = with(TAG_PUSH, "/message", json!(null));
-    let event = one(handle(&delivery("Tag Push Hook", &lightweight, &json!({}))));
-    assert!(text(&event).contains("@ 82b3d5ae\n"), "{}", text(&event));
     // A tag deleted, moved, or a ref that is no tag.
     let deleted = with(
         TAG_PUSH,
@@ -1037,29 +903,20 @@ fn tags() {
 
 #[test]
 fn vulnerabilities() {
-    let event = one(handle(&delivery(
-        "Vulnerability Hook",
-        VULNERABILITY,
-        &json!({}),
-    )));
-    assert_eq!(event.name, "security.alert");
-    assert_eq!(
-        text(&event),
-        "Vulnerability confirmed: REXML DoS vulnerability\n\
-         Severity: high\n\
-         Found by: dependency scanning\n\
-         In: Gemfile.lock\n\
-         Identifiers: Gemnasium-29dce398-220a-4315-8c84-16cd8b6d9b05, CVE-2024-41123\n\
-         https://example.com/flightjs/Flight/-/security/vulnerabilities/1"
-    );
-    assert_eq!(
-        event.subject,
-        "GitLab vulnerability: REXML DoS vulnerability"
-    );
     // Once per state, not once per delivery: linking an issue sends it again.
     assert_eq!(
-        event.dedup_key,
-        "vulnerability https://example.com/flightjs/Flight/-/security/vulnerabilities/1 confirmed"
+        one(handle(&delivery(
+            "Vulnerability Hook",
+            VULNERABILITY,
+            &json!({}),
+        ))),
+        EventOut {
+            name: "security.alert".into(),
+            dedup_key: "vulnerability https://example.com/flightjs/Flight/-/security/vulnerabilities/1 confirmed".into(),
+            subject: "GitLab vulnerability: REXML DoS vulnerability".into(),
+            payload: parsed(VULNERABILITY),
+            faq: Vec::new(),
+        }
     );
     // No user: `users` does not hold it back. Its project is the path in
     // its URL: a group webhook sends every project's.
@@ -1090,17 +947,13 @@ fn vulnerabilities() {
         "a/b/c"
     );
     let detected = with(VULNERABILITY, "/object_attributes/state", json!("detected"));
-    let detected = with(&detected, "/object_attributes/location", json!(null));
-    let detected = with(&detected, "/object_attributes/identifiers", json!([]));
     let event = one(handle(&delivery(
         "Vulnerability Hook",
         &detected,
         &json!({}),
     )));
-    assert_eq!(
-        text(&event),
-        "Vulnerability detected: REXML DoS vulnerability\nSeverity: high\nFound by: dependency scanning\nhttps://example.com/flightjs/Flight/-/security/vulnerabilities/1"
-    );
+    assert_eq!(event.name, "security.alert");
+    assert_eq!(event.payload, parsed(&detected));
     let long = with(
         VULNERABILITY,
         "/object_attributes/url",

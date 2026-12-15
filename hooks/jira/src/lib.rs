@@ -7,8 +7,14 @@
 //! cannot sign and sends the registration's secret as a bearer token. Of the
 //! issues and comments they carry, it keeps those assigned to one of the
 //! registration's assignees and touched by one of its actors, filtered by
-//! project, label, changed field and comment keyword, and writes each as one
-//! event of plain text an agent can act on, not Jira's payload as it came.
+//! project, label, changed field and comment keyword, and writes an event
+//! for each. The event's payload is the body exactly as Jira sent it, for the
+//! routes' tools and workflows to read; the hook only names the event and
+//! gives it a subject (the issue's key, what an update did and its summary).
+//! The body is read for the checks and filters as the Go hook read it
+//! ([`gojson`]); the payload is the body parsed as JSON, or the body as a
+//! JSON string when serde cannot parse what Go could: bytes that are not
+//! UTF-8, or values nested more than 128 deep.
 //!
 //! An update writes `jira.issue.updated`, as the Go hook it was ported from
 //! does, and besides it one event for each of what it did that a team routes
@@ -23,23 +29,23 @@
 //! `assignee`, `status` and `priority`; status and priority carry their new
 //! label in `toString`, while an assignee's `toString` is `null` and its
 //! new account id is in `to`. A registration's `fields` narrows these events
-//! as it does the update.
+//! as it does the update. Each of the events of one update has the whole
+//! body as its payload.
+//!
+//! 2.0.0 dropped the `site` input: it only named the issue's link in the
+//! event's text, and a host drops the value a registration kept for it.
 
 mod adf;
 mod go;
 mod payload;
-mod url;
 
 use mesher_hook_sdk::{
     EventOut, HandleInput, Input, InputType, Manifest, Output, equal, svg_icon, valid_hmac_sha256,
 };
-use std::borrow::Cow;
-use std::fmt::Write as _;
-
 use serde_json::Value;
 
 use crate::go::{cut, equal_fold};
-use crate::payload::{Issue, Named, Payload, Person};
+use crate::payload::{Issue, Payload, Person};
 
 /// An Automation rule sent an issue.
 pub const ISSUE_SENT: &str = "jira.issue.sent";
@@ -68,22 +74,11 @@ const CHANGES: [(&str, &str, &str); 3] = [
     ("priority", ISSUE_PRIORITY_CHANGED, "set to priority"),
 ];
 
-/// The most bytes of an issue's description an event carries. The server's
-/// payload limit is 64 KiB unless its operator lowers it.
-const MAX_DESCRIPTION: usize = 8 << 10;
-/// The most bytes of a comment an event carries.
-const MAX_COMMENT: usize = 4 << 10;
-/// The most bytes of one field's value an event carries.
-const MAX_VALUE: usize = 200;
-/// The most changes an update's event lists.
-const MAX_CHANGES: usize = 20;
 /// How close, in milliseconds, two sends of one issue must be for the second
 /// to count as a double click.
 const SEND_WINDOW: i64 = 10_000;
 /// The most bytes of a key against duplicates.
 const MAX_KEY: usize = 255;
-/// What a description or comment that was cut ends with.
-const CUT: &str = "\n… (cut; the rest is in Jira)";
 
 /// What the hook is.
 #[must_use]
@@ -163,13 +158,6 @@ pub fn manifest() -> Manifest {
             )
             .placeholder("/agent"),
         )
-        .input(
-            Input::string(
-                "site",
-                "Jira site, for the issue's link; an Automation rule's request does not name it",
-            )
-            .placeholder("https://acme.atlassian.net"),
-        )
         .event(
             ISSUE_SENT,
             "An Automation rule sent an issue, such as from a manual \"Send to AgentRQ\" action",
@@ -228,8 +216,7 @@ pub fn handle(input: &HandleInput) -> Output {
     if !wanted(input, &p, issue, name) {
         return Output::accept(Vec::new());
     }
-    let site = input.input_str("site").unwrap_or_default();
-    let mut out = event(name, "", &p, issue, site);
+    let mut out = event(name, "", issue);
     let id = input
         .request
         .header("X-Atlassian-Webhook-Identifier")
@@ -247,13 +234,24 @@ pub fn handle(input: &HandleInput) -> Output {
     let mut events = vec![out];
     if name == ISSUE_UPDATED {
         for (name, verb) in changed(&p, issue, &list(input, "fields")) {
-            let mut out = event(name, &verb, &p, issue, site);
+            let mut out = event(name, &verb, issue);
             let key = format!("{id}/{name}");
             if !id.is_empty() && key.len() <= MAX_KEY {
                 out = out.dedup_key(key);
             }
             events.push(out);
         }
+    }
+    // Each event's payload is the whole body: a copy for each but the
+    // last, which takes it.
+    let mut body = input.request.body_json();
+    let last = events.len() - 1;
+    for (i, event) in events.iter_mut().enumerate() {
+        event.payload = if i == last {
+            std::mem::take(&mut body)
+        } else {
+            body.clone()
+        };
     }
     Output::accept(events)
 }
@@ -295,7 +293,7 @@ fn changed(p: &Payload, issue: &Issue, fields: &[&str]) -> Vec<(&'static str, St
                 _ if to.is_empty() => return None,
                 _ => to,
             };
-            Some((*name, format!("{words} {}", cut(to, MAX_VALUE, "…"))))
+            Some((*name, format!("{words} {to}")))
         })
         .collect()
 }
@@ -445,109 +443,10 @@ fn project_key(issue: &Issue) -> &str {
     }
 }
 
-/// The event `name` for `issue`, as text an agent can act on; for the event
-/// of what an update did, `verb` says it (`moved to In Progress`).
-fn event(name: &'static str, verb: &str, p: &Payload, issue: &Issue, site: &str) -> EventOut {
-    let link = browse_url(issue, site);
-    let comment = p.comment.as_ref();
-    let (mut b, by) = match name {
-        COMMENT_CREATED => (
-            format!("Comment on Jira issue {}", issue.key),
-            comment.and_then(|c| c.author.as_ref()),
-        ),
-        COMMENT_UPDATED => (
-            format!("Comment on Jira issue {} edited", issue.key),
-            comment.and_then(|c| c.update_author.as_ref()),
-        ),
-        // What an update did.
-        _ if !verb.is_empty() => (format!("Jira issue {} {verb}", issue.key), p.user.as_ref()),
-        // Sent, created, updated or deleted.
-        _ => (
-            format!("Jira issue {} {}", issue.key, &name["jira.issue.".len()..]),
-            p.user.as_ref(),
-        ),
-    };
-    if let Some(by) = by.filter(|by| !by.display_name.is_empty()) {
-        b.push_str(" by ");
-        b.push_str(&by.display_name);
-    }
-    b.push_str(": ");
-    b.push_str(&cut(&issue.fields.summary, 512, ""));
-    if !link.is_empty() {
-        b.push('\n');
-        b.push_str(&link);
-    }
-    let facts = details(issue);
-    if !facts.is_empty() {
-        b.push('\n');
-        b.push_str(&facts);
-    }
-    if let Some(changelog) = p
-        .changelog
-        .as_ref()
-        .filter(|_| name == ISSUE_UPDATED || !verb.is_empty())
-    {
-        changes(&mut b, changelog.items.as_slice());
-    }
-    if let Some(comment) = comment.filter(|_| name.starts_with("jira.comment.")) {
-        let body = adf::text(&comment.body);
-        if !body.is_empty() {
-            b.push_str("\n\nComment:\n");
-            b.push_str(&cut(&body, MAX_COMMENT, CUT));
-        }
-    } else {
-        let description = adf::text(&issue.fields.description);
-        if !description.is_empty() {
-            b.push_str("\n\nDescription:\n");
-            b.push_str(&cut(&description, MAX_DESCRIPTION, CUT));
-        }
-    }
-
-    let mut out = EventOut::new(name, Value::String(b))
-        .subject(&subject(issue, verb))
-        .faq("Which Jira issue?", issue.key.as_str());
-    if !link.is_empty() {
-        out = out.faq("Where is it?", link);
-    }
-    let key = project_key(issue);
-    if !key.is_empty() {
-        out = out.faq("Which Jira project?", key);
-    }
-    let f = &issue.fields;
-    if let Some(parent) = f.parent.as_ref().filter(|parent| !parent.key.is_empty()) {
-        out = out.faq("Which parent issue?", cut(&parent.key, MAX_VALUE, "…"));
-    }
-    if let Some(kind) = f.issue_type.as_ref().filter(|kind| !kind.name.is_empty()) {
-        out = out.faq("What type of issue?", cut(&kind.name, MAX_VALUE, "…"));
-    }
-    if let Some(status) = f.status.as_ref().filter(|status| !status.name.is_empty()) {
-        out = out.faq("What is its status?", cut(&status.name, MAX_VALUE, "…"));
-    }
-    out
-}
-
-/// Appends what an update changed, when it says.
-fn changes(b: &mut String, items: &[payload::Change]) {
-    /// The value as text, else raw: a field without a label (an assignee)
-    /// has only its raw value.
-    fn label<'s>(text: &'s str, raw: &'s str) -> &'s str {
-        if text.is_empty() { raw } else { text }
-    }
-    if items.is_empty() {
-        return;
-    }
-    b.push_str("\n\nChanged:");
-    for c in items.iter().take(MAX_CHANGES) {
-        b.push_str("\n- ");
-        b.push_str(&cut(&c.field, MAX_VALUE, "…"));
-        b.push_str(": ");
-        b.push_str(or_none(&cut(label(&c.from, &c.from_raw), MAX_VALUE, "…")));
-        b.push_str(" → ");
-        b.push_str(or_none(&cut(label(&c.to, &c.to_raw), MAX_VALUE, "…")));
-    }
-    if items.len() > MAX_CHANGES {
-        let _ = write!(b, "\n- and {} more", items.len() - MAX_CHANGES);
-    }
+/// The event `name` for `issue`, with its subject and no payload yet; for
+/// the event of what an update did, `verb` says it (`moved to In Progress`).
+fn event(name: &'static str, verb: &str, issue: &Issue) -> EventOut {
+    EventOut::new(name, Value::Null).subject(&subject(issue, verb))
 }
 
 /// The issue by its key, what an update did (`verb`, if any) and its
@@ -566,83 +465,6 @@ fn subject(issue: &Issue, verb: &str) -> String {
         "" => head,
         summary => format!("{head}: {summary}"),
     }
-}
-
-/// The issue's type, priority, status, parent, people, labels and
-/// attachments, as one line.
-fn details(issue: &Issue) -> String {
-    fn name(named: Option<&Named>) -> &str {
-        named.map_or("", |n| n.name.as_str())
-    }
-    fn person(person: Option<&Person>) -> &str {
-        person.map_or("", |p| p.display_name.as_str())
-    }
-    let f = &issue.fields;
-    let parent = f
-        .parent
-        .as_ref()
-        .filter(|parent| !parent.key.is_empty())
-        .map(|parent| match parent.fields.summary.trim() {
-            "" => Cow::Borrowed(parent.key.as_str()),
-            summary => Cow::Owned(format!("{} ({summary})", parent.key)),
-        });
-    let attachments = match f.attachments.as_slice().len() {
-        0 => String::new(),
-        n => format!("{n} (see Jira)"),
-    };
-    let labels = f.labels.as_slice().join(", ");
-    let parts = [
-        ("Type", name(f.issue_type.as_ref())),
-        ("Priority", name(f.priority.as_ref())),
-        ("Status", name(f.status.as_ref())),
-        ("Parent", parent.as_deref().unwrap_or_default()),
-        ("Reporter", person(f.reporter.as_ref())),
-        ("Assignee", person(f.assignee.as_ref())),
-        ("Labels", &labels),
-        ("Attachments", &attachments),
-    ];
-    let mut line = String::new();
-    for (label, value) in parts.iter().filter(|(_, value)| !value.is_empty()) {
-        if !line.is_empty() {
-            line.push_str(" · ");
-        }
-        line.push_str(label);
-        line.push_str(": ");
-        line.push_str(&cut(value, MAX_VALUE, "…"));
-    }
-    line
-}
-
-/// The issue's page, on the registration's site or else the one its REST
-/// self link names. An Automation rule's self link names Atlassian's
-/// internal host instead, which is no page to open: no link beats that one.
-fn browse_url(issue: &Issue, site: &str) -> String {
-    if issue.key.is_empty() {
-        return String::new();
-    }
-    let site = site.trim();
-    let site = if !site.is_empty() && !site.contains("://") {
-        url::site(&format!("https://{site}"))
-    } else {
-        url::site(site)
-    };
-    let path = format!("/browse/{}", issue.key);
-    if let Some(site) = site {
-        return site.url(&path);
-    }
-    let Some(site) = url::site(&issue.link) else {
-        return String::new();
-    };
-    let host = site.hostname();
-    if host == "atl-paas.net" || host.ends_with(".atl-paas.net") {
-        return String::new();
-    }
-    site.url(&path)
-}
-
-/// `s`, or `(none)` when it is empty.
-fn or_none(s: &str) -> &str {
-    if s.is_empty() { "(none)" } else { s }
 }
 
 #[cfg(test)]

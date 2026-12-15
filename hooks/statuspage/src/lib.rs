@@ -17,10 +17,11 @@
 //! subscriber's URL: anyone who has it can post notifications that did not
 //! happen. Keep it secret, as a password.
 //!
-//! It writes one event an agent can act on for an open incident updated, an
-//! incident resolved, a maintenance started or completed, and a component
-//! degraded or recovered; each says what happened in a few lines, has a
-//! subject and answers the questions an agent asks first. Any other
+//! It writes one event for an open incident updated, an incident resolved, a
+//! maintenance started or completed, and a component degraded or
+//! recovered. The event's payload is the notification exactly as
+//! Statuspage sent it, for the routes' tools and workflows to read; the
+//! hook only names the event and gives it a subject. Any other
 //! notification (a maintenance scheduled or verifying, a component put
 //! under maintenance, ...) is accepted and writes nothing.
 //!
@@ -101,21 +102,27 @@ pub fn handle(input: &HandleInput) -> Output {
     if token.is_empty() || !equal(token.as_bytes(), sent.as_bytes()) {
         return Output::reject("the URL's token parameter does not match the token");
     }
-    let body = match serde_json::from_slice::<Body>(&input.request.body) {
-        Ok(body) => body,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not a Statuspage notification");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(notification) = serde_json::from_slice::<Value>(&input.request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(body) = Body::deserialize(&notification) else {
+        return Output::ignore("the body is not a Statuspage notification");
     };
     let event = match (&body.component_update, &body.incident) {
         (Some(update), _) => body.component_event(update),
-        (None, Some(incident)) => body.incident_event(incident),
+        (None, Some(incident)) => incident_event(incident),
         (None, None) => {
             return Output::ignore("the body is neither a component nor an incident update");
         }
     };
-    Output::accept(event.into_iter().collect())
+    let Some((name, subject, key)) = event else {
+        return Output::accept(Vec::new());
+    };
+    Output::accept(vec![
+        EventOut::new(name, notification)
+            .subject(&subject)
+            .dedup_key(key),
+    ])
 }
 
 /// A webhook's body, as far as the hook reads it: a component update
@@ -124,18 +131,9 @@ pub fn handle(input: &HandleInput) -> Output {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Body {
-    page: Page,
     component_update: Option<ComponentUpdate>,
     component: Component,
     incident: Option<Incident>,
-}
-
-/// The status page the notification is from.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct Page {
-    id: String,
-    status_description: String,
 }
 
 /// One change of a component's status.
@@ -164,8 +162,6 @@ struct Incident {
     id: String,
     name: String,
     status: String,
-    impact: String,
-    shortlink: String,
     #[serde(rename = "incident_updates")]
     updates: Vec<IncidentUpdate>,
 }
@@ -175,7 +171,6 @@ struct Incident {
 #[serde(default)]
 struct IncidentUpdate {
     id: String,
-    body: String,
     status: String,
     created_at: String,
 }
@@ -209,10 +204,13 @@ impl Incident {
     }
 }
 
+/// The name, subject and dedup key of an event.
+type Found = (&'static str, String, String);
+
 impl Body {
     /// The event for a component update, if its new status is one the hook
     /// reports.
-    fn component_event(&self, update: &ComponentUpdate) -> Option<EventOut> {
+    fn component_event(&self, update: &ComponentUpdate) -> Option<Found> {
         let (name, verb) = if DEGRADED.contains(&update.new_status.as_str()) {
             (
                 "component.degraded",
@@ -230,113 +228,53 @@ impl Body {
         } else {
             &update.component_id
         };
-        let component = if self.component.name.trim().is_empty() {
-            format!("Statuspage component {id}")
-        } else {
-            format!("Statuspage component {}", self.component.name.trim())
+        let component = match self.component.name.trim() {
+            "" => id,
+            name => name,
         };
-        let head = format!("{component} {verb}");
-        let change = format!(
-            "{} → {}",
-            words(&update.old_status),
-            words(&update.new_status)
-        );
-        let mut lines = vec![head.clone()];
-        for (label, value) in [
-            ("Status", change.as_str()),
-            ("At", &update.created_at),
-            ("Page", &self.page.status_description),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
-        }
         let key = if update.id.is_empty() {
             ["component", id, &update.created_at, &update.new_status].join("/")
         } else {
             format!("component_update/{}", update.id)
         };
-        let event = EventOut::new(name, Value::String(lines.join("\n")))
-            .subject(&head)
-            .dedup_key(key);
-        Some(self.faqs(
-            event,
-            &[
-                ("Which component?", id),
-                ("What was its status before?", &words(&update.old_status)),
-            ],
+        Some((
+            name,
+            format!("Statuspage component {component} {verb}"),
+            key,
         ))
     }
+}
 
-    /// The event for an incident update, if its status is one the hook
-    /// reports.
-    fn incident_event(&self, incident: &Incident) -> Option<EventOut> {
-        let (name, kind, verb) = match incident.status.as_str() {
-            "investigating" | "identified" | "monitoring" => (
-                "incident.updated",
-                "incident",
-                format!("updated: {}", incident.status),
-            ),
-            "resolved" | "in_progress" | "completed"
-                if incident.already(&incident.newest_first()) =>
-            {
-                return None;
-            }
-            "resolved" => ("incident.resolved", "incident", "resolved".to_owned()),
-            "in_progress" => ("maintenance.started", "maintenance", "started".to_owned()),
-            "completed" => (
-                "maintenance.completed",
-                "maintenance",
-                "completed".to_owned(),
-            ),
-            _ => return None,
-        };
-        let title = incident.name.trim();
-        let mut head = format!("Statuspage {kind} {verb}");
-        if !title.is_empty() {
-            head.extend([": ", title]);
+/// The event for an incident update, if its status is one the hook
+/// reports.
+fn incident_event(incident: &Incident) -> Option<Found> {
+    let (name, kind, verb) = match incident.status.as_str() {
+        "investigating" | "identified" | "monitoring" => (
+            "incident.updated",
+            "incident",
+            format!("updated: {}", incident.status),
+        ),
+        "resolved" | "in_progress" | "completed" if incident.already(&incident.newest_first()) => {
+            return None;
         }
-        let newest = incident.newest_first().first().copied();
-        let update = newest.map_or("", |update| update.body.trim());
-        let mut lines = vec![head.clone()];
-        for (label, value) in [
-            ("Impact", incident.impact.as_str()),
-            ("Update", update),
-            ("Link", &incident.shortlink),
-            ("Page", &self.page.status_description),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
-        }
-        let newest_id = newest.map_or("", |update| update.id.as_str());
-        let key = ["incident", &incident.id, &incident.status, newest_id].join("/");
-        let event = EventOut::new(name, Value::String(lines.join("\n")))
-            .subject(&head)
-            .dedup_key(key);
-        Some(self.faqs(
-            event,
-            &[
-                ("Which incident?", &incident.id),
-                ("What is its impact?", &incident.impact),
-                ("Where is it shown?", &incident.shortlink),
-            ],
-        ))
+        "resolved" => ("incident.resolved", "incident", "resolved".to_owned()),
+        "in_progress" => ("maintenance.started", "maintenance", "started".to_owned()),
+        "completed" => (
+            "maintenance.completed",
+            "maintenance",
+            "completed".to_owned(),
+        ),
+        _ => return None,
+    };
+    let title = incident.name.trim();
+    let mut subject = format!("Statuspage {kind} {verb}");
+    if !title.is_empty() {
+        subject.extend([": ", title]);
     }
-
-    /// `event` with the answers in `pairs` that are not empty, then the
-    /// page's id.
-    fn faqs(&self, mut event: EventOut, pairs: &[(&str, &str)]) -> EventOut {
-        for (q, a) in pairs
-            .iter()
-            .chain([&("Which page?", self.page.id.as_str())])
-        {
-            if !a.is_empty() {
-                event = event.faq(*q, *a);
-            }
-        }
-        event
-    }
+    let newest = incident.newest_first().first().copied();
+    let newest_id = newest.map_or("", |update| update.id.as_str());
+    let key = ["incident", &incident.id, &incident.status, newest_id].join("/");
+    Some((name, subject, key))
 }
 
 #[cfg(test)]

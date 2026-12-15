@@ -41,6 +41,7 @@ an incident or maintenance update sends one only when it is set to notify subscr
 Anything else (a maintenance `scheduled` or `verifying`, a component put under maintenance or back
 from it, ...) is accepted and writes nothing. A further update on an incident already resolved, or a maintenance
 already started or completed (its newest update and the one before both have that status), writes
-nothing either: it does not resolve, start or complete it again. An incident event shows the text of its newest update.
+nothing either: it does not resolve, start or complete it again. Each event's payload is the notification exactly as Statuspage sent it, for the routes'
+tools and workflows to read; its subject says what happened.
 The body names no event and has no delivery id: a component event's dedup key is the component
 update's id; an incident event's is the incident's id, its status and its newest update's id.

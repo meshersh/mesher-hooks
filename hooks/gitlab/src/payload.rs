@@ -7,6 +7,7 @@
 //! <https://docs.gitlab.com/user/project/integrations/webhook_events/>
 //! shows them. Every field is optional: missing or `null` is empty.
 
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer};
 
 /// `null` read as the type's empty value.
@@ -24,8 +25,6 @@ where
 pub(crate) struct Project {
     #[serde(deserialize_with = "nullable")]
     pub(crate) path_with_namespace: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) web_url: String,
 }
 
 /// `user`: who did it.
@@ -33,29 +32,7 @@ pub(crate) struct Project {
 #[serde(default)]
 pub(crate) struct User {
     #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) username: String,
-}
-
-/// A commit's `author`.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub(crate) struct Author {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
-}
-
-/// A commit in a push, a pipeline or a release.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub(crate) struct Commit {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) id: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) title: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) author: Author,
 }
 
 /// A label.
@@ -73,15 +50,12 @@ pub(crate) struct Push {
     #[serde(deserialize_with = "nullable")]
     pub(crate) r#ref: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) user_name: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) user_username: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) project: Project,
+    /// Only whether there are any is read.
     #[serde(deserialize_with = "nullable")]
-    pub(crate) commits: Vec<Commit>,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) total_commits_count: i64,
+    pub(crate) commits: Vec<IgnoredAny>,
 }
 
 /// `Pipeline Hook`.
@@ -94,45 +68,17 @@ pub(crate) struct Pipeline {
     pub(crate) user: User,
     #[serde(deserialize_with = "nullable")]
     pub(crate) project: Project,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) commit: Commit,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) builds: Vec<Build>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct PipelineAttributes {
     #[serde(deserialize_with = "nullable")]
-    pub(crate) id: i64,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) r#ref: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) tag: bool,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) sha: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) status: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
-}
-
-/// A job of a pipeline, in `builds`.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub(crate) struct Build {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) stage: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) status: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) failure_reason: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) allow_failure: bool,
 }
 
 /// `Job Hook`.
@@ -144,21 +90,11 @@ pub(crate) struct Job {
     #[serde(deserialize_with = "nullable")]
     pub(crate) tag: bool,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) sha: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) build_id: i64,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) build_name: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) build_stage: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) build_status: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) build_allow_failure: bool,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) build_failure_reason: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) pipeline_id: i64,
     #[serde(deserialize_with = "nullable")]
     pub(crate) user: User,
     #[serde(deserialize_with = "nullable")]
@@ -177,8 +113,6 @@ pub(crate) struct MergeRequest {
     pub(crate) object_attributes: MergeRequestAttributes,
     #[serde(deserialize_with = "nullable")]
     pub(crate) changes: Changes,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) reviewers: Vec<Reviewer>,
 }
 
 /// A reviewer of a merge request.
@@ -204,15 +138,9 @@ pub(crate) struct MergeRequestAttributes {
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) action: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) source_branch: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) target_branch: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) draft: bool,
 }
 
 /// A merge request's `changes`: what the action changed.
@@ -281,8 +209,6 @@ pub(crate) struct IssueAttributes {
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) action: String,
 }
 
@@ -293,15 +219,9 @@ pub(crate) struct Release {
     #[serde(deserialize_with = "nullable")]
     pub(crate) action: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) tag: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) project: Project,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) commit: Commit,
 }
 
 /// `Note Hook`: a comment.
@@ -324,11 +244,7 @@ pub(crate) struct Note {
 #[serde(default)]
 pub(crate) struct NoteAttributes {
     #[serde(deserialize_with = "nullable")]
-    pub(crate) note: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) noteable_type: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) action: String,
 }
@@ -340,8 +256,6 @@ pub(crate) struct NoteMergeRequest {
     pub(crate) iid: i64,
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) source_branch: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) target_branch: String,
 }
@@ -361,20 +275,8 @@ pub(crate) struct NoteIssue {
 pub(crate) struct Deployment {
     #[serde(deserialize_with = "nullable")]
     pub(crate) status: String,
-    #[serde(rename = "deployment_id", deserialize_with = "nullable")]
-    pub(crate) id: i64,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) deployable_url: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) environment: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) environment_external_url: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) short_sha: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) commit_url: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) commit_title: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) user: User,
     #[serde(deserialize_with = "nullable")]
@@ -391,10 +293,6 @@ pub(crate) struct TagPush {
     pub(crate) before: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) after: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) message: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) user_name: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) user_username: String,
     #[serde(deserialize_with = "nullable")]
@@ -418,26 +316,4 @@ pub(crate) struct VulnerabilityAttributes {
     pub(crate) title: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) state: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) severity: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) report_type: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) location: Location,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) identifiers: Vec<Identifier>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub(crate) struct Location {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) file: String,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub(crate) struct Identifier {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
 }

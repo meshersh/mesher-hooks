@@ -10,19 +10,20 @@
 //! takes a request only when that signature matches, compared in constant
 //! time.
 //!
-//! It writes the quality gate result an agent acts on: a quality gate that
-//! failed (`qualityGate.status` `ERROR`, with the conditions that failed) or
-//! passed (`OK`), and an analysis whose background task failed (`status`
-//! `FAILED`). Any other status (a canceled task; a quality gate `WARN`, or
-//! `NONE` for a project without one) is accepted and writes nothing. Each
-//! event says what happened in a few lines, has a subject and answers the
-//! questions an agent asks first. The background task's `taskId` keeps a
+//! It writes one event for the quality gate result: a quality gate that
+//! failed (`qualityGate.status` `ERROR`) or passed (`OK`), and an analysis
+//! whose background task failed (`status` `FAILED`). Any other status (a
+//! canceled task; a quality gate `WARN`, or `NONE` for a project without
+//! one) is accepted and writes nothing. The event's payload is the webhook
+//! call's body exactly as SonarQube Cloud sent it, for the routes' tools and
+//! workflows to read; the hook only names the event and gives it a subject
+//! (the project's name, else its key). The background task's `taskId` keeps a
 //! retried call from firing twice, as the docs say; a call for an issue
 //! update has none, so it has no key. A registration may watch some
 //! projects only, by key.
 //!
-//! The payload's `serverUrl` and the `X-SonarQube-Project` header (the
-//! project's key, also in the body) are not read.
+//! The `X-SonarQube-Project` header (the project's key, also in the body) is
+//! not read.
 //!
 //! SonarQube Cloud's documentation:
 //! - <https://docs.sonarsource.com/sonarqube-cloud/discovering-sonarcloud/integrations/webhooks/>:
@@ -101,7 +102,7 @@ pub fn handle(input: &HandleInput) -> Output {
     if !projects.is_empty() && !projects.iter().any(|key| key.trim() == call.key) {
         return Output::accept(Vec::new());
     }
-    Output::accept(vec![call.event(kind)])
+    Output::accept(vec![call.event(kind, body)])
 }
 
 /// What a call is about.
@@ -122,96 +123,27 @@ fn text(value: Option<&Value>) -> String {
     }
 }
 
-/// One condition of the quality gate.
-#[derive(Debug)]
-struct Condition {
-    metric: String,
-    operator: String,
-    threshold: String,
-    status: String,
-    value: String,
-}
-
-impl Condition {
-    fn read(value: &Value) -> Self {
-        let field = |name: &str| text(value.get(name));
-        Self {
-            metric: field("metric"),
-            operator: field("operator"),
-            threshold: field("errorThreshold"),
-            status: field("status"),
-            value: field("value"),
-        }
-    }
-
-    /// The condition in words: `new_coverage is 72.5, must not be less
-    /// than 80`.
-    fn describe(&self) -> String {
-        let value = if self.value.is_empty() {
-            "no value".to_owned()
-        } else {
-            self.value.clone()
-        };
-        let rule = match self.operator.as_str() {
-            "GREATER_THAN" => format!("must not be greater than {}", self.threshold),
-            "LESS_THAN" => format!("must not be less than {}", self.threshold),
-            other => format!(
-                "{} {}",
-                other.to_lowercase().replace('_', " "),
-                self.threshold
-            ),
-        };
-        format!("{} is {value}, {}", self.metric, rule.trim_end())
-    }
-}
-
-/// What a webhook call says. A field missing, or neither a string, a number
-/// nor a boolean, is empty.
+/// What the hook reads of a webhook call. A field missing, or neither a
+/// string, a number nor a boolean, is empty.
 #[derive(Debug)]
 struct Call {
     task_id: String,
     /// The background task's status.
     status: String,
-    analysed_at: String,
-    revision: String,
     key: String,
     name: String,
-    url: String,
-    /// The `sonar.analysis.*` properties, as `name=value`.
-    properties: Vec<String>,
-    gate: String,
     gate_status: String,
-    conditions: Vec<Condition>,
 }
 
 impl Call {
     fn read(body: &Value) -> Self {
         let project = body.get("project");
-        let gate = body.get("qualityGate");
-        let properties = body
-            .get("properties")
-            .and_then(Value::as_object)
-            .map_or_default(|all| {
-                all.iter()
-                    .map(|(name, value)| format!("{name}={}", text(Some(value))))
-                    .collect()
-            });
-        let conditions = gate
-            .and_then(|gate| gate.get("conditions"))
-            .and_then(Value::as_array)
-            .map_or_default(|all| all.iter().map(Condition::read).collect());
         Self {
             task_id: text(body.get("taskId")),
             status: text(body.get("status")),
-            analysed_at: text(body.get("analysedAt")),
-            revision: text(body.get("revision")),
             key: text(project.and_then(|p| p.get("key"))),
             name: text(project.and_then(|p| p.get("name"))),
-            url: text(project.and_then(|p| p.get("url"))),
-            properties,
-            gate: text(gate.and_then(|g| g.get("name"))),
-            gate_status: text(gate.and_then(|g| g.get("status"))),
-            conditions,
+            gate_status: text(body.get("qualityGate").and_then(|g| g.get("status"))),
         }
     }
 
@@ -229,11 +161,11 @@ impl Call {
         }
     }
 
-    /// The event of the call, of `kind`.
-    fn event(&self, kind: Kind) -> EventOut {
+    /// The event of the call, of `kind`, with `body` as its payload.
+    fn event(self, kind: Kind, body: Value) -> EventOut {
         let project = match (self.name.is_empty(), self.key.is_empty()) {
-            (false, _) => self.name.clone(),
-            (true, false) => self.key.clone(),
+            (false, _) => self.name,
+            (true, false) => self.key,
             (true, true) => "a project".to_owned(),
         };
         let (name, what) = match kind {
@@ -241,78 +173,15 @@ impl Call {
             Kind::GatePassed => ("quality_gate.passed", "quality gate passed"),
             Kind::AnalysisFailed => ("analysis.failed", "analysis failed"),
         };
-        let subject = format!("SonarQube Cloud {what}: {project}");
-        let mut lines = vec![subject.clone()];
-        let project_line = if self.name.is_empty() || self.key.is_empty() {
-            format!("{}{}", self.name, self.key)
+        let event =
+            EventOut::new(name, body).subject(&format!("SonarQube Cloud {what}: {project}"));
+        if self.task_id.is_empty() {
+            event
         } else {
-            format!("{} ({})", self.name, self.key)
-        };
-        let gate = if kind == Kind::AnalysisFailed {
-            String::new()
-        } else {
-            match (self.gate.is_empty(), self.gate_status.is_empty()) {
-                (false, false) => format!("{}, {}", self.gate, self.gate_status),
-                _ => format!("{}{}", self.gate, self.gate_status),
-            }
-        };
-        let failed = if kind == Kind::GateFailed {
-            self.conditions
-                .iter()
-                .filter(|condition| condition.status == "ERROR")
-                .map(Condition::describe)
-                .collect::<Vec<_>>()
-                .join("; ")
-        } else {
-            String::new()
-        };
-        let task = match (self.task_id.is_empty(), self.status.is_empty()) {
-            (false, false) => format!("{} ({})", self.task_id, self.status),
-            _ => self.task_id.clone(),
-        };
-        let cause = if self.task_id.is_empty() {
-            "an issue update changed the quality gate status".to_owned()
-        } else {
-            String::new()
-        };
-        let properties = self.properties.join(", ");
-        for (label, value) in [
-            ("Project", &project_line),
-            ("Quality gate", &gate),
-            ("Failed conditions", &failed),
-            ("Cause", &cause),
-            ("Analysed", &self.analysed_at),
-            ("Revision", &self.revision),
-            ("Properties", &properties),
-            ("Background task", &task),
-            ("Project page", &self.url),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
-        }
-        let mut event = EventOut::new(name, Value::String(lines.join("\n"))).subject(&subject);
-        if !self.task_id.is_empty() {
             // The docs' key of a duplicate: the same in every delivery for
             // the task.
-            event = event.dedup_key(self.task_id.clone());
+            event.dedup_key(self.task_id)
         }
-        for (q, a) in [
-            ("Which project?", &self.name),
-            ("What is the project's key?", &self.key),
-            ("Which quality gate?", &self.gate),
-            ("Which conditions failed?", &failed),
-            ("Why was it sent?", &cause),
-            ("When was it analysed?", &self.analysed_at),
-            ("Which revision?", &self.revision),
-            ("Which analysis properties?", &properties),
-            ("Where is the project?", &self.url),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a.as_str());
-            }
-        }
-        event
     }
 }
 
