@@ -6,7 +6,7 @@
 //! (<https://circleci.com/docs/reference/outbound-webhooks-reference/>):
 //! the common `id` and `type`, and the `project`, `workflow`, `pipeline`
 //! and, for `job-completed`, `job` sub-entities. A pipeline names its
-//! commit in `vcs` (GitHub OAuth app, Bitbucket Cloud and Forgejo
+//! branch or tag in `vcs` (GitHub OAuth app, Bitbucket Cloud and Forgejo
 //! pipelines) or in `trigger_parameters` (GitLab, GitHub App and Cursor
 //! Origin pipelines). The docs mark most fields optional and the payloads
 //! open maps: a field may be missing or `null`, and either reads as empty.
@@ -54,8 +54,6 @@ pub(crate) struct Workflow {
     /// job events.
     #[serde(deserialize_with = "nullable")]
     pub(crate) status: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -65,8 +63,6 @@ pub(crate) struct Job {
     pub(crate) id: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) number: u64,
     /// `success`, `failed`, `canceled` or `unauthorized`.
     #[serde(deserialize_with = "nullable")]
     pub(crate) status: String,
@@ -75,8 +71,6 @@ pub(crate) struct Job {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Pipeline {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) number: u64,
     #[serde(deserialize_with = "nullable")]
     vcs: Vcs,
     #[serde(deserialize_with = "nullable")]
@@ -93,30 +87,6 @@ impl Pipeline {
     pub(crate) fn tag(&self) -> &str {
         or(&self.vcs.tag, &self.trigger_parameters.git.tag)
     }
-
-    /// The commit built.
-    pub(crate) fn commit(&self) -> &str {
-        or(
-            &self.vcs.revision,
-            &self.trigger_parameters.git.checkout_sha,
-        )
-    }
-
-    /// The commit's subject.
-    pub(crate) fn commit_subject(&self) -> &str {
-        or(
-            &self.vcs.commit.subject,
-            &self.trigger_parameters.gitlab.commit_title,
-        )
-    }
-
-    /// The commit's author.
-    pub(crate) fn author(&self) -> &str {
-        or(
-            &self.vcs.commit.author.name,
-            &self.trigger_parameters.gitlab.commit_author_name,
-        )
-    }
 }
 
 /// `first`, else `second`.
@@ -128,29 +98,9 @@ fn or<'a>(first: &'a str, second: &'a str) -> &'a str {
 #[serde(default)]
 struct Vcs {
     #[serde(deserialize_with = "nullable")]
-    revision: String,
-    #[serde(deserialize_with = "nullable")]
     branch: String,
     #[serde(deserialize_with = "nullable")]
     tag: String,
-    #[serde(deserialize_with = "nullable")]
-    commit: Commit,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct Commit {
-    #[serde(deserialize_with = "nullable")]
-    subject: String,
-    #[serde(deserialize_with = "nullable")]
-    author: Named,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct Named {
-    #[serde(deserialize_with = "nullable")]
-    name: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -158,9 +108,6 @@ struct Named {
 struct TriggerParameters {
     #[serde(deserialize_with = "nullable")]
     git: Git,
-    /// GitLab and GitHub App pipelines'.
-    #[serde(deserialize_with = "nullable")]
-    gitlab: Gitlab,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -170,17 +117,6 @@ struct Git {
     branch: String,
     #[serde(deserialize_with = "nullable")]
     tag: String,
-    #[serde(deserialize_with = "nullable")]
-    checkout_sha: String,
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-struct Gitlab {
-    #[serde(deserialize_with = "nullable")]
-    commit_title: String,
-    #[serde(deserialize_with = "nullable")]
-    commit_author_name: String,
 }
 
 /// A value, or its default when it is `null`.

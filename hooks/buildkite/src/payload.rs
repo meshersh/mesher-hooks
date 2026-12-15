@@ -41,17 +41,7 @@ pub(crate) struct Build {
     #[serde(deserialize_with = "nullable")]
     pub(crate) blocked: bool,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) cancel_reason: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) message: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) commit: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) branch: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) web_url: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) creator: Named,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -75,14 +65,9 @@ pub(crate) struct Job {
     /// `passed`, `failed`, `timed_out`, `canceled` and others.
     #[serde(deserialize_with = "nullable")]
     pub(crate) state: String,
-    pub(crate) exit_status: Option<i64>,
     /// A failure its step allows: the build does not fail for it.
     #[serde(deserialize_with = "nullable")]
     pub(crate) soft_failed: bool,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) web_url: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) raw_log_url: String,
 }
 
 impl Job {
@@ -94,13 +79,6 @@ impl Job {
             &self.name
         }
     }
-}
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub(crate) struct Named {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
 }
 
 /// A value, or its default when it is `null`.

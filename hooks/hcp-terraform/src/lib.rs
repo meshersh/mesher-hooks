@@ -9,9 +9,14 @@
 //! It checks `X-TFE-Notification-Signature`, the hex HMAC-SHA512 of the body
 //! under the configuration's token
 //! (<https://developer.hashicorp.com/terraform/cloud-docs/api-docs/notification-configurations#notification-authenticity>),
-//! and writes events an agent can act on, not the notifications as they
-//! come: a run that errored, was canceled, needs attention or completed, and
-//! a health assessment that found drift, failed checks or failed. The
+//! and writes events for a run that errored, was canceled, needs attention
+//! or completed, and a health assessment that found drift, failed checks or
+//! failed. The event's payload is the notification exactly as HCP Terraform
+//! sent it, for the routes' tools and workflows to read; the hook only names
+//! the event and gives it a subject. A run notification's body carries a
+//! list, `notifications`, and the hook writes one event per item of
+//! interest: its payload is the whole body with `notifications` cut down to
+//! that one item, every other field as sent. The
 //! verification request (`trigger` `verification`) and other notifications
 //! are accepted and write nothing. Optional inputs narrow them by
 //! organization and workspace. The same `.wasm` runs on mesher.sh and
@@ -22,6 +27,7 @@ mod payload;
 
 use hmac::{Hmac, KeyInit, Mac};
 use mesher_hook_sdk::{EventOut, HandleInput, Input, InputType, Manifest, Output, equal, svg_icon};
+use serde::Deserialize;
 use serde_json::Value;
 use sha2::Sha512;
 
@@ -87,26 +93,47 @@ pub fn handle(input: &HandleInput) -> Output {
             "X-TFE-Notification-Signature is not the body's HMAC-SHA512 under the token",
         );
     }
-    let body = match serde_json::from_slice::<Body>(&request.body) {
-        Ok(body) => body,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not an HCP Terraform notification");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(mut delivery) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(body) = Body::deserialize(&delivery) else {
+        return Output::ignore("the body is not an HCP Terraform notification");
     };
     let filters = Filters {
         organizations: input.input_strs("organizations"),
         workspaces: input.input_strs("workspaces"),
     };
     let events = if body.trigger_scope == "assessment" {
-        let details = &body.details;
-        assessment(&body.trigger, &body.message, details, &filters)
+        assessment(&body.trigger, &body.details, &filters)
+            .map(|(name, subject, key)| {
+                EventOut::new(name, delivery)
+                    .subject(&subject)
+                    .dedup_key(key)
+            })
             .into_iter()
             .collect()
     } else if filters.watch(&body.organization_name, &body.workspace_name) {
+        // The body without its notifications, given back one item at a time.
+        let items = match delivery
+            .as_object_mut()
+            .and_then(|object| object.remove("notifications"))
+        {
+            Some(Value::Array(items)) => items,
+            _ => Vec::new(),
+        };
         body.notifications
             .iter()
-            .filter_map(|notification| run(&body, notification))
+            .zip(items)
+            .filter_map(|(notification, item)| {
+                let (name, subject, key) = run(&body, notification)?;
+                let mut payload = delivery.clone();
+                payload["notifications"] = Value::Array(vec![item]);
+                Some(
+                    EventOut::new(name, payload)
+                        .subject(&subject)
+                        .dedup_key(key),
+                )
+            })
             .take(MAX_EVENTS)
             .collect()
     } else {
@@ -157,9 +184,10 @@ impl Filters<'_> {
     }
 }
 
-/// One run notification as an event, chosen by the configured trigger that
-/// fired (`trigger_type`), else by the run's state (`trigger`).
-fn run(body: &Body, notification: &RunNotification) -> Option<EventOut> {
+/// The name, subject and key against duplicates of one run notification's
+/// event, chosen by the configured trigger that fired (`trigger_type`), else
+/// by the run's state (`trigger`).
+fn run(body: &Body, notification: &RunNotification) -> Option<(&'static str, String, String)> {
     let key = if notification.trigger_type.is_empty() {
         &notification.trigger
     } else {
@@ -175,86 +203,34 @@ fn run(body: &Body, notification: &RunNotification) -> Option<EventOut> {
         "run:completed" => ("run.completed", "completed"),
         _ => return None,
     };
-    let (organization, workspace) = (&body.organization_name, &body.workspace_name);
-    let mut payload = format!(
-        "Run {} in {organization}/{workspace} {verb}: {}\n{}",
-        body.run_id, notification.message, body.run_url
-    );
-    for (label, value) in [
-        ("Run status", &notification.run_status),
-        ("Queued for", &body.run_message),
-        ("Created by", &body.run_created_by),
-        ("Updated by", &notification.run_updated_by),
-    ] {
-        if !value.is_empty() {
-            payload.extend(["\n", label, ": ", value]);
-        }
-    }
-    Some(
-        EventOut::new(name, Value::String(payload))
-            .subject(&format!("HCP Terraform {workspace}: run {verb}"))
-            .faq("Which organization?", organization)
-            .faq("Which workspace?", workspace)
-            .faq("Which run?", &body.run_id)
-            .faq("Where is the run?", &body.run_url)
-            .dedup_key(format!(
-                "run/{}/{key}/{}",
-                body.run_id, notification.run_updated_at
-            )),
-    )
+    Some((
+        name,
+        format!("HCP Terraform {}: run {verb}", body.workspace_name),
+        format!("run/{}/{key}/{}", body.run_id, notification.run_updated_at),
+    ))
 }
 
-/// A health assessment notification as an event.
+/// The name, subject and key against duplicates of a health assessment
+/// notification's event.
 fn assessment(
     trigger: &str,
-    message: &str,
     details: &Details,
     filters: &Filters,
-) -> Option<EventOut> {
-    let (organization, workspace) = (&details.organization_name, &details.workspace_name);
-    if !filters.watch(organization, workspace) {
+) -> Option<(&'static str, String, String)> {
+    if !filters.watch(&details.organization_name, &details.workspace_name) {
         return None;
     }
-    let result = &details.new_assessment_result;
-    let (name, verb, summary) = match trigger {
-        "assessment:drifted" => (
-            "assessment.drifted",
-            "drift detected",
-            format!(
-                "{} resources drifted, {} match the state",
-                result.resources_drifted, result.resources_undrifted
-            ),
-        ),
-        "assessment:check_failure" => (
-            "assessment.check_failed",
-            "checks failed",
-            format!(
-                "checks: {} failed, {} errored, {} unknown, {} passed",
-                result.checks_failed,
-                result.checks_errored,
-                result.checks_unknown,
-                result.checks_passed
-            ),
-        ),
-        "assessment:failed" => (
-            "assessment.failed",
-            "health assessment failed",
-            "the assessment could not run drift detection or continuous validation".to_owned(),
-        ),
+    let (name, verb) = match trigger {
+        "assessment:drifted" => ("assessment.drifted", "drift detected"),
+        "assessment:check_failure" => ("assessment.check_failed", "checks failed"),
+        "assessment:failed" => ("assessment.failed", "health assessment failed"),
         _ => return None,
     };
-    let payload = format!(
-        "{message} in {organization}/{workspace}: {summary}\nAssessment result {} at {}",
-        result.id, result.created_at
-    );
-    Some(
-        EventOut::new(name, Value::String(payload))
-            .subject(&format!("HCP Terraform {workspace}: {verb}"))
-            .faq("Which organization?", organization)
-            .faq("Which workspace?", workspace)
-            .faq("Which assessment result?", &result.id)
-            .dedup_key(format!("assessment/{}/{trigger}", result.id)),
-    )
+    Some((
+        name,
+        format!("HCP Terraform {}: {verb}", details.workspace_name),
+        format!("assessment/{}/{trigger}", details.new_assessment_result.id),
+    ))
 }
 
 /// Whether `name` matches one of `globs`; none watches everything.

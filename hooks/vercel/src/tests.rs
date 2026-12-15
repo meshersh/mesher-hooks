@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -92,16 +92,6 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).into(),
-            a: (*a).into(),
-        })
-        .collect()
-}
-
 #[test]
 fn declares_its_inputs_and_events() {
     let mut manifest = serde_json::to_value(manifest()).unwrap();
@@ -186,39 +176,19 @@ fn the_signature_is_checked() {
     rejected(&handle(&delivery("not json", &[], &[])), NOT_JSON);
 }
 
+// The payload is the delivery exactly as Vercel sent it.
 #[test]
 fn a_failed_deployment() {
-    let event = one(handle(&delivery(
-        deployment("deployment.error", &json!("production")),
-        &[],
-        &[],
-    )));
+    let body = deployment("deployment.error", &json!("production"));
+    let event = one(handle(&delivery(&body, &[], &[])));
     assert_eq!(
         event,
         EventOut {
             name: "deployment.failed".into(),
             dedup_key: "uev_7Nx0Q8Vh2bT0dVqH3fJ9mUeA".into(),
             subject: "Vercel my-app production deployment failed".into(),
-            payload: json!(
-                "Vercel production deployment of my-app failed\n\
-                 URL: my-app-k3j2h1g0f.vercel.app\n\
-                 Inspect: https://vercel.com/acme/my-app/2vYgW7yV5H3hXq8n3kQ9fJm1\n\
-                 Project: https://vercel.com/acme/my-app"
-            ),
-            faq: faq(&[
-                ("Which project?", "my-app"),
-                (
-                    "What is the project id?",
-                    "prj_12HKQaOmR5t5Uy6vdcQsNIiZgHGB"
-                ),
-                ("Which target?", "production"),
-                ("What is the deployment id?", "dpl_2vYgW7yV5H3hXq8n3kQ9fJm1"),
-                ("Where is the deployment?", "my-app-k3j2h1g0f.vercel.app"),
-                (
-                    "Where can it be inspected?",
-                    "https://vercel.com/acme/my-app/2vYgW7yV5H3hXq8n3kQ9fJm1"
-                ),
-            ]),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
         }
     );
 }
@@ -268,10 +238,6 @@ fn a_deployment_with_no_target_is_a_preview() {
             &[],
         )));
         assert_eq!(event.subject, "Vercel my-app preview deployment succeeded");
-        assert!(event.faq.contains(&Faq {
-            q: "Which target?".into(),
-            a: "preview".into()
-        }));
     }
 }
 
@@ -338,8 +304,8 @@ fn a_delivery_without_details_says_what_it_can() {
             name: "deployment.canceled".into(),
             dedup_key: String::new(),
             subject: "Vercel my-app preview deployment was canceled".into(),
-            payload: json!("Vercel preview deployment of my-app was canceled"),
-            faq: faq(&[("Which project?", "my-app"), ("Which target?", "preview")]),
+            payload: body,
+            faq: Vec::new(),
         }
     );
     // No payload at all.

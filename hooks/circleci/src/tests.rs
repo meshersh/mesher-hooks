@@ -100,13 +100,9 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.reason, reason);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-/// The answer to `q`.
-fn answer<'a>(event: &'a EventOut, q: &str) -> &'a str {
-    &event.faq.iter().find(|faq| faq.q == q).unwrap().a
+/// `body` as JSON: what an event's payload is.
+fn parsed(body: &str) -> Value {
+    serde_json::from_str(body).unwrap()
 }
 
 #[test]
@@ -221,49 +217,34 @@ fn rejects_a_request_without_a_signature_or_secret() {
     );
 }
 
+// The payload is the webhook exactly as CircleCI sent it.
 #[test]
 fn a_successful_workflow_writes_workflow_succeeded() {
     let event = one(handle(&delivery(WORKFLOW, &[])));
-    assert_eq!(event.name, "workflow.succeeded");
     assert_eq!(
-        text(&event),
-        "Workflow `build-test-deploy` succeeded in webhook-service, pipeline #130 on `main` @ 1dc6aa6: Description of change\n\
-         Committed by Author Name\n\
-         https://app.circleci.com/pipelines/github/circleci/webhook-service/130/workflows/fda08377-fe7e-46b1-8992-3a7aaecac9c3"
+        event,
+        EventOut {
+            name: "workflow.succeeded".into(),
+            dedup_key: "3888f21b-eaa7-38e3-8f3d-75a63bba8895".into(),
+            subject: "CircleCI webhook-service build-test-deploy succeeded on main".into(),
+            payload: parsed(WORKFLOW),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(
-        event.subject,
-        "CircleCI webhook-service build-test-deploy succeeded on main"
-    );
-    assert_eq!(event.dedup_key, "3888f21b-eaa7-38e3-8f3d-75a63bba8895");
-    assert_eq!(
-        answer(&event, "Which project?"),
-        "github/circleci/webhook-service"
-    );
-    assert_eq!(answer(&event, "Which branch?"), "main");
-    assert_eq!(
-        answer(&event, "Which commit?"),
-        "1dc6aa69429bff4806ad6afe58d3d8f57e25973e"
-    );
-    assert!(answer(&event, "Where is the workflow?").starts_with("https://app.circleci.com/"));
 }
 
 #[test]
 fn a_gitlab_workflow_that_failed_writes_workflow_failed() {
     let event = one(handle(&delivery(GITLAB_WORKFLOW, &[])));
-    assert_eq!(event.name, "workflow.failed");
     assert_eq!(
-        text(&event),
-        "Workflow `build` failed in hello-world, pipeline #1 on `main` @ 850a151: Update README.md\n\
-         Committed by Commit Author\n\
-         https://app.circleci.com/pipelines/circleci/DdaVtNusHqi24D4YT3X4eu/6EkDPZoN4ZdMKKZtBkRodt/1/workflows/c2006ece-778d-49fc-9e6e-b9965f72bee9"
-    );
-    assert_eq!(event.subject, "CircleCI hello-world build failed on main");
-    assert_eq!(event.dedup_key, "cbabbb40-6084-4f91-8311-a326c0f4963a");
-    assert_eq!(answer(&event, "Which branch?"), "main");
-    assert_eq!(
-        answer(&event, "Which commit?"),
-        "850a1519f25d14e968649cc420d1bd381715c05c"
+        event,
+        EventOut {
+            name: "workflow.failed".into(),
+            dedup_key: "cbabbb40-6084-4f91-8311-a326c0f4963a".into(),
+            subject: "CircleCI hello-world build failed on main".into(),
+            payload: parsed(GITLAB_WORKFLOW),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -295,19 +276,16 @@ fn every_documented_workflow_status_maps_to_its_event() {
 fn a_failed_job_writes_job_failed() {
     let body = edit(JOB, |v| v["job"]["status"] = json!("failed"));
     let event = one(handle(&delivery(&body, &[])));
-    assert_eq!(event.name, "job.failed");
     assert_eq!(
-        text(&event),
-        "Job `test` (#136) failed in workflow `welcome` of webhook-service, pipeline #130 on `main` @ 1dc6aa6: Description of change\n\
-         Committed by Author Name\n\
-         https://app.circleci.com/pipelines/github/circleci/webhook-service/130/workflows/fda08377-fe7e-46b1-8992-3a7aaecac9c3"
+        event,
+        EventOut {
+            name: "job.failed".into(),
+            dedup_key: "8bd71c28-4969-3677-8940-3e3a61c46660".into(),
+            subject: "CircleCI webhook-service: test failed on main".into(),
+            payload: parsed(&body),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(
-        event.subject,
-        "CircleCI webhook-service: test failed on main"
-    );
-    assert_eq!(event.dedup_key, "8bd71c28-4969-3677-8940-3e3a61c46660");
-    assert_eq!(answer(&event, "Which job?"), "test");
 
     let body = edit(GITLAB_JOB, |v| v["job"]["status"] = json!("failed"));
     let event = one(handle(&delivery(&body, &[])));
@@ -378,13 +356,10 @@ fn a_tag_pipeline_names_its_tag() {
         vcs.insert("tag".into(), json!("v1.2.0"));
     });
     let event = one(handle(&delivery(&body, &[])));
-    assert!(text(&event).contains(", pipeline #130 on tag `v1.2.0` @ 1dc6aa6:"));
     assert_eq!(
         event.subject,
         "CircleCI webhook-service build-test-deploy succeeded on v1.2.0"
     );
-    assert_eq!(answer(&event, "Which tag?"), "v1.2.0");
-    assert!(event.faq.iter().all(|faq| faq.q != "Which branch?"));
     // A tag is no branch.
     none(&handle(&delivery(&body, &[("branches", json!(["main"]))])));
 
@@ -394,8 +369,8 @@ fn a_tag_pipeline_names_its_tag() {
         git["tag"] = json!("v2");
     });
     assert_eq!(
-        answer(&one(handle(&delivery(&body, &[]))), "Which tag?"),
-        "v2"
+        one(handle(&delivery(&body, &[]))).subject,
+        "CircleCI hello-world build failed on v2"
     );
 }
 
@@ -408,11 +383,7 @@ fn a_pipeline_without_vcs_says_what_it_knows() {
     });
     let event = one(handle(&delivery(&body, &[])));
     assert_eq!(event.name, "workflow.errored");
-    assert_eq!(
-        text(&event),
-        "Workflow `build-test-deploy` errored in webhook-service, pipeline #130\n\
-         https://app.circleci.com/pipelines/github/circleci/webhook-service/130/workflows/fda08377-fe7e-46b1-8992-3a7aaecac9c3"
-    );
+    assert_eq!(event.payload, parsed(&body));
     assert_eq!(
         event.subject,
         "CircleCI webhook-service build-test-deploy errored"

@@ -8,7 +8,7 @@
 //! down) and <https://devcenter.heroku.com/articles/app-webhooks> (the
 //! `api:app` update under "Receiving webhooks").
 
-use mesher_hook_sdk::{Faq, MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -112,18 +112,9 @@ fn ignored(output: &Output, reason: &str) {
     assert_eq!(output.reason, reason);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faqs(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
+/// `body` as JSON: what an event's payload is.
+fn parsed(body: &str) -> Value {
+    serde_json::from_str(body).unwrap()
 }
 
 #[test]
@@ -232,175 +223,88 @@ fn other_entities_and_states_write_nothing() {
     }
 }
 
+// The payload is the notification exactly as Heroku sent it.
 #[test]
 fn a_build_succeeded() {
     let event = one(handle(&delivery(BUILD_UPDATE, &[])));
-    assert_eq!(event.name, "build.succeeded");
-    assert_eq!(event.subject, "Heroku build succeeded for example-app");
     assert_eq!(
-        event.dedup_key,
-        "build/d1315ea5-4885-4288-bc99-a470a005bbcc/succeeded"
-    );
-    assert_eq!(
-        text(&event),
-        "Heroku build of example-app succeeded\n\
-         Build: d1315ea5-4885-4288-bc99-a470a005bbcc\n\
-         Stack: heroku-16\n\
-         Release: v10\n\
-         By: username@example.com\n\
-         Output: https://build-output.heroku.com/streams/01234567-89ab-cdef-0123-456789abcdef"
-    );
-    assert_eq!(
-        event.faq,
-        faqs(&[
-            ("Which app?", "example-app"),
-            (
-                "What is the app id?",
-                "7c9e1f74-ad2c-4daf-91e5-f07bb7cafe90"
-            ),
-            (
-                "What is the build id?",
-                "d1315ea5-4885-4288-bc99-a470a005bbcc"
-            ),
-            (
-                "Where is the build output?",
-                "https://build-output.heroku.com/streams/01234567-89ab-cdef-0123-456789abcdef"
-            ),
-            ("Which release did it make?", "v10"),
-            ("Who started it?", "username@example.com"),
-        ])
+        event,
+        EventOut {
+            name: "build.succeeded".into(),
+            dedup_key: "build/d1315ea5-4885-4288-bc99-a470a005bbcc/succeeded".into(),
+            subject: "Heroku build succeeded for example-app".into(),
+            payload: parsed(BUILD_UPDATE),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn a_build_failed() {
-    let body = edited(BUILD_UPDATE, |data| {
-        data["status"] = json!("failed");
-        data["release"] = Value::Null;
-        data["user"] = Value::Null;
-        data["source_blob"]["version"] = json!("8f2a3c1");
-    });
-    let event = one(handle(&delivery(body, &[])));
-    assert_eq!(event.name, "build.failed");
-    assert_eq!(event.subject, "Heroku build failed for example-app");
+    let body = edited(BUILD_UPDATE, |data| data["status"] = json!("failed"));
+    let event = one(handle(&delivery(&body, &[])));
     assert_eq!(
-        event.dedup_key,
-        "build/d1315ea5-4885-4288-bc99-a470a005bbcc/failed"
+        event,
+        EventOut {
+            name: "build.failed".into(),
+            dedup_key: "build/d1315ea5-4885-4288-bc99-a470a005bbcc/failed".into(),
+            subject: "Heroku build failed for example-app".into(),
+            payload: parsed(&body),
+            faq: Vec::new(),
+        }
     );
-    // No release; the notification's actor started it.
-    assert_eq!(
-        text(&event),
-        "Heroku build of example-app failed\n\
-         Build: d1315ea5-4885-4288-bc99-a470a005bbcc\n\
-         Source version: 8f2a3c1\n\
-         Stack: heroku-16\n\
-         By: username@example.com\n\
-         Output: https://build-output.heroku.com/streams/01234567-89ab-cdef-0123-456789abcdef"
-    );
-    assert!(event.faq.contains(&Faq {
-        q: "Which source version?".into(),
-        a: "8f2a3c1".into()
-    }));
 }
 
 #[test]
 fn a_release_succeeded_once_for_its_create_and_update() {
     let create = one(handle(&delivery(RELEASE_CREATE, &[])));
-    assert_eq!(create.name, "release.succeeded");
     let subject =
         "Heroku release v3 succeeded for sample-app-0339: Update DATABASE by heroku-postgresql";
-    assert_eq!(create.subject, mesher_hook_sdk::subject(subject));
+    assert_eq!(
+        create,
+        EventOut {
+            name: "release.succeeded".into(),
+            dedup_key: "release/5f1463a4-0210-43ba-b906-52599e246482/succeeded".into(),
+            subject: mesher_hook_sdk::subject(subject),
+            payload: parsed(RELEASE_CREATE),
+            faq: Vec::new(),
+        }
+    );
     assert_eq!(create.subject.chars().count(), MAX_SUBJECT_LENGTH);
-    assert_eq!(
-        text(&create),
-        "Heroku release v3 of sample-app-0339 succeeded: Update DATABASE by heroku-postgresql\n\
-         Release: 5f1463a4-0210-43ba-b906-52599e246482\n\
-         Current: yes\n\
-         By: heroku-postgresql@addons.heroku.com"
-    );
-    assert_eq!(
-        create.faq,
-        faqs(&[
-            ("Which app?", "sample-app-0339"),
-            (
-                "What is the app id?",
-                "44dc9c7a-771c-4a9e-bfe9-a8dbc1c55f4d"
-            ),
-            ("Which release?", "v3"),
-            (
-                "What is the release id?",
-                "5f1463a4-0210-43ba-b906-52599e246482"
-            ),
-            (
-                "What does it change?",
-                "Update DATABASE by heroku-postgresql"
-            ),
-            ("Who made it?", "heroku-postgresql@addons.heroku.com"),
-        ])
-    );
-    assert_eq!(
-        create.dedup_key,
-        "release/5f1463a4-0210-43ba-b906-52599e246482/succeeded"
-    );
     // An update of the same release, also succeeded, has the same key.
     let update = edited(RELEASE_CREATE, |data| data["current"] = json!(false));
     let update = one(handle(&delivery(update, &[])));
     assert_eq!(update.dedup_key, create.dedup_key);
-    assert!(text(&update).contains("\nCurrent: no\n"));
 }
 
 #[test]
 fn a_release_failed() {
     let event = one(handle(&delivery(RELEASE_UPDATE, &[])));
-    assert_eq!(event.name, "release.failed");
+    // No description: the subject has no title.
     assert_eq!(
-        event.subject,
-        "Heroku release v1 failed for sample-app-0008"
-    );
-    assert_eq!(
-        event.dedup_key,
-        "release/ddc2fba2-b2ad-41f5-bf7c-6e9b4614a53b/failed"
-    );
-    // No description, no `current`.
-    assert_eq!(
-        text(&event),
-        "Heroku release v1 of sample-app-0008 failed\n\
-         Release: ddc2fba2-b2ad-41f5-bf7c-6e9b4614a53b\n\
-         By: user-0008@example.com"
+        event,
+        EventOut {
+            name: "release.failed".into(),
+            dedup_key: "release/ddc2fba2-b2ad-41f5-bf7c-6e9b4614a53b/failed".into(),
+            subject: "Heroku release v1 failed for sample-app-0008".into(),
+            payload: parsed(RELEASE_UPDATE),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn a_dyno_crashed() {
     let event = one(handle(&delivery(DYNO_CRASHED, &[])));
-    assert_eq!(event.name, "dyno.crashed");
     assert_eq!(
-        event.subject,
-        "Heroku dyno web.76bcb7fb4-552lh crashed on glacial-taiga-45701"
-    );
-    assert_eq!(event.dedup_key, "615fbe2a-5add-4658-93e6-a1b905d1c9a1");
-    assert_eq!(
-        text(&event),
-        "Heroku dyno web.76bcb7fb4-552lh of glacial-taiga-45701 crashed\n\
-         Exit status: 2\n\
-         Command: /cnb/process/web\n\
-         Process type: web\n\
-         Size: dyno-1c-0.5gb\n\
-         Release: v3"
-    );
-    assert_eq!(
-        event.faq,
-        faqs(&[
-            ("Which app?", "glacial-taiga-45701"),
-            (
-                "What is the app id?",
-                "7921ed93-b8b3-4437-9d13-509fcf32595c"
-            ),
-            ("Which dyno?", "web.76bcb7fb4-552lh"),
-            ("What was its exit status?", "2"),
-            ("What command was it running?", "/cnb/process/web"),
-            ("Which release was it running?", "v3"),
-        ])
+        event,
+        EventOut {
+            name: "dyno.crashed".into(),
+            dedup_key: "615fbe2a-5add-4658-93e6-a1b905d1c9a1".into(),
+            subject: "Heroku dyno web.76bcb7fb4-552lh crashed on glacial-taiga-45701".into(),
+            payload: parsed(DYNO_CRASHED),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -412,17 +316,16 @@ fn resources_with_little_data() {
     let event = one(handle(&delivery(build.to_string(), &[])));
     assert_eq!(event.dedup_key, "n1");
     assert_eq!(event.subject, "Heroku build failed");
-    assert_eq!(text(&event), "Heroku build failed");
-    assert_eq!(event.faq, []);
+    assert_eq!(event.payload, build);
     let release = json!({"id": "n2", "resource": "release", "data": {"status": "succeeded"}});
     let event = one(handle(&delivery(release.to_string(), &[])));
     assert_eq!(event.dedup_key, "n2");
-    assert_eq!(text(&event), "Heroku release succeeded");
+    assert_eq!(event.subject, "Heroku release succeeded");
     let dyno = json!({"resource": "dyno", "data": {"state": "crashed", "exit_status": null}});
     let event = one(handle(&delivery(dyno.to_string(), &[])));
     assert_eq!(event.dedup_key, "");
-    assert_eq!(text(&event), "Heroku dyno crashed");
-    assert_eq!(event.faq, []);
+    assert_eq!(event.subject, "Heroku dyno crashed");
+    assert_eq!(event.payload, dyno);
 }
 
 #[test]

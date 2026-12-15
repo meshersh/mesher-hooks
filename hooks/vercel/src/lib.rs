@@ -6,12 +6,13 @@
 //! or an integration's webhook. It takes a request whose
 //! `x-vercel-signature` is the hex HMAC-SHA1 of its raw body under the
 //! webhook's secret (an account webhook) or the integration's Integration
-//! Secret, and writes one event an agent can act on: a deployment failed,
-//! succeeded, built and ready for checks, canceled, or promoted to
-//! production. Each says what happened in a few lines, has a subject and
-//! answers the questions an agent asks first; the delivery's `id` keeps a
-//! delivery sent twice from firing twice. A registration may watch some
-//! projects or targets only; anything else is accepted and writes nothing.
+//! Secret, and writes one event for a deployment that failed, succeeded,
+//! was built and ready for checks, was canceled, or was promoted to
+//! production. The event's payload is the delivery exactly as Vercel sent
+//! it, for the routes' tools and workflows to read; the hook only names the
+//! event and gives it a subject. The delivery's `id` keeps a delivery sent
+//! twice from firing twice. A registration may watch some projects or
+//! targets only; anything else is accepted and writes nothing.
 //!
 //! Everything it reads is in Vercel's documentation:
 //!
@@ -95,11 +96,16 @@ pub fn handle(input: &HandleInput) -> Output {
     let Ok(delivery) = serde_json::from_slice::<Value>(&request.body) else {
         return Output::reject("the body is not JSON");
     };
-    match to_event(input, &delivery) {
-        Some(event) => Output::accept(vec![event.dedup_key(text(&delivery, "/id"))]),
-        // Another event type, or a project or target not watched.
-        None => Output::accept(Vec::new()),
-    }
+    // Another event type, or a project or target not watched.
+    let Some((name, subject)) = to_event(input, &delivery) else {
+        return Output::accept(Vec::new());
+    };
+    let id = text(&delivery, "/id").to_owned();
+    Output::accept(vec![
+        EventOut::new(name, delivery)
+            .subject(&subject)
+            .dedup_key(id),
+    ])
 }
 
 /// Whether `signature` is the hex HMAC-SHA1 of `body` under `secret`, in
@@ -127,9 +133,9 @@ fn hmac_sha1_hex(key: &[u8], message: &[u8]) -> String {
     hex
 }
 
-/// The event a delivery stands for, if it is one of interest and its
-/// project and target are watched.
-fn to_event(input: &HandleInput, delivery: &Value) -> Option<EventOut> {
+/// The name and subject of the event a delivery stands for, if it is one
+/// of interest and its project and target are watched.
+fn to_event(input: &HandleInput, delivery: &Value) -> Option<(&'static str, String)> {
     let kind = text(delivery, "/type");
     let (name, verb) = match kind {
         "deployment.error" => ("deployment.failed", "failed"),
@@ -160,33 +166,7 @@ fn to_event(input: &HandleInput, delivery: &Value) -> Option<EventOut> {
     {
         return None;
     }
-    let url = text(p, "/deployment/url");
-    let inspect = text(p, "/links/deployment");
-    let mut payload = format!("Vercel {target} deployment of {project} {verb}");
-    for (label, value) in [
-        ("URL", url),
-        ("Inspect", inspect),
-        ("Project", text(p, "/links/project")),
-    ] {
-        if !value.is_empty() {
-            payload.extend(["\n", label, ": ", value]);
-        }
-    }
-    let mut event = EventOut::new(name, Value::String(payload))
-        .subject(&format!("Vercel {project} {target} deployment {verb}"));
-    for (q, a) in [
-        ("Which project?", project),
-        ("What is the project id?", project_id),
-        ("Which target?", target),
-        ("What is the deployment id?", text(p, "/deployment/id")),
-        ("Where is the deployment?", url),
-        ("Where can it be inspected?", inspect),
-    ] {
-        if !a.is_empty() {
-            event = event.faq(q, a);
-        }
-    }
-    Some(event)
+    Some((name, format!("Vercel {project} {target} deployment {verb}")))
 }
 
 /// The string at `pointer` in `value`; empty when it is missing or not a

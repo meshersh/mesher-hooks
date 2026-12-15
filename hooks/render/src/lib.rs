@@ -5,17 +5,18 @@
 //! The Render hook: for a webhook in a Render workspace (Integrations →
 //! Webhooks). It takes a request signed the Standard Webhooks way
 //! (`webhook-id`, `webhook-timestamp`, `webhook-signature`; see [`auth`])
-//! and writes one event an agent can act on: a deploy that failed or
-//! succeeded, a build that failed, a service that became unavailable
-//! (a runtime error or a hardware failure), a service suspended, or a cron
-//! job run that failed. Each says what happened, has a subject and answers
-//! the questions an agent asks first. Render's payloads are thin (the event
-//! type, its time, the event's id and its service): the event points at
-//! Render's Retrieve event endpoint for the rest. The event's id, signed
-//! with the body and the same on every retry, keeps a notification from
-//! firing twice. A registration may watch some services only; anything else
-//! (another event type, a build or deploy that succeeded or was canceled
-//! where only failures count) is accepted and writes nothing.
+//! and writes one event for a deploy that failed or succeeded, a build that
+//! failed, a service that became unavailable (a runtime error or a hardware
+//! failure), a service suspended, or a cron job run that failed. The
+//! event's payload is the notification exactly as Render sent it, for the
+//! routes' tools and workflows to read; the hook only names the event and
+//! gives it a subject. Render's notifications are thin (the event type, its
+//! time, the event's id and its service): a route reads the rest with
+//! Render's Retrieve event endpoint. The event's id, signed with the body
+//! and the same on every retry, keeps a notification from firing twice. A
+//! registration may watch some services only; anything else (another event
+//! type, a build or deploy that succeeded or was canceled where only
+//! failures count) is accepted and writes nothing.
 //!
 //! Create a webhook with the hook's URL, select the event types below, and
 //! paste its **Signing secret** (`whsec_…`, on the webhook's Settings page).
@@ -39,9 +40,10 @@
 //!   the signature scheme
 
 use mesher_hook_sdk::{EventOut, HandleInput, Input, InputType, Manifest, Output, svg_icon};
+use serde::Deserialize;
 use serde_json::Value;
 
-use payload::{Data, Notification};
+use payload::Notification;
 
 mod auth;
 mod payload;
@@ -101,9 +103,6 @@ const EVENTS: [(&str, &str, &str, &str, &str); 7] = [
     ),
 ];
 
-/// Where Render's API gives an event's details.
-const EVENTS_API: &str = "https://api.render.com/v1/events/";
-
 /// What the hook is.
 #[must_use]
 pub fn manifest() -> Manifest {
@@ -141,12 +140,11 @@ pub fn handle(input: &HandleInput) -> Output {
     if let Err(reason) = auth::check(secret, request, &input.now) {
         return Output::reject(reason);
     }
-    let notification = match serde_json::from_slice::<Notification>(&request.body) {
-        Ok(notification) => notification,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not a Render webhook notification");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(notification) = Notification::deserialize(&body) else {
+        return Output::ignore("the body is not a Render webhook notification");
     };
     let d = &notification.data;
     let Some((_, _, name, _, what)) = EVENTS.iter().find(|(kind, status, ..)| {
@@ -169,41 +167,10 @@ pub fn handle(input: &HandleInput) -> Output {
     } else {
         &d.id
     };
-    let out = event(name, what, &notification).dedup_key(key);
-    Output::accept(vec![out])
-}
-
-/// The event `name`, saying `what` happened, of `notification`.
-fn event(name: &str, what: &str, notification: &Notification) -> EventOut {
-    let d = &notification.data;
-    let service = service(d);
-    let details = if d.id.is_empty() {
-        String::new()
-    } else {
-        format!("{EVENTS_API}{}", d.id)
-    };
-    let named = or(&d.service_name, &d.service_id);
-    let mut text = words(&["Render", what, "for", named]);
-    line(&mut text, "Service: ", &service);
-    line(&mut text, "Event: ", &d.id);
-    line(&mut text, "At: ", &notification.timestamp);
-    line(&mut text, "Details (Render API): ", &details);
-    let out =
-        EventOut::new(name, Value::String(text)).subject(&words(&["Render", what, "for", named]));
-    let out = faq(out, "Which service?", named);
-    let out = faq(out, "What is the service id?", &d.service_id);
-    let out = faq(out, "What is the event id?", &d.id);
-    let out = faq(out, "When did it happen?", &notification.timestamp);
-    faq(out, "Where are the event's details?", &details)
-}
-
-/// A service's name and id, `name (id)`, or whichever it has.
-fn service(d: &Data) -> String {
-    match (d.service_name.as_str(), d.service_id.as_str()) {
-        ("", id) => id.to_owned(),
-        (name, "") => name.to_owned(),
-        (name, id) => format!("{name} ({id})"),
-    }
+    let subject = words(&["Render", what, "for", or(&d.service_name, &d.service_id)]);
+    Output::accept(vec![
+        EventOut::new(*name, body).subject(&subject).dedup_key(key),
+    ])
 }
 
 /// `value`, else `fallback` when it is empty.
@@ -223,18 +190,6 @@ fn words(words: &[&str]) -> String {
         words.pop();
     }
     words.join(" ")
-}
-
-/// `text` with a line of `label` and `value` when there is a value.
-fn line(text: &mut String, label: &str, value: &str) {
-    if !value.is_empty() {
-        text.extend(["\n", label, value]);
-    }
-}
-
-/// `out` with the question `q` answered `a`, when there is an answer.
-fn faq(out: EventOut, q: &str, a: &str) -> EventOut {
-    if a.is_empty() { out } else { out.faq(q, a) }
 }
 
 #[cfg(test)]

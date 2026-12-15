@@ -5,11 +5,13 @@
 //! The CircleCI hook, for a CircleCI outbound webhook
 //! (<https://circleci.com/docs/guides/integration/outbound-webhooks/>). It
 //! checks `circleci-signature` (its `v1`, the HMAC-SHA256 of the body under
-//! the webhook's secret token) and writes events an agent can act on, not
-//! CircleCI's payloads as they come: `workflow.failed`,
+//! the webhook's secret token) and writes `workflow.failed`,
 //! `workflow.succeeded`, `workflow.errored` and `workflow.canceled` from
 //! `workflow-completed`, and `job.failed` from `job-completed`
 //! (<https://circleci.com/docs/reference/outbound-webhooks-reference/>).
+//! The event's payload is the webhook exactly as CircleCI sent it, for the
+//! routes' tools and workflows to read; the hook only names the event and
+//! gives it a subject.
 //! Optional inputs narrow them by project and branch. The same `.wasm` runs
 //! on mesher.sh and `AgentRQ`.
 
@@ -18,6 +20,7 @@ mod glob;
 mod payload;
 
 use mesher_hook_sdk::{EventOut, HandleInput, Input, InputType, Manifest, Output, svg_icon};
+use serde::Deserialize;
 use serde_json::Value;
 
 use payload::{Body, Job};
@@ -69,12 +72,11 @@ pub fn handle(input: &HandleInput) -> Output {
     if let Err(reason) = auth::check(secret, request) {
         return Output::reject(reason);
     }
-    let body = match serde_json::from_slice::<Body>(&request.body) {
-        Ok(body) => body,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not a CircleCI outbound webhook");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(delivery) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(body) = Body::deserialize(&delivery) else {
+        return Output::ignore("the body is not a CircleCI outbound webhook");
     };
     let project = &body.project;
     let projects = input.input_strs("projects");
@@ -89,12 +91,19 @@ pub fn handle(input: &HandleInput) -> Output {
         "job-completed" => body.job.as_ref().and_then(|job| job_failed(job, &body)),
         _ => None,
     };
-    Output::accept(event.into_iter().collect())
+    let Some((name, subject, key)) = event else {
+        return Output::accept(Vec::new());
+    };
+    Output::accept(vec![
+        EventOut::new(name, delivery)
+            .subject(&subject)
+            .dedup_key(key),
+    ])
 }
 
-/// A workflow that completed failed, successfully, with an error or
-/// canceled.
-fn workflow_completed(body: &Body) -> Option<EventOut> {
+/// The name, subject and key against duplicates of the event of a workflow
+/// that completed failed, successfully, with an error or canceled.
+fn workflow_completed(body: &Body) -> Option<(&'static str, String, String)> {
     let workflow = &body.workflow;
     let (name, verb) = match workflow.status.as_str() {
         "failed" => ("workflow.failed", "failed"),
@@ -103,68 +112,34 @@ fn workflow_completed(body: &Body) -> Option<EventOut> {
         "canceled" => ("workflow.canceled", "was canceled"),
         _ => return None,
     };
-    let payload = format!(
-        "Workflow `{}` {verb} in {}{}{}\n{}",
-        workflow.name,
-        body.project.name,
-        built(body),
-        commit(body),
-        workflow.url,
-    );
-    Some(
-        with_faq(EventOut::new(name, Value::String(payload)), body)
-            .subject(&format!(
-                "CircleCI {} {} {verb}{}",
-                body.project.name,
-                workflow.name,
-                on(body)
-            ))
-            .dedup_key(dedup_key(body, "workflow", &workflow.id, &workflow.status)),
-    )
+    Some((
+        name,
+        format!(
+            "CircleCI {} {} {verb}{}",
+            body.project.name,
+            workflow.name,
+            on(body)
+        ),
+        dedup_key(body, "workflow", &workflow.id, &workflow.status),
+    ))
 }
 
-/// A job that completed failed.
-fn job_failed(job: &Job, body: &Body) -> Option<EventOut> {
+/// The name, subject and key against duplicates of the event of a job that
+/// completed failed.
+fn job_failed(job: &Job, body: &Body) -> Option<(&'static str, String, String)> {
     if job.status != "failed" {
         return None;
     }
-    let payload = format!(
-        "Job `{}` (#{}) failed in workflow `{}` of {}{}{}\n{}",
-        job.name,
-        job.number,
-        body.workflow.name,
-        body.project.name,
-        built(body),
-        commit(body),
-        body.workflow.url,
-    );
-    Some(
-        with_faq(EventOut::new("job.failed", Value::String(payload)), body)
-            .subject(&format!(
-                "CircleCI {}: {} failed{}",
-                body.project.name,
-                job.name,
-                on(body)
-            ))
-            .faq("Which job?", &job.name)
-            .dedup_key(dedup_key(body, "job", &job.id, &job.status)),
-    )
-}
-
-/// `event` answering which project, branch and commit, and where the
-/// workflow is.
-fn with_faq(event: EventOut, body: &Body) -> EventOut {
-    let pipeline = &body.pipeline;
-    let event = event.faq("Which project?", &body.project.slug);
-    // A pipeline builds a branch or a tag.
-    let event = if pipeline.tag().is_empty() {
-        event.faq("Which branch?", pipeline.branch())
-    } else {
-        event.faq("Which tag?", pipeline.tag())
-    };
-    event
-        .faq("Which commit?", pipeline.commit())
-        .faq("Where is the workflow?", &body.workflow.url)
+    Some((
+        "job.failed",
+        format!(
+            "CircleCI {}: {} failed{}",
+            body.project.name,
+            job.name,
+            on(body)
+        ),
+        dedup_key(body, "job", &job.id, &job.status),
+    ))
 }
 
 /// The event's id, which the docs give to deduplicate requests, else what
@@ -175,36 +150,6 @@ fn dedup_key(body: &Body, what: &str, id: &str, status: &str) -> String {
     } else {
         body.id.clone()
     }
-}
-
-/// `, pipeline #<n> on `<branch or tag>` @ <commit>`, as far as it is
-/// known.
-fn built(body: &Body) -> String {
-    let pipeline = &body.pipeline;
-    let mut text = format!(", pipeline #{}", pipeline.number);
-    if !pipeline.branch().is_empty() {
-        text.extend([" on `", pipeline.branch(), "`"]);
-    } else if !pipeline.tag().is_empty() {
-        text.extend([" on tag `", pipeline.tag(), "`"]);
-    }
-    if !pipeline.commit().is_empty() {
-        text.extend([" @ ", short(pipeline.commit())]);
-    }
-    text
-}
-
-/// `: <commit subject>` and `\nCommitted by <author>`, as far as they are
-/// known.
-fn commit(body: &Body) -> String {
-    let pipeline = &body.pipeline;
-    let mut text = String::new();
-    if !pipeline.commit_subject().is_empty() {
-        text.extend([": ", pipeline.commit_subject()]);
-    }
-    if !pipeline.author().is_empty() {
-        text.extend(["\nCommitted by ", pipeline.author()]);
-    }
-    text
 }
 
 /// ` on <branch or tag>`, when the pipeline names one.
@@ -225,14 +170,6 @@ fn on(body: &Body) -> String {
 /// Whether `name` matches one of `globs`; none watches everything.
 fn watched(name: &str, globs: &[&str]) -> bool {
     globs.is_empty() || globs.iter().any(|glob| glob::matches(glob, name))
-}
-
-/// The first seven characters of a commit.
-fn short(commit: &str) -> &str {
-    commit
-        .char_indices()
-        .nth(7)
-        .map_or(commit, |(end, _)| &commit[..end])
 }
 
 #[cfg(test)]

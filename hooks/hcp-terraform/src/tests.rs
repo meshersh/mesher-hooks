@@ -107,12 +107,9 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.reason, reason);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faq<'a>(event: &'a EventOut, q: &str) -> &'a str {
-    &event.faq.iter().find(|faq| faq.q == q).unwrap().a
+/// `body` as JSON: what an event's payload is.
+fn parsed(body: &str) -> Value {
+    serde_json::from_str(body).unwrap()
 }
 
 /// The run fixture with its notification's `trigger`, `trigger_type` and
@@ -211,28 +208,20 @@ fn the_verification_and_other_notifications_write_nothing() {
     none(&handle(&delivery(&other, &[])));
 }
 
+// The payload is the notification exactly as HCP Terraform sent it (its
+// one item of `notifications` included).
 #[test]
 fn a_canceled_run() {
     let event = one(handle(&delivery(RUN, &[])));
-    assert_eq!(event.name, "run.canceled");
     assert_eq!(
-        text(&event),
-        "Run run-FwnENkvDnrpyFC7M in acme-org/my-workspace was canceled: Run Canceled\nhttps://app.terraform.io/app/acme-org/my-workspace/runs/run-FwnENkvDnrpyFC7M\nRun status: canceled\nQueued for: Add five new queue workers\nCreated by: sample-user\nUpdated by: sample-user"
-    );
-    assert_eq!(
-        event.subject,
-        "HCP Terraform my-workspace: run was canceled"
-    );
-    assert_eq!(faq(&event, "Which organization?"), "acme-org");
-    assert_eq!(faq(&event, "Which workspace?"), "my-workspace");
-    assert_eq!(faq(&event, "Which run?"), "run-FwnENkvDnrpyFC7M");
-    assert_eq!(
-        faq(&event, "Where is the run?"),
-        "https://app.terraform.io/app/acme-org/my-workspace/runs/run-FwnENkvDnrpyFC7M"
-    );
-    assert_eq!(
-        event.dedup_key,
-        "run/run-FwnENkvDnrpyFC7M/run:run_canceled/2019-01-25T18:37:04.000Z"
+        event,
+        EventOut {
+            name: "run.canceled".into(),
+            dedup_key: "run/run-FwnENkvDnrpyFC7M/run:run_canceled/2019-01-25T18:37:04.000Z".into(),
+            subject: "HCP Terraform my-workspace: run was canceled".into(),
+            payload: parsed(RUN),
+            faq: Vec::new(),
+        }
     );
     // Without `trigger_type` (older payloads), a canceled run's state says so.
     let untyped = run_with("run:errored", Value::Null, "canceled");
@@ -276,48 +265,64 @@ fn runs_that_errored_need_attention_or_completed() {
         assert_eq!(event.name, name, "{trigger} {status}");
     }
     let bare = edit(RUN, |v| {
-        v["run_message"] = json!(null);
-        v["run_created_by"] = json!(null);
         let notification = &mut v["notifications"][0];
         notification["trigger_type"] = json!("run:completed");
         notification["run_status"] = json!(null);
-        notification["run_updated_by"] = json!(null);
-        notification["message"] = json!("Applied");
     });
-    assert_eq!(
-        text(&one(handle(&delivery(&bare, &[])))),
-        "Run run-FwnENkvDnrpyFC7M in acme-org/my-workspace completed: Applied\nhttps://app.terraform.io/app/acme-org/my-workspace/runs/run-FwnENkvDnrpyFC7M"
-    );
+    let event = one(handle(&delivery(&bare, &[])));
+    assert_eq!(event.subject, "HCP Terraform my-workspace: run completed");
+    assert_eq!(event.payload, parsed(&bare));
 }
 
+// One event per notification of interest, each with the whole body but
+// `notifications` cut down to that one item.
 #[test]
 fn several_notifications_in_one_request() {
     let body = edit(RUN, |v| {
         let first = v["notifications"][0].clone();
-        let mut list = vec![first; 40];
+        let mut list = vec![first; 3];
         list[1]["trigger_type"] = json!("run:created");
+        list[2]["trigger_type"] = json!("run:completed");
         v["notifications"] = json!(list);
     });
     let output = handle(&delivery(&body, &[]));
+    let names = output
+        .events
+        .iter()
+        .map(|event| event.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["run.canceled", "run.completed"]);
+    for (event, index) in output.events.iter().zip([0, 2]) {
+        let mut want = parsed(&body);
+        want["notifications"] = json!([want["notifications"][index].clone()]);
+        assert_eq!(event.payload, want);
+    }
+    let many = edit(RUN, |v| {
+        v["notifications"] = json!(vec![v["notifications"][0].clone(); 40]);
+    });
+    let output = handle(&delivery(&many, &[]));
     assert_eq!(output.events.len(), MAX_EVENTS);
+}
+
+#[test]
+fn a_run_notification_that_is_not_an_object_writes_nothing() {
+    // A body read as a list of its fields, in order: no notifications to
+    // give back.
+    none(&handle(&delivery("[]", &[])));
 }
 
 #[test]
 fn drift_detected() {
     let event = one(handle(&delivery(ASSESSMENT, &[])));
-    assert_eq!(event.name, "assessment.drifted");
     assert_eq!(
-        text(&event),
-        "Drift Detected in acme-org/my-workspace: 4 resources drifted, 55 match the state\nAssessment result asmtres-vRVQxpqq64EA9V5a at 2022-06-09T05:23:10Z"
-    );
-    assert_eq!(event.subject, "HCP Terraform my-workspace: drift detected");
-    assert_eq!(
-        faq(&event, "Which assessment result?"),
-        "asmtres-vRVQxpqq64EA9V5a"
-    );
-    assert_eq!(
-        event.dedup_key,
-        "assessment/asmtres-vRVQxpqq64EA9V5a/assessment:drifted"
+        event,
+        EventOut {
+            name: "assessment.drifted".into(),
+            dedup_key: "assessment/asmtres-vRVQxpqq64EA9V5a/assessment:drifted".into(),
+            subject: "HCP Terraform my-workspace: drift detected".into(),
+            payload: parsed(ASSESSMENT),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -330,13 +335,8 @@ fn checks_failed_or_an_assessment_failed() {
     });
     let event = one(handle(&delivery(&checks, &[])));
     assert_eq!(event.name, "assessment.check_failed");
-    assert!(
-        text(&event).starts_with(
-            "Check Failure in acme-org/my-workspace: checks: 2 failed, 0 errored, 0 unknown, 33 passed\n"
-        ),
-        "{}",
-        text(&event)
-    );
+    assert_eq!(event.subject, "HCP Terraform my-workspace: checks failed");
+    assert_eq!(event.payload, parsed(&checks));
     let failed = edit(ASSESSMENT, |v| {
         v["trigger"] = json!("assessment:failed");
         v["message"] = json!("Health Assessment Failed");

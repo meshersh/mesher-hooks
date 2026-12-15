@@ -6,12 +6,14 @@
 //! (<https://buildkite.com/docs/apis/webhooks/pipelines.md>). It checks
 //! `X-Buildkite-Signature` (an HMAC-SHA256 of a timestamp and the body,
 //! within five minutes) or `X-Buildkite-Token`, whichever the webhook
-//! sends, and writes events an agent can act on, not Buildkite's payloads
-//! as they come: `build.failed`, `build.passed` and `build.canceled` from
-//! `build.finished`
+//! sends, and writes `build.failed`, `build.passed` and `build.canceled`
+//! from `build.finished`
 //! (<https://buildkite.com/docs/apis/webhooks/pipelines/build-events.md>),
 //! and `job.failed` from `job.finished`
 //! (<https://buildkite.com/docs/apis/webhooks/pipelines/job-events.md>).
+//! The event's payload is the webhook exactly as Buildkite sent it, for the
+//! routes' tools and workflows to read; the hook only names the event and
+//! gives it a subject.
 //! Optional inputs narrow them by pipeline and branch. The same `.wasm` runs
 //! on mesher.sh and `AgentRQ`.
 
@@ -20,6 +22,7 @@ mod glob;
 mod payload;
 
 use mesher_hook_sdk::{EventOut, HandleInput, Input, InputType, Manifest, Output, svg_icon};
+use serde::Deserialize;
 use serde_json::Value;
 
 use payload::{Build, Job, Pipeline, Webhook};
@@ -70,12 +73,11 @@ pub fn handle(input: &HandleInput) -> Output {
     if let Err(reason) = auth::check(token, request, &input.now) {
         return Output::reject(reason);
     }
-    let webhook = match serde_json::from_slice::<Webhook>(&request.body) {
-        Ok(webhook) => webhook,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not a Buildkite pipelines webhook");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(delivery) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(webhook) = Webhook::deserialize(&delivery) else {
+        return Output::ignore("the body is not a Buildkite pipelines webhook");
     };
     let (build, pipeline) = (&webhook.build, &webhook.pipeline);
     if !watched(&pipeline.slug, &input.input_strs("pipelines"))
@@ -93,13 +95,20 @@ pub fn handle(input: &HandleInput) -> Output {
             .and_then(|job| job_failed(job, build, pipeline)),
         _ => None,
     };
-    Output::accept(event.into_iter().collect())
+    let Some((name, subject, key)) = event else {
+        return Output::accept(Vec::new());
+    };
+    Output::accept(vec![
+        EventOut::new(name, delivery)
+            .subject(&subject)
+            .dedup_key(key),
+    ])
 }
 
-/// A build that finished passed, failed or canceled. A build waiting on a
-/// block step also finishes, `blocked`, keeping its last state: it fires
-/// nothing.
-fn finished(build: &Build, pipeline: &Pipeline) -> Option<EventOut> {
+/// The name, subject and key against duplicates of the event of a build
+/// that finished passed, failed or canceled. A build waiting on a block
+/// step also finishes, `blocked`, keeping its last state: it fires nothing.
+fn finished(build: &Build, pipeline: &Pipeline) -> Option<(&'static str, String, String)> {
     if build.blocked {
         return None;
     }
@@ -109,35 +118,24 @@ fn finished(build: &Build, pipeline: &Pipeline) -> Option<EventOut> {
         "canceled" => ("build.canceled", "was canceled"),
         _ => return None,
     };
-    let mut payload = format!(
-        "Build #{} {verb} on `{}` @ {} in {}: {}\n{}",
-        build.number,
-        build.branch,
-        short(&build.commit),
-        pipeline.name,
-        first_line(&build.message),
-        build.web_url,
-    );
-    if !build.cancel_reason.is_empty() {
-        payload.extend(["\nCancel reason: ", build.cancel_reason.as_str()]);
-    }
-    if !build.creator.name.is_empty() {
-        payload.extend(["\nCreated by ", build.creator.name.as_str()]);
-    }
-    Some(
-        with_faq(EventOut::new(name, Value::String(payload)), build, pipeline)
-            .subject(&format!(
-                "Buildkite {} #{} {verb} on {}",
-                pipeline.name, build.number, build.branch
-            ))
-            .faq("Where is the build?", &build.web_url)
-            .dedup_key(format!("build {} {}", build.id, build.state)),
-    )
+    Some((
+        name,
+        format!(
+            "Buildkite {} #{} {verb} on {}",
+            pipeline.name, build.number, build.branch
+        ),
+        format!("build {} {}", build.id, build.state),
+    ))
 }
 
-/// A job that finished failed or timed out, unless its step lets it fail
+/// The name, subject and key against duplicates of the event of a job that
+/// finished failed or timed out, unless its step lets it fail
 /// (`soft_failed`).
-fn job_failed(job: &Job, build: &Build, pipeline: &Pipeline) -> Option<EventOut> {
+fn job_failed(
+    job: &Job,
+    build: &Build,
+    pipeline: &Pipeline,
+) -> Option<(&'static str, String, String)> {
     let verb = match job.state.as_str() {
         "failed" => "failed",
         "timed_out" => "timed out",
@@ -146,59 +144,21 @@ fn job_failed(job: &Job, build: &Build, pipeline: &Pipeline) -> Option<EventOut>
     if job.soft_failed {
         return None;
     }
-    let exit = job
-        .exit_status
-        .map_or_default(|status| format!(" with exit status {status}"));
-    let label = job.label();
-    let payload = format!(
-        "Job `{label}` {verb}{exit} in build #{} on `{}` @ {} in {}\n{}\nRaw log (REST API): {}",
-        build.number,
-        build.branch,
-        short(&build.commit),
-        pipeline.name,
-        job.web_url,
-        job.raw_log_url,
-    );
-    Some(
-        with_faq(
-            EventOut::new("job.failed", Value::String(payload)),
-            build,
-            pipeline,
-        )
-        .subject(&format!(
-            "Buildkite {} #{}: {label} {verb}",
-            pipeline.name, build.number
-        ))
-        .faq("Which step?", &job.step_key)
-        .faq("Where are the logs?", &job.web_url)
-        .dedup_key(format!("job {} {}", job.id, job.state)),
-    )
-}
-
-/// `event` answering which pipeline, branch and commit.
-fn with_faq(event: EventOut, build: &Build, pipeline: &Pipeline) -> EventOut {
-    event
-        .faq("Which pipeline?", &pipeline.slug)
-        .faq("Which branch?", &build.branch)
-        .faq("Which commit?", &build.commit)
+    Some((
+        "job.failed",
+        format!(
+            "Buildkite {} #{}: {} {verb}",
+            pipeline.name,
+            build.number,
+            job.label()
+        ),
+        format!("job {} {}", job.id, job.state),
+    ))
 }
 
 /// Whether `name` matches one of `globs`; none watches everything.
 fn watched(name: &str, globs: &[&str]) -> bool {
     globs.is_empty() || globs.iter().any(|glob| glob::matches(glob, name))
-}
-
-/// The first seven characters of a commit.
-fn short(commit: &str) -> &str {
-    commit
-        .char_indices()
-        .nth(7)
-        .map_or(commit, |(end, _)| &commit[..end])
-}
-
-/// The first line of `text`.
-fn first_line(text: &str) -> &str {
-    text.split('\n').next().unwrap_or_default()
 }
 
 #[cfg(test)]

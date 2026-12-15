@@ -1,7 +1,8 @@
 # Netlify hook
 
 Writes an event when a Netlify deploy fails or succeeds, or a site is locked
-to a deploy or unlocked, from Netlify's deploy notifications.
+to a deploy or unlocked, from Netlify's deploy notifications. The event's
+payload is the deploy as Netlify sent it.
 
 ## Setting it up
 
