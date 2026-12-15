@@ -50,8 +50,9 @@ hook reads only what its payload writes.
 | `Recovered` | `monitor.recovered` |
 | `No Data`, `Re-No Data` | `monitor.no_data` |
 
-Anything else (`Renotify`, say) is accepted and writes nothing. `$ID`, the id of Datadog's event, keeps
-a delivery sent twice from firing twice.
+The event's payload is the body the payload template rendered, as Datadog sent it, and its subject
+is the alert title. Anything else (`Renotify`, say) is accepted and writes nothing. `$ID`, the id of
+Datadog's event, keeps a delivery sent twice from firing twice.
 
 Datadog does not say it escapes the values it fills in: an alert title with a `"` makes a body that
 is not JSON, which the hook refuses.
