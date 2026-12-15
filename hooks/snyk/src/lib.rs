@@ -13,22 +13,23 @@
 //! documents: a `project_snapshot/v0` (a test of a project) writes
 //! `issues.found` for its new issues and `issues.removed` for those it no
 //! longer found, at or above a severity; `ping/v0` is taken and writes
-//! nothing. Optional inputs narrow them by organization and project. The
-//! same `.wasm` runs on mesher.sh and `AgentRQ`.
+//! nothing. Each event's payload is the whole body exactly as Snyk sent it
+//! (both events of one test carry the same body), for the routes' tools and
+//! workflows to read; the hook only names the event and gives it a subject
+//! counting the issues. Optional inputs narrow them by organization and
+//! project. The same `.wasm` runs on mesher.sh and `AgentRQ`.
 
 mod glob;
 mod payload;
 
 use mesher_hook_sdk::{EventOut, HandleInput, Input, InputType, Manifest, Output, svg_icon};
+use serde::Deserialize;
 use serde_json::Value;
 
 use payload::{Issue, Snapshot};
 
 /// Snyk's severities, lowest first.
 const SEVERITIES: [&str; 4] = ["low", "medium", "high", "critical"];
-
-/// The most issues one event lists.
-const MAX_LISTED: usize = 20;
 
 /// What the hook is.
 #[must_use]
@@ -104,12 +105,11 @@ pub fn handle(input: &HandleInput) -> Output {
         }
         _ => return Output::accept(Vec::new()),
     }
-    let snapshot = match serde_json::from_slice::<Snapshot>(&request.body) {
-        Ok(snapshot) => snapshot,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not a Snyk project_snapshot payload");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(snapshot) = Snapshot::deserialize(&body) else {
+        return Output::ignore("the body is not a Snyk project_snapshot payload");
     };
     let (project, org) = (&snapshot.project, &snapshot.org);
     if !watched(
@@ -134,77 +134,40 @@ pub fn handle(input: &HandleInput) -> Output {
         minimum,
     );
     let removed = kept(snapshot.removed_issues.iter(), minimum);
-    let events = [
+    let fired: Vec<(&str, String, String)> = [
         ("issues.found", "new", found),
         ("issues.removed", "removed", removed),
     ]
     .into_iter()
-    .filter(|(_, _, issues)| !issues.is_empty())
-    .map(|(name, what, issues)| issues_event(name, what, &snapshot, &issues, tested))
+    .filter(|&(_, _, count)| count > 0)
+    .map(|(name, what, count)| {
+        let noun = if count == 1 { "issue" } else { "issues" };
+        (
+            name,
+            format!("Snyk: {count} {what} {noun} in {}", project.name),
+            format!("{} {tested} {name}", project.id),
+        )
+    })
     .collect();
+    // Each event carries the whole body: a copy for all but the last.
+    let Some(((name, subject, key), rest)) = fired.split_last() else {
+        return Output::accept(Vec::new());
+    };
+    let event = |name: &str, subject: &str, key: &str, payload: Value| {
+        EventOut::new(name, payload).subject(subject).dedup_key(key)
+    };
+    let mut events: Vec<EventOut> = rest
+        .iter()
+        .map(|(name, subject, key)| event(name, subject, key, body.clone()))
+        .collect();
+    events.push(event(name, subject, key, body));
     Output::accept(events)
 }
 
-/// The issues at or above `minimum`, the most severe first. A severity
-/// Snyk does not document counts as `low`.
-fn kept<'a>(issues: impl Iterator<Item = &'a Issue>, minimum: usize) -> Vec<&'a Issue> {
-    let mut kept: Vec<&Issue> = issues.filter(|issue| rank(issue) >= minimum).collect();
-    kept.sort_by_key(|issue| std::cmp::Reverse(rank(issue)));
-    kept
-}
-
-/// An event listing `issues`, `what` (new or removed) in the snapshot.
-fn issues_event(
-    name: &str,
-    what: &str,
-    snapshot: &Snapshot,
-    issues: &[&Issue],
-    tested: &str,
-) -> EventOut {
-    let (project, org) = (&snapshot.project, &snapshot.org);
-    let count = issues.len();
-    let noun = if count == 1 { "issue" } else { "issues" };
-    let highest = issues[0].data.severity.as_str();
-    let mut payload = format!(
-        "{count} {what} {noun} in Snyk project {} ({}), the most severe {highest}:",
-        project.name, org.name
-    );
-    for issue in issues.iter().take(MAX_LISTED) {
-        payload.extend([
-            "\n- ",
-            issue.data.severity.as_str(),
-            ": ",
-            issue.data.title.as_str(),
-            " in ",
-            issue.pkg_name.as_str(),
-        ]);
-        if !issue.pkg_versions.is_empty() {
-            payload.extend(["@", &issue.pkg_versions.join(", ")]);
-        }
-        payload.extend([" (", issue.id.as_str(), ")"]);
-        let fixed = issue.fix_info.nearest_fixed_in_version.as_str();
-        if !fixed.is_empty() {
-            payload.extend([", fixed in ", fixed]);
-        }
-        if !issue.data.url.is_empty() {
-            payload.extend(["\n  ", issue.data.url.as_str()]);
-        }
-    }
-    if count > MAX_LISTED {
-        payload.extend(["\n- … ", &(count - MAX_LISTED).to_string(), " more"]);
-    }
-    if !project.browse_url.is_empty() {
-        payload.extend(["\n", project.browse_url.as_str()]);
-    }
-    let ids: Vec<&str> = issues.iter().map(|issue| issue.id.as_str()).collect();
-    EventOut::new(name, Value::String(payload))
-        .subject(&format!("Snyk: {count} {what} {noun} in {}", project.name))
-        .faq("Which project?", &project.name)
-        .faq("Which organization?", &org.name)
-        .faq("What is the most severe?", highest)
-        .faq("Which issues?", ids.join(", "))
-        .faq("Where is the project in Snyk?", &project.browse_url)
-        .dedup_key(format!("{} {tested} {name}", project.id))
+/// How many of `issues` are at or above `minimum`. A severity Snyk does
+/// not document counts as `low`.
+fn kept<'a>(issues: impl Iterator<Item = &'a Issue>, minimum: usize) -> usize {
+    issues.filter(|issue| rank(issue) >= minimum).count()
 }
 
 /// Where `severity` is in [`SEVERITIES`], ignoring case.

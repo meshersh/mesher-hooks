@@ -26,7 +26,6 @@ const SNAPSHOT: &str = include_str!("../fixtures/project_snapshot.json");
 const PING_SIGNATURE: &str = "e8cb19d8873141ec13eaa07725d40a3b30ea91fda7c728b33e39127fe7959439";
 
 const PROJECT_ID: &str = "af137b96-6966-46c1-826b-2e79ac49bbd9";
-const BROWSE: &str = "https://app.snyk.io/org/4a18d42f-0706-4ad0-b127-24078731fbed/project/af137b96-6966-46c1-826b-2e79ac49bbd9";
 const NOT_SIGNED: &str = "X-Hub-Signature is not sha256= the body's HMAC under the secret";
 
 /// The headers Snyk sends with a delivery, but the signature.
@@ -143,12 +142,9 @@ fn none(output: Output) {
     assert_eq!(events(output), []);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faq<'a>(event: &'a EventOut, q: &str) -> &'a str {
-    &event.faq.iter().find(|faq| faq.q == q).unwrap().a
+/// The subjects of `events`, in order.
+fn subjects(events: &[EventOut]) -> Vec<&str> {
+    events.iter().map(|event| event.subject.as_str()).collect()
 }
 
 #[test]
@@ -213,32 +209,25 @@ fn rejects_a_request_not_signed_with_the_secret() {
     assert_eq!(handle(&input).reason, NOT_SIGNED);
 }
 
+// The payload is the body exactly as Snyk sent it.
 #[test]
 fn the_docs_snapshot_writes_one_issue_found() {
     let event = one(snapshot(SNAPSHOT, &[]));
-    assert_eq!(event.name, "issues.found");
     assert_eq!(
-        text(&event),
-        format!(
-            "1 new issue in Snyk project snyk/goof (My Org), the most severe low:\n\
-             - low: Regular Expression Denial of Service (ReDoS) in ms@1.0.0 (npm:ms:20170412), fixed in 2.0.0\n  \
-             https://snyk.io/vuln/npm:ms:20170412\n{BROWSE}"
-        )
-    );
-    assert_eq!(event.subject, "Snyk: 1 new issue in snyk/goof");
-    assert_eq!(faq(&event, "Which project?"), "snyk/goof");
-    assert_eq!(faq(&event, "Which organization?"), "My Org");
-    assert_eq!(faq(&event, "What is the most severe?"), "low");
-    assert_eq!(faq(&event, "Which issues?"), "npm:ms:20170412");
-    assert_eq!(faq(&event, "Where is the project in Snyk?"), BROWSE);
-    assert_eq!(
-        event.dedup_key,
-        format!("{PROJECT_ID} 2019-02-05T08:54:07.704Z issues.found")
+        event,
+        EventOut {
+            name: "issues.found".into(),
+            dedup_key: format!("{PROJECT_ID} 2019-02-05T08:54:07.704Z issues.found"),
+            subject: "Snyk: 1 new issue in snyk/goof".into(),
+            payload: serde_json::from_str(SNAPSHOT).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
+// Both events of one test carry the whole body.
 #[test]
-fn lists_issues_most_severe_first_and_removed_ones_apart() {
+fn counts_new_and_removed_issues_apart() {
     let body = with_issues(
         vec![
             issue("medium", "a", false),
@@ -248,20 +237,17 @@ fn lists_issues_most_severe_first_and_removed_ones_apart() {
         vec![issue("high", "d", false), issue("low", "e", false)],
     );
     let events = events(snapshot(&body, &[]));
-    assert_eq!(events.len(), 2);
-    let (found, removed) = (&events[0], &events[1]);
+    let sent: Value = serde_json::from_str(&body).unwrap();
+    let [found, removed] = <[EventOut; 2]>::try_from(events).unwrap();
     assert_eq!(found.name, "issues.found");
     // The ignored one is left out.
-    assert_eq!(faq(found, "Which issues?"), "b, a");
-    assert_eq!(faq(found, "What is the most severe?"), "critical");
-    assert!(text(found).starts_with(
-        "2 new issues in Snyk project snyk/goof (My Org), the most severe critical:\n- critical:"
-    ));
     assert_eq!(found.subject, "Snyk: 2 new issues in snyk/goof");
+    assert_eq!(found.payload, sent);
     assert_eq!(removed.name, "issues.removed");
-    assert_eq!(faq(removed, "Which issues?"), "d, e");
     assert_eq!(removed.subject, "Snyk: 2 removed issues in snyk/goof");
     assert!(removed.dedup_key.ends_with(" issues.removed"));
+    assert_eq!(removed.payload, sent);
+    assert_eq!(removed.faq, []);
 }
 
 #[test]
@@ -275,12 +261,24 @@ fn keeps_issues_at_or_above_the_minimum_severity() {
         vec![issue("low", "d", false)],
     );
     let event = one(snapshot(&body, &[("minSeverity", json!(" High "))]));
-    assert_eq!(event.name, "issues.found");
-    assert_eq!(faq(&event, "Which issues?"), "b");
+    assert_eq!(event.subject, "Snyk: 1 new issue in snyk/goof");
     // Empty is low: every issue, an undocumented severity as low.
     let events = events(snapshot(&body, &[("minSeverity", json!(""))]));
-    assert_eq!(faq(&events[0], "Which issues?"), "b, a, c");
-    assert_eq!(faq(&events[1], "Which issues?"), "d");
+    assert_eq!(
+        subjects(&events),
+        [
+            "Snyk: 3 new issues in snyk/goof",
+            "Snyk: 1 removed issue in snyk/goof"
+        ]
+    );
+    // Only removed issues: one event, with the body.
+    let removed = with_issues(Vec::new(), vec![issue("low", "d", false)]);
+    let event = one(snapshot(&removed, &[]));
+    assert_eq!(event.name, "issues.removed");
+    assert_eq!(
+        event.payload,
+        serde_json::from_str::<Value>(&removed).unwrap()
+    );
     // Nothing at or above critical.
     none(snapshot(&body, &[("minSeverity", json!("critical"))]));
 }
@@ -319,26 +317,6 @@ fn narrows_by_organization_and_project() {
     // An empty name matches no glob.
     let body = edit(SNAPSHOT, |body| body["org"] = json!({"slug": null}));
     none(snapshot(&body, &[("organizations", json!(["*"]))]));
-}
-
-#[test]
-fn caps_the_list_and_leaves_out_what_is_missing() {
-    let many: Vec<Value> = (0..23)
-        .map(|n| issue("high", &n.to_string(), false))
-        .collect();
-    let body = with_issues(many, Vec::new());
-    let event = one(snapshot(&body, &[]));
-    assert!(text(&event).contains("\n- … 3 more\n"));
-    assert_eq!(text(&event).matches("\n- high: ").count(), MAX_LISTED);
-    let bare = json!({"id": "x", "pkgName": "p", "issueData": {"severity": "high", "url": null}, "fixInfo": null});
-    let body = edit(&with_issues(vec![bare], Vec::new()), |body| {
-        body["project"]["browseUrl"] = Value::Null;
-    });
-    let event = one(snapshot(&body, &[]));
-    assert_eq!(
-        text(&event),
-        "1 new issue in Snyk project snyk/goof (My Org), the most severe high:\n- high:  in p (x)"
-    );
 }
 
 #[test]

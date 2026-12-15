@@ -6,8 +6,8 @@
 //! consumer
 //! (<https://learn.microsoft.com/en-us/azure/devops/service-hooks/services/webhooks?view=azure-devops>,
 //! <https://learn.microsoft.com/en-us/azure/devops/service-hooks/consumers?view=azure-devops#webhooks>).
-//! It checks the subscription's basic authentication and writes events an
-//! agent can act on, not Azure DevOps' payloads as they come
+//! It checks the subscription's basic authentication and writes one event
+//! for some of Azure DevOps' events
 //! (<https://learn.microsoft.com/en-us/azure/devops/service-hooks/events?view=azure-devops>):
 //!
 //! - `build.complete` → `build.failed`, `build.partially_succeeded`,
@@ -20,15 +20,17 @@
 //!   <https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-thread-comments/get?view=azure-devops-rest-7.1#commenttype>);
 //! - `workitem.created` → `workitem.created`.
 //!
-//! Optional inputs narrow them by project and repository. The same `.wasm`
-//! runs on mesher.sh and `AgentRQ`.
+//! The event's payload is the body exactly as Azure DevOps sent it, for the
+//! routes' tools and workflows to read; the hook only names the event and
+//! gives it a subject and a dedup key. Optional inputs narrow them by project
+//! and repository. The same `.wasm` runs on mesher.sh and `AgentRQ`.
 
 mod auth;
 mod glob;
 mod payload;
 
 use mesher_hook_sdk::{EventOut, HandleInput, Input, InputType, Manifest, Output, svg_icon};
-use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use serde_json::Value;
 
 use payload::{Build, CommentEvent, PullRequest, StageEvent, Webhook, WorkItem};
@@ -93,16 +95,17 @@ pub fn handle(input: &HandleInput) -> Output {
     if let Err(reason) = auth::check(username, password, request) {
         return Output::reject(reason);
     }
-    let webhook = match serde_json::from_slice::<Webhook>(&request.body) {
-        Ok(webhook) => webhook,
-        Err(error) if error.is_data() => return Output::ignore(NOT_AN_EVENT),
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(webhook) = Webhook::deserialize(&body) else {
+        return Output::ignore(NOT_AN_EVENT);
     };
     let filters = Filters {
         projects: input.input_strs("projects"),
         repositories: input.input_strs("repositories"),
     };
-    let resource = webhook.resource;
+    let resource = body.get("resource").unwrap_or(&Value::Null);
     let event = match webhook.event_type.as_str() {
         "build.complete" => parse(resource).map(|build| build_completed(&build, &filters)),
         "ms.vss-pipelines.stage-state-changed-event" => parse(resource).map(|e| stage_failed(&e)),
@@ -114,7 +117,16 @@ pub fn handle(input: &HandleInput) -> Output {
         _ => Ok(None),
     };
     match event {
-        Ok(event) => Output::accept(event.into_iter().collect()),
+        Ok(Some(Chosen {
+            name,
+            subject,
+            dedup_key,
+        })) => Output::accept(vec![
+            EventOut::new(name, body)
+                .subject(&subject)
+                .dedup_key(dedup_key),
+        ]),
+        Ok(None) => Output::accept(Vec::new()),
         Err(output) => output,
     }
 }
@@ -122,8 +134,15 @@ pub fn handle(input: &HandleInput) -> Output {
 const NOT_AN_EVENT: &str = "the body is not an Azure DevOps service hook event";
 
 /// The resource as `T`, else the delivery ignored.
-fn parse<T: DeserializeOwned>(resource: Value) -> Result<T, Output> {
-    serde_json::from_value(resource).map_err(|_| Output::ignore(NOT_AN_EVENT))
+fn parse<'a, T: Deserialize<'a>>(resource: &'a Value) -> Result<T, Output> {
+    T::deserialize(resource).map_err(|_| Output::ignore(NOT_AN_EVENT))
+}
+
+/// The event a delivery stands for: its name, subject and dedup key.
+struct Chosen {
+    name: &'static str,
+    subject: String,
+    dedup_key: String,
 }
 
 /// The registration's project and repository globs.
@@ -141,7 +160,7 @@ impl Filters<'_> {
 }
 
 /// A completed build that failed, partially succeeded or succeeded.
-fn build_completed(build: &Build, filters: &Filters) -> Option<EventOut> {
+fn build_completed(build: &Build, filters: &Filters) -> Option<Chosen> {
     if !filters.watch(&build.project.name, &build.repository.name) {
         return None;
     }
@@ -151,42 +170,19 @@ fn build_completed(build: &Build, filters: &Filters) -> Option<EventOut> {
         "succeeded" => ("build.succeeded", "succeeded"),
         _ => return None,
     };
-    let page = build.links.page(&build.url);
-    let branch = branch(&build.source_branch);
-    let mut payload = format!(
-        "Build {} of {} {verb} in {}\n{page}",
-        build.number, build.definition.name, build.project.name,
-    );
-    if !branch.is_empty() {
-        payload.extend(["\nBranch: ", branch, " @ ", short(&build.source_version)]);
-    }
-    if !build.repository.name.is_empty() {
-        payload.extend(["\nRepository: ", build.repository.name.as_str()]);
-    }
-    if !build.requested_for.display_name.is_empty() {
-        payload.extend([
-            "\nRequested for ",
-            build.requested_for.display_name.as_str(),
-        ]);
-    }
-    Some(
-        EventOut::new(name, Value::String(payload))
-            .subject(&format!(
-                "Azure DevOps {} {} {verb}",
-                build.definition.name, build.number
-            ))
-            .faq("Which project?", &build.project.name)
-            .faq("Which repository?", &build.repository.name)
-            .faq("Which branch?", branch)
-            .faq("Which commit?", &build.source_version)
-            .faq("Where is the build?", page)
-            .dedup_key(format!("build/{}/{}", build.id, build.result)),
-    )
+    Some(Chosen {
+        name,
+        subject: format!(
+            "Azure DevOps {} {} {verb}",
+            build.definition.name, build.number
+        ),
+        dedup_key: format!("build/{}/{}", build.id, build.result),
+    })
 }
 
 /// A pipeline run stage that completed failed. The event names neither a
 /// project nor a repository: the filters do not narrow it.
-fn stage_failed(event: &StageEvent) -> Option<EventOut> {
+fn stage_failed(event: &StageEvent) -> Option<Chosen> {
     let stage = &event.stage;
     if stage.state != "completed" || stage.result != "failed" {
         return None;
@@ -196,96 +192,47 @@ fn stage_failed(event: &StageEvent) -> Option<EventOut> {
     } else {
         &stage.display_name
     };
-    let page = stage.links.page("");
-    let payload = format!(
-        "Stage `{name}` failed in run {} of {}\n{page}",
-        event.run.name, event.pipeline.name
-    );
-    Some(
-        EventOut::new("stage.failed", Value::String(payload))
-            .subject(&format!(
-                "Azure DevOps {} run {}: stage {name} failed",
-                event.pipeline.name, event.run.name
-            ))
-            .faq("Which pipeline?", &event.pipeline.name)
-            .faq("Which stage?", name)
-            .faq("Where is the run?", page)
-            .dedup_key(format!("stage/{}/{}/failed", event.run.id, stage.id)),
-    )
+    Some(Chosen {
+        name: "stage.failed",
+        subject: format!(
+            "Azure DevOps {} run {}: stage {name} failed",
+            event.pipeline.name, event.run.name
+        ),
+        dedup_key: format!("stage/{}/{}/failed", event.run.id, stage.id),
+    })
 }
 
 /// A new pull request.
-fn pr_created(pr: &PullRequest, filters: &Filters) -> Option<EventOut> {
+fn pr_created(pr: &PullRequest, filters: &Filters) -> Option<Chosen> {
     if !watch_pr(pr, filters) {
         return None;
     }
-    let mut payload = format!(
-        "{} created pull request {} in {}: {}\n`{}` → `{}`\n{}",
-        pr.created_by.display_name,
-        pr.id,
-        pr.repository.name,
-        pr.title,
-        branch(&pr.source_ref_name),
-        branch(&pr.target_ref_name),
-        pr.links.page(&pr.url),
-    );
-    let description = pr.description.trim();
-    if !description.is_empty() {
-        payload.extend(["\n\n", description]);
-    }
-    Some(
-        with_pr_faq(EventOut::new("pr.created", Value::String(payload)), pr)
-            .subject(&pr_subject(pr, "created"))
-            .dedup_key(format!("pr/{}/{}/created", pr.repository.id, pr.id)),
-    )
+    Some(Chosen {
+        name: "pr.created",
+        subject: pr_subject(pr, "created"),
+        dedup_key: format!("pr/{}/{}/created", pr.repository.id, pr.id),
+    })
 }
 
 /// A comment on a pull request, new or edited, unless the system wrote it.
-fn pr_commented(event: &CommentEvent, filters: &Filters) -> Option<EventOut> {
+fn pr_commented(event: &CommentEvent, filters: &Filters) -> Option<Chosen> {
     let (comment, pr) = (&event.comment, &event.pull_request);
     if comment.kind == "system" || !watch_pr(pr, filters) {
         return None;
     }
-    let verb = if !comment.last_content_updated_date.is_empty()
-        && comment.last_content_updated_date != comment.published_date
-    {
-        "edited a comment"
-    } else {
-        "commented"
-    };
-    let payload = format!(
-        "{} {verb} on pull request {} in {}: {}\n{}\n\n{}",
-        comment.author.display_name,
-        pr.id,
-        pr.repository.name,
-        pr.title,
-        pr.links.page(&pr.url),
-        comment.content.trim(),
-    );
-    Some(
-        with_pr_faq(EventOut::new("pr.commented", Value::String(payload)), pr)
-            .subject(&pr_subject(pr, "comment"))
-            .faq("Who commented?", &comment.author.display_name)
-            .dedup_key(format!(
-                "pr/{}/{}/comment/{}/{}",
-                pr.repository.id, pr.id, comment.id, comment.last_content_updated_date
-            )),
-    )
+    Some(Chosen {
+        name: "pr.commented",
+        subject: pr_subject(pr, "comment"),
+        dedup_key: format!(
+            "pr/{}/{}/comment/{}/{}",
+            pr.repository.id, pr.id, comment.id, comment.last_content_updated_date
+        ),
+    })
 }
 
 /// Whether the filters watch `pr`'s project and repository.
 fn watch_pr(pr: &PullRequest, filters: &Filters) -> bool {
     filters.watch(&pr.repository.project.name, &pr.repository.name)
-}
-
-/// `event` answering which project, repository and branches.
-fn with_pr_faq(event: EventOut, pr: &PullRequest) -> EventOut {
-    event
-        .faq("Which project?", &pr.repository.project.name)
-        .faq("Which repository?", &pr.repository.name)
-        .faq("Which branch?", branch(&pr.source_ref_name))
-        .faq("Into which branch?", branch(&pr.target_ref_name))
-        .faq("Where is the pull request?", pr.links.page(&pr.url))
 }
 
 fn pr_subject(pr: &PullRequest, what: &str) -> String {
@@ -296,37 +243,20 @@ fn pr_subject(pr: &PullRequest, what: &str) -> String {
 }
 
 /// A new work item. It names no repository: that filter does not narrow it.
-fn work_item_created(item: &WorkItem, filters: &Filters) -> Option<EventOut> {
-    let project = item.field("System.TeamProject");
-    if !filters.watch(&project, "") {
+fn work_item_created(item: &WorkItem, filters: &Filters) -> Option<Chosen> {
+    if !filters.watch(&item.field("System.TeamProject"), "") {
         return None;
     }
-    let kind = item.field("System.WorkItemType");
-    let title = item.field("System.Title");
-    let page = item.links.page(&item.url);
-    let mut payload = format!(
-        "{kind} {} created by {} in {project}: {title}\n{page}",
-        item.id,
-        item.field("System.CreatedBy"),
-    );
-    for (label, field) in [
-        ("State", "System.State"),
-        ("Area", "System.AreaPath"),
-        ("Iteration", "System.IterationPath"),
-    ] {
-        let value = item.field(field);
-        if !value.is_empty() {
-            payload.extend(["\n", label, ": ", &value]);
-        }
-    }
-    Some(
-        EventOut::new("workitem.created", Value::String(payload))
-            .subject(&format!("Azure DevOps {kind} {}: {title}", item.id))
-            .faq("Which project?", &project)
-            .faq("Which type?", &kind)
-            .faq("Where is the work item?", page)
-            .dedup_key(format!("workitem/{}/created", item.id)),
-    )
+    Some(Chosen {
+        name: "workitem.created",
+        subject: format!(
+            "Azure DevOps {} {}: {}",
+            item.field("System.WorkItemType"),
+            item.id,
+            item.field("System.Title")
+        ),
+        dedup_key: format!("workitem/{}/created", item.id),
+    })
 }
 
 /// Whether `name` matches one of `globs`, ignoring case; no globs, or no
@@ -338,19 +268,6 @@ fn watched(name: &str, globs: &[&str]) -> bool {
         || globs
             .iter()
             .any(|glob| glob::matches(&glob.to_lowercase(), &name))
-}
-
-/// A branch's name from its ref, `refs/heads/main` → `main`.
-fn branch(reference: &str) -> &str {
-    reference.strip_prefix("refs/heads/").unwrap_or(reference)
-}
-
-/// The first seven characters of a commit.
-fn short(commit: &str) -> &str {
-    commit
-        .char_indices()
-        .nth(7)
-        .map_or(commit, |(end, _)| &commit[..end])
 }
 
 #[cfg(test)]

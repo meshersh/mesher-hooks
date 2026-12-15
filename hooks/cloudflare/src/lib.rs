@@ -13,14 +13,13 @@
 //! Every notification has the same envelope (`name`, `text`, `data`, `ts`,
 //! `account_id`, `policy_id`, `policy_name`, `alert_type`,
 //! `alert_correlation_id`, `alert_event`); `data` differs by alert type, and
-//! is documented for a few types only, so the hook writes its fields as they
-//! come and reads none of them but a health check's `name`, `status` and
-//! `reason` (the documented example). It writes one event an agent can act
-//! on for six alert types ([`EVENTS`]), with a subject from the notification's
-//! `text`, the answers an agent asks first, and a dedup key from
-//! `alert_correlation_id`, `alert_event` and `ts`. Any other alert type, and
-//! the test message the destination's **Save and Test** sends (only `text`),
-//! is accepted and writes nothing.
+//! is documented for a few types only. The hook writes one event for six
+//! alert types ([`EVENTS`]); its payload is the notification exactly as
+//! Cloudflare sent it, for the routes' tools and workflows to read. The hook
+//! only names the event, gives it a subject from the notification's `text`,
+//! and a dedup key from `alert_correlation_id`, `alert_event` and `ts`. Any
+//! other alert type, and the test message the destination's **Save and
+//! Test** sends (only `text`), is accepted and writes nothing.
 //!
 //! Cloudflare's documentation:
 //! - <https://developers.cloudflare.com/notifications/get-started/configure-webhooks/>:
@@ -46,7 +45,7 @@
 use mesher_hook_sdk::{
     EventOut, HandleInput, Input, Manifest, Output, equal, hmac_sha256_hex, svg_icon,
 };
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 /// The header that carries the destination's secret.
 pub const SECRET_HEADER: &str = "cf-webhook-auth";
@@ -98,9 +97,6 @@ pub const EVENTS: [(&str, &str, &str, &str); 6] = [
         "Incident Alerts",
     ),
 ];
-
-/// The longest a value of `data` is written, in characters.
-const MAX_VALUE: usize = 500;
 
 /// What the hook is.
 #[must_use]
@@ -157,7 +153,11 @@ pub fn handle(input: &HandleInput) -> Output {
     let Some(&(_, name, label, _)) = EVENTS.iter().find(|(kind, ..)| *kind == alert.kind) else {
         return Output::accept(Vec::new());
     };
-    Output::accept(vec![alert.event(name, label)])
+    Output::accept(vec![
+        EventOut::new(name, body)
+            .subject(&alert.subject(label))
+            .dedup_key(alert.dedup_key()),
+    ])
 }
 
 /// The field `name` of `body` as text: a string trimmed, a number written
@@ -170,176 +170,55 @@ fn text(body: &Value, name: &str) -> String {
     }
 }
 
-/// `value` as one line: a string as is, anything else as JSON, cut to
-/// [`MAX_VALUE`] characters.
-fn line(value: &Value) -> String {
-    let text = match value {
-        Value::String(text) => text.split_whitespace().collect::<Vec<_>>().join(" "),
-        other => other.to_string(),
-    };
-    if text.chars().count() <= MAX_VALUE {
-        return text;
-    }
-    let mut cut: String = text.chars().take(MAX_VALUE - 1).collect();
-    cut.push('…');
-    cut
-}
-
-/// What a notification says.
+/// What a notification says, as far as the hook reads it.
 #[derive(Debug, Default)]
 struct Alert {
     kind: String,
-    name: String,
-    policy: String,
-    policy_id: String,
     text: String,
-    account: String,
     correlation: String,
     state: String,
     ts: String,
-    at: String,
-    data: Map<String, Value>,
 }
 
 impl Alert {
     fn read(body: &Value) -> Self {
         Self {
             kind: text(body, "alert_type"),
-            name: text(body, "name"),
-            policy: text(body, "policy_name"),
-            policy_id: text(body, "policy_id"),
             text: text(body, "text"),
-            account: text(body, "account_id"),
             correlation: text(body, "alert_correlation_id"),
             state: text(body, "alert_event"),
             ts: text(body, "ts"),
-            at: body
-                .get("ts")
-                .and_then(Value::as_i64)
-                .map_or_default(rfc3339),
-            data: body
-                .get("data")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default(),
         }
     }
 
-    /// The field `name` of `data` as text.
-    fn data(&self, name: &str) -> String {
-        self.data.get(name).map_or_default(line)
-    }
-
-    /// Whether the alert ended (rather than started).
-    fn ended(&self) -> bool {
-        self.state == END
-    }
-
-    /// The event `name` for an alert the subject calls `label`.
-    fn event(&self, name: &str, label: &str) -> EventOut {
-        let policy = if self.policy.is_empty() {
-            &self.name
-        } else {
-            &self.policy
-        };
-        let state = match self.state.as_str() {
-            START => "started",
-            END => "ended",
-            other => other,
-        };
-        let ended = if self.ended() { " ended" } else { "" };
-        let subject = if self.text.is_empty() {
+    /// The subject of an alert the subject calls `label`.
+    fn subject(&self, label: &str) -> String {
+        let ended = if self.state == END { " ended" } else { "" };
+        if self.text.is_empty() {
             format!("Cloudflare {label}{ended}")
         } else {
             format!("Cloudflare {label}{ended}: {}", self.text)
-        };
-        let mut lines = vec![if self.text.is_empty() {
-            format!("A Cloudflare {label} notification{ended}")
-        } else {
-            self.text.clone()
-        }];
-        for (label, value) in [
-            ("Notification", policy.as_str()),
-            ("Alert type", &self.kind),
-            ("State", state),
-            ("At", &self.at),
-            ("Account", &self.account),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
         }
-        lines.extend(
-            self.data
-                .iter()
-                .map(|(key, value)| format!("{key}: {}", line(value))),
-        );
-        let mut event = EventOut::new(name, Value::String(lines.join("\n"))).subject(&subject);
-        if !self.correlation.is_empty() && !self.ts.is_empty() {
-            // Cloudflare sends no delivery id. One alert's notifications
-            // share a correlation id and may share a second (a Pages
-            // deployment started, then failed): what they say tells them
-            // apart, and a notification sent twice says the same.
-            event = event.dedup_key(format!(
-                "{}/{}/{}/{}/{}",
-                self.kind,
-                self.correlation,
-                self.state,
-                self.ts,
-                digest(&self.text)
-            ));
-        }
-        let health_check = self.kind == EVENTS[0].0;
-        let (check, status, reason) = if health_check {
-            (self.data("name"), self.data("status"), self.data("reason"))
-        } else {
-            Default::default()
-        };
-        for (q, a) in [
-            ("What happened?", self.text.as_str()),
-            ("Which notification?", policy),
-            ("Which alert type?", &self.kind),
-            ("Has it ended?", if self.ended() { "yes" } else { "" }),
-            ("Which health check?", &check),
-            ("What is its status?", &status),
-            ("Why?", &reason),
-            ("Which account?", &self.account),
-            ("Which notification policy id?", &self.policy_id),
-            ("Which alert does it belong to?", &self.correlation),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a);
-            }
-        }
-        event
     }
-}
 
-/// Seconds since the Unix epoch as an RFC 3339 time in UTC.
-fn rfc3339(seconds: i64) -> String {
-    let (days, time) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
-    let (year, month, day) = civil_from_days(days);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        time / 3600,
-        time % 3600 / 60,
-        time % 60
-    )
-}
-
-/// The proleptic Gregorian date `days` after 1970-01-01 (Howard Hinnant's
-/// `civil_from_days`).
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (year, month, day)
+    /// The dedup key; empty without a correlation id or `ts`.
+    fn dedup_key(&self) -> String {
+        if self.correlation.is_empty() || self.ts.is_empty() {
+            return String::new();
+        }
+        // Cloudflare sends no delivery id. One alert's notifications share
+        // a correlation id and may share a second (a Pages deployment
+        // started, then failed): what they say tells them apart, and a
+        // notification sent twice says the same.
+        format!(
+            "{}/{}/{}/{}/{}",
+            self.kind,
+            self.correlation,
+            self.state,
+            self.ts,
+            digest(&self.text)
+        )
+    }
 }
 
 /// A short digest of `text`, for a dedup key: its HMAC-SHA256 under an

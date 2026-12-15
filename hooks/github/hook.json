@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "github",
-  "version": "1.5.1",
+  "version": "2.0.0",
   "description": "CI runs, pull requests and reviews, issues, comments, deployments, releases, tags, pushes and security alerts. Checks X-Hub-Signature-256.",
   "group": "software",
   "category": "developer-tools",

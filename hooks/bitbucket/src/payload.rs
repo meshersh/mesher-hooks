@@ -45,23 +45,9 @@ pub(crate) struct Webhook {
 #[serde(default)]
 pub(crate) struct Account {
     #[serde(deserialize_with = "nullable")]
-    pub(crate) display_name: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) nickname: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) uuid: String,
-}
-
-impl Account {
-    /// What Bitbucket shows for them (`display_name`), else their
-    /// nickname.
-    pub(crate) fn name(&self) -> &str {
-        if self.display_name.is_empty() {
-            &self.nickname
-        } else {
-            &self.display_name
-        }
-    }
 }
 
 /// The repository: `full_name` is `<workspace>/<repository>`.
@@ -72,15 +58,13 @@ pub(crate) struct Repository {
     pub(crate) full_name: String,
 }
 
-/// Links to a thing in the API (`self`), on Bitbucket (`html`) and, for a
-/// commit status, to its commit (`commit`).
+/// A commit status's links: to itself in the API (`self`) and to its
+/// commit (`commit`).
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Links {
     #[serde(rename = "self", deserialize_with = "nullable")]
     pub(crate) api: Href,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) html: Href,
     #[serde(deserialize_with = "nullable")]
     pub(crate) commit: Href,
 }
@@ -102,20 +86,14 @@ pub(crate) struct Push {
 
 /// A reference's state after (`new`, `null` when deleted) and before
 /// (`old`, `null` when created) the push, and up to 5 of its newest
-/// commits (`truncated` when there were more).
+/// commits.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Change {
     pub(crate) new: Option<Reference>,
     pub(crate) old: Option<Reference>,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) links: Links,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) forced: bool,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) commits: Vec<Commit>,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) truncated: bool,
 }
 
 /// A branch, tag, named branch or bookmark, and its newest commit.
@@ -135,8 +113,6 @@ pub(crate) struct Reference {
 pub(crate) struct Commit {
     #[serde(deserialize_with = "nullable")]
     pub(crate) hash: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) message: String,
 }
 
 /// A build's status on a commit: `state` is `INPROGRESS`, `SUCCESSFUL` or
@@ -147,13 +123,7 @@ pub(crate) struct CommitStatus {
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) description: String,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) state: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) key: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) updated_on: String,
     #[serde(deserialize_with = "nullable")]
@@ -183,19 +153,10 @@ pub(crate) struct PullRequest {
     #[serde(deserialize_with = "nullable")]
     pub(crate) author: Account,
     #[serde(deserialize_with = "nullable")]
-    pub(crate) source: Endpoint,
-    #[serde(deserialize_with = "nullable")]
     pub(crate) destination: Endpoint,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) reviewers: Vec<Account>,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) links: Links,
-    /// Why it was declined, if anyone said.
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) reason: String,
 }
 
-/// A pull request's source or destination.
+/// A pull request's destination.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Endpoint {
@@ -215,30 +176,6 @@ pub(crate) struct Named {
 pub(crate) struct Comment {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: u64,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) content: Content,
-    /// Set on an inline code comment.
-    pub(crate) inline: Option<Inline>,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) links: Links,
-}
-
-/// Text as the user typed it (`raw`).
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub(crate) struct Content {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) raw: String,
-}
-
-/// Where an inline comment is: the file, and its line in the new version
-/// (`to`, `null` when the line is not in it).
-#[derive(Debug, Default, Deserialize)]
-#[serde(default)]
-pub(crate) struct Inline {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) path: String,
-    pub(crate) to: Option<u64>,
 }
 
 /// Who asked for changes, and when.
@@ -268,8 +205,6 @@ pub(crate) struct Issue {
     pub(crate) id: u64,
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) links: Links,
 }
 
 /// The changes of an `issue:updated`: each field `{old, new}`.

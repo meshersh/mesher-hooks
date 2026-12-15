@@ -37,9 +37,6 @@ pub(crate) struct Project {
     /// When it was tested: this snapshot's time.
     #[serde(deserialize_with = "nullable")]
     pub(crate) last_tested_date: String,
-    /// The project's page on Snyk.
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) browse_url: String,
 }
 
 /// An organization, as the Organizations (v1) API answers it.
@@ -58,40 +55,20 @@ pub(crate) struct Org {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct Issue {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) id: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) pkg_name: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) pkg_versions: Vec<String>,
     #[serde(rename = "issueData", deserialize_with = "nullable")]
     pub(crate) data: IssueData,
     /// Ignored in Snyk: nobody needs to act on it.
     #[serde(deserialize_with = "nullable")]
     pub(crate) is_ignored: bool,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) fix_info: FixInfo,
 }
 
 /// What the issue is.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct IssueData {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) title: String,
     /// `low`, `medium`, `high` or `critical`.
     #[serde(deserialize_with = "nullable")]
     pub(crate) severity: String,
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) url: String,
-}
-
-/// How the issue can be fixed.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub(crate) struct FixInfo {
-    #[serde(deserialize_with = "nullable")]
-    pub(crate) nearest_fixed_in_version: String,
 }
 
 /// A `null` as the type's empty value.
