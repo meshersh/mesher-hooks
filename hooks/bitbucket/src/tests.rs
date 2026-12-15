@@ -132,12 +132,9 @@ fn none(output: Output) {
     assert_eq!(events(output), []);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faq<'a>(event: &'a EventOut, q: &str) -> &'a str {
-    &event.faq.iter().find(|faq| faq.q == q).unwrap().a
+/// `body` parsed, as the payload of an event.
+fn sent(body: &str) -> Value {
+    serde_json::from_str(body).unwrap()
 }
 
 #[test]
@@ -225,6 +222,7 @@ fn a_body_of_another_shape_is_ignored() {
     }
 }
 
+// The payload is the body exactly as Bitbucket sent it.
 #[test]
 fn a_build_that_succeeded() {
     let event = one(handle(&delivery(
@@ -232,24 +230,15 @@ fn a_build_that_succeeded() {
         STATUS_UPDATED,
         &[],
     )));
-    assert_eq!(event.name, "ci.succeeded");
     assert_eq!(
-        text(&event),
-        "Build `Unit Tests (Python)` succeeded on 9fec847 in workspace_slug/repoitory_slug: All tests passed\nhttps://my-build-tool.com/builds/MY-PROJECT/BUILD-792"
-    );
-    assert_eq!(
-        event.subject,
-        "CI succeeded on 9fec847: Unit Tests (Python)"
-    );
-    assert_eq!(faq(&event, "Which repository?"), REPO);
-    assert_eq!(
-        faq(&event, "Which commit?"),
-        "9fec847784abb10b2fa567ee63b85bd238955d0e"
-    );
-    assert_eq!(faq(&event, "Which build?"), "mybuildtool");
-    assert_eq!(
-        event.dedup_key,
-        "http://api.bitbucket.org/2.0/repositories/tk/test/commit/9fec847784abb10b2fa567ee63b85bd238955d0e/statuses/build/mybuildtool SUCCESSFUL 2015-11-20T08:01:16.433108+00:00"
+        event,
+        EventOut {
+            name: "ci.succeeded".into(),
+            dedup_key: "http://api.bitbucket.org/2.0/repositories/tk/test/commit/9fec847784abb10b2fa567ee63b85bd238955d0e/statuses/build/mybuildtool SUCCESSFUL 2015-11-20T08:01:16.433108+00:00".into(),
+            subject: "CI succeeded on 9fec847: Unit Tests (Python)".into(),
+            payload: sent(STATUS_UPDATED),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -259,19 +248,11 @@ fn a_build_that_failed_when_created_or_updated() {
         ("repo:commit_status_created", STATUS_CREATED),
         ("repo:commit_status_updated", STATUS_UPDATED),
     ] {
-        let body = edit(fixture, |v| {
-            v["commit_status"]["state"] = json!("FAILED");
-            v["commit_status"]["description"] = json!(null);
-        });
+        let body = edit(fixture, |v| v["commit_status"]["state"] = json!("FAILED"));
         let event = one(handle(&delivery(kind, &body, &[])));
         assert_eq!(event.name, "ci.failed");
-        assert!(
-            text(&event).starts_with(
-                "Build `Unit Tests (Python)` failed on 9fec847 in workspace_slug/repoitory_slug\nhttps://my-build-tool.com/builds/MY-PROJECT/BUILD-"
-            ),
-            "{}",
-            text(&event)
-        );
+        assert_eq!(event.subject, "CI failed on 9fec847: Unit Tests (Python)");
+        assert_eq!(event.payload, sent(&body));
     }
 }
 
@@ -321,33 +302,15 @@ fn repositories_narrow_every_event_ignoring_case() {
 #[test]
 fn a_pull_request_opened() {
     let event = one(handle(&delivery("pullrequest:created", PR_CREATED, &[])));
-    assert_eq!(event.name, "pr.opened");
     assert_eq!(
-        text(&event),
-        "Pull request #1 opened by User Name in workspace_slug/repoitory_slug: Title of pull request\n`branch2` → `main`\nReviewers: User Name\nhttps://api.bitbucket.org/pullrequest_id"
-    );
-    assert_eq!(event.subject, "BB P#1: Title of pull request");
-    assert_eq!(
-        faq(&event, "Which pull request?"),
-        "https://api.bitbucket.org/pullrequest_id"
-    );
-    assert_eq!(faq(&event, "Which branch does it target?"), "main");
-    assert_eq!(
-        event.dedup_key,
-        "pullrequest:created workspace_slug/repoitory_slug#1 opened"
-    );
-}
-
-#[test]
-fn a_pull_request_opened_without_reviewers() {
-    let body = edit(PR_CREATED, |v| {
-        v["pullrequest"]["reviewers"] = json!([]);
-        v["pullrequest"]["author"]["display_name"] = json!(null);
-    });
-    let event = one(handle(&delivery("pullrequest:created", &body, &[])));
-    assert_eq!(
-        text(&event),
-        "Pull request #1 opened by user_name in workspace_slug/repoitory_slug: Title of pull request\n`branch2` → `main`\nhttps://api.bitbucket.org/pullrequest_id"
+        event,
+        EventOut {
+            name: "pr.opened".into(),
+            dedup_key: "pullrequest:created workspace_slug/repoitory_slug#1 opened".into(),
+            subject: "BB P#1: Title of pull request".into(),
+            payload: sent(PR_CREATED),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -387,10 +350,7 @@ fn changes_requested_on_a_pull_request() {
         &[],
     )));
     assert_eq!(event.name, "pr.changes_requested");
-    assert_eq!(
-        text(&event),
-        "Changes requested by User Name on pull request #1 by User Name in workspace_slug/repoitory_slug: Title of pull request\n`branch2` → `main`\nhttps://api.bitbucket.org/pullrequest_id"
-    );
+    assert_eq!(event.payload, sent(CHANGES_REQUESTED));
     assert_eq!(
         event.dedup_key,
         "pullrequest:changes_request_created workspace_slug/repoitory_slug#1 0000 2015-04-06T16:34:59.195330+00:00"
@@ -405,34 +365,11 @@ fn a_comment_on_a_pull_request() {
         &[],
     )));
     assert_eq!(event.name, "pr.commented");
-    assert_eq!(
-        text(&event),
-        "User Name commented on pull request #1 by User Name in workspace_slug/repoitory_slug: Title of pull request\n`branch2` → `main`\nOn `path/to/file` line 10\n> Comment text\nhttps://api.bitbucket.org/comment_id\nhttps://api.bitbucket.org/pullrequest_id"
-    );
+    assert_eq!(event.subject, "BB P#1: Title of pull request");
+    assert_eq!(event.payload, sent(COMMENTED));
     assert_eq!(
         event.dedup_key,
         "pullrequest:comment_created workspace_slug/repoitory_slug#1 17"
-    );
-}
-
-#[test]
-fn a_comment_off_the_new_lines_or_not_inline() {
-    let body = edit(COMMENTED, |v| {
-        v["comment"]["inline"]["to"] = json!(null);
-        v["comment"]["content"]["raw"] = json!("first\nsecond");
-    });
-    let event = one(handle(&delivery("pullrequest:comment_created", &body, &[])));
-    assert!(
-        text(&event).contains("\nOn `path/to/file`\n> first\n> second\n"),
-        "{}",
-        text(&event)
-    );
-    let body = edit(COMMENTED, |v| v["comment"]["inline"] = json!(null));
-    let event = one(handle(&delivery("pullrequest:comment_created", &body, &[])));
-    assert!(
-        text(&event).contains("`main`\n> Comment text\n"),
-        "{}",
-        text(&event)
     );
 }
 
@@ -455,47 +392,58 @@ fn pull_request_events_missing_their_parts_fire_nothing() {
     none(handle(&delivery("pullrequest:fulfilled", &body, &[])));
 }
 
+// One change: the payload is the body as sent.
 #[test]
 fn a_push() {
     let event = one(handle(&delivery("repo:push", PUSH, &[])));
-    assert_eq!(event.name, "push");
     assert_eq!(
-        text(&event),
-        "User Name pushed to `name-of-branch` in workspace_slug/repoitory_slug\nhttps://bitbucket.org/user_name/repo_name/branches/compare/c4b2b7914156a878aa7c9da452a09fb50c2091f2..b99ea6dad8f416e57c5ca78c1ccef590600d841b\n- 03f4a72 commit message"
-    );
-    assert_eq!(
-        event.subject,
-        "Push to name-of-branch in workspace_slug/repoitory_slug"
-    );
-    assert_eq!(faq(&event, "Which branch?"), "name-of-branch");
-    assert_eq!(
-        faq(&event, "Which commit is the newest?"),
-        "709d658dc5b6d6afcd46049c2f332ee3f515a67d"
-    );
-    assert_eq!(
-        event.dedup_key,
-        "repo:push workspace_slug/repoitory_slug name-of-branch 1e65c05c1d5171631d92438a13901ca7dae9618c..709d658dc5b6d6afcd46049c2f332ee3f515a67d"
+        event,
+        EventOut {
+            name: "push".into(),
+            dedup_key: "repo:push workspace_slug/repoitory_slug name-of-branch 1e65c05c1d5171631d92438a13901ca7dae9618c..709d658dc5b6d6afcd46049c2f332ee3f515a67d".into(),
+            subject: "Push to name-of-branch in workspace_slug/repoitory_slug".into(),
+            payload: sent(PUSH),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
-fn a_forced_push_of_more_commits_to_a_new_branch() {
-    let body = edit(PUSH, |v| {
-        let change = &mut v["push"]["changes"][0];
-        change["forced"] = json!(true);
-        change["truncated"] = json!(true);
-        change["old"] = json!(null);
-        change["commits"][0]["hash"] = json!("03f4");
-    });
+fn a_push_to_a_new_branch() {
+    let body = edit(PUSH, |v| v["push"]["changes"][0]["old"] = json!(null));
     let event = one(handle(&delivery("repo:push", &body, &[])));
-    assert_eq!(
-        text(&event),
-        "User Name pushed to `name-of-branch` (forced) in workspace_slug/repoitory_slug\nhttps://bitbucket.org/user_name/repo_name/branches/compare/c4b2b7914156a878aa7c9da452a09fb50c2091f2..b99ea6dad8f416e57c5ca78c1ccef590600d841b\n- 03f4 commit message\n- … older commits"
-    );
     assert_eq!(
         event.dedup_key,
         "repo:push workspace_slug/repoitory_slug name-of-branch ..709d658dc5b6d6afcd46049c2f332ee3f515a67d"
     );
+}
+
+// A push of several references: one event per change that fires, each
+// with the whole body but `push.changes` cut down to that change.
+#[test]
+fn a_push_splits_into_one_event_per_change() {
+    let body = edit(PUSH, |v| {
+        let branch = v["push"]["changes"][0].clone();
+        let mut deleted = branch.clone();
+        deleted["new"] = json!(null);
+        let mut tag = branch.clone();
+        tag["new"]["type"] = json!("tag");
+        tag["new"]["name"] = json!("v1.0");
+        tag["old"] = json!(null);
+        v["push"]["changes"] = json!([branch, deleted, tag]);
+    });
+    let sent = sent(&body);
+    let with = |index: usize| {
+        let mut payload = sent.clone();
+        payload["push"]["changes"] = json!([sent["push"]["changes"][index]]);
+        payload
+    };
+    let events = events(handle(&delivery("repo:push", &body, &[])));
+    let names: Vec<_> = events.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["push", "tag.created"]);
+    assert_eq!(events[0].payload, with(0));
+    assert_eq!(events[1].payload, with(2));
+    assert_eq!(events[1].faq, []);
 }
 
 #[test]
@@ -545,7 +493,17 @@ fn a_push_to_many_branches_fires_at_most_32_events() {
     });
     let events = events(handle(&delivery("repo:push", &body, &[])));
     assert_eq!(events.len(), MAX_EVENTS);
-    assert_eq!(faq(&events[31], "Which branch?"), "branch-31");
+    assert_eq!(events[31].subject, format!("Push to branch-31 in {REPO}"));
+    assert_eq!(
+        events[31].payload["push"]["changes"][0]["new"]["name"],
+        "branch-31"
+    );
+}
+
+#[test]
+fn a_push_with_no_changes_fires_nothing() {
+    none(handle(&delivery("repo:push", r#"{"push": {}}"#, &[])));
+    none(handle(&delivery("repo:push", "{}", &[])));
 }
 
 #[test]
@@ -563,45 +521,31 @@ fn other_event_keys_fire_nothing() {
 
 // The events added in 1.1.0.
 
-const PR_LINK: &str = "https://api.bitbucket.org/pullrequest_id";
-
 #[test]
 fn a_pull_request_merged_or_declined() {
     let event = one(handle(&delivery("pullrequest:fulfilled", FULFILLED, &[])));
-    assert_eq!(event.name, "pr.merged");
     assert_eq!(
-        text(&event),
-        format!(
-            "Pull request #1 by User Name merged by User Name in {REPO}: Title of pull request\n`branch2` → `main`\n{PR_LINK}"
-        )
+        event,
+        EventOut {
+            name: "pr.merged".into(),
+            dedup_key: format!("pullrequest:fulfilled {REPO}#1"),
+            subject: "BB P#1: Title of pull request".into(),
+            payload: sent(FULFILLED),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(event.subject, "BB P#1: Title of pull request");
-    assert_eq!(event.dedup_key, format!("pullrequest:fulfilled {REPO}#1"));
 
     let event = one(handle(&delivery("pullrequest:rejected", REJECTED, &[])));
     assert_eq!(event.name, "pr.closed");
-    assert_eq!(
-        text(&event),
-        format!(
-            "Pull request #1 by User Name declined by User Name in {REPO}: Title of pull request\n`branch2` → `main`\n> reason for declining the PR (if applicable)\n{PR_LINK}"
-        )
-    );
+    assert_eq!(event.payload, sent(REJECTED));
     assert_eq!(event.dedup_key, format!("pullrequest:rejected {REPO}#1"));
-    let body = edit(REJECTED, |v| v["pullrequest"]["reason"] = json!(""));
-    let event = one(handle(&delivery("pullrequest:rejected", &body, &[])));
-    assert!(text(&event).contains("`main`\nhttps"), "{}", text(&event));
 }
 
 #[test]
 fn a_pull_request_approved() {
     let event = one(handle(&delivery("pullrequest:approved", APPROVED, &[])));
     assert_eq!(event.name, "pr.approved");
-    assert_eq!(
-        text(&event),
-        format!(
-            "User Name approved pull request #1 by User Name in {REPO}: Title of pull request\n`branch2` → `main`\n{PR_LINK}"
-        )
-    );
+    assert_eq!(event.payload, sent(APPROVED));
     assert_eq!(
         event.dedup_key,
         format!("pullrequest:approved {REPO}#1 0000 2015-04-06T16:34:59.195330+00:00")
@@ -611,32 +555,18 @@ fn a_pull_request_approved() {
 }
 
 #[test]
-fn a_long_comment_is_cut() {
-    let long = "x".repeat(MAX_QUOTE + 1);
-    let body = edit(COMMENTED, |v| v["comment"]["content"]["raw"] = json!(long));
-    let event = one(handle(&delivery("pullrequest:comment_created", &body, &[])));
-    let cut = format!("\n> {}…\n", "x".repeat(MAX_QUOTE));
-    assert!(text(&event).contains(&cut), "{}", text(&event));
-    assert_eq!(quote("  a\n b \n"), "\n> a\n>  b");
-    assert_eq!(quote(""), "");
-}
-
-#[test]
 fn an_issue_created() {
     let event = one(handle(&delivery("issue:created", ISSUE_CREATED, &[])));
-    assert_eq!(event.name, "issue.opened");
     assert_eq!(
-        text(&event),
-        format!(
-            "Issue #1 created by User Name in {REPO}: Issue title\nhttps://api.bitbucket.org/issue_id"
-        )
+        event,
+        EventOut {
+            name: "issue.opened".into(),
+            dedup_key: format!("issue:created {REPO}#1"),
+            subject: "BB I#1: Issue title".into(),
+            payload: sent(ISSUE_CREATED),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(event.subject, "BB I#1: Issue title");
-    assert_eq!(
-        faq(&event, "Which issue?"),
-        "https://api.bitbucket.org/issue_id"
-    );
-    assert_eq!(event.dedup_key, format!("issue:created {REPO}#1"));
     // Issues name no branch and no pull request author: those pass.
     let filters = [
         ("branches", json!(["release/*"])),
@@ -662,18 +592,10 @@ fn an_issue_closed_or_reopened() {
         })
     };
     for closed in ["resolved", "duplicate", "invalid", "wontfix", "closed"] {
-        let event = one(handle(&delivery(
-            "issue:updated",
-            &status("open", closed),
-            &[],
-        )));
+        let body = status("open", closed);
+        let event = one(handle(&delivery("issue:updated", &body, &[])));
         assert_eq!(event.name, "issue.closed");
-        assert_eq!(
-            text(&event),
-            format!(
-                "Issue #1 open → {closed} by User Name in {REPO}: Issue title\nhttps://api.bitbucket.org/issue_id"
-            )
-        );
+        assert_eq!(event.payload, sent(&body));
         assert_eq!(
             event.dedup_key,
             format!("issue:updated {REPO}#1 {closed} 17")
@@ -711,12 +633,8 @@ fn a_comment_on_an_issue() {
         &[],
     )));
     assert_eq!(event.name, "comment.created");
-    assert_eq!(
-        text(&event),
-        format!(
-            "User Name commented on issue #1 in {REPO}: Issue title\n> Comment text\nhttps://api.bitbucket.org/comment_id\nhttps://api.bitbucket.org/issue_id"
-        )
-    );
+    assert_eq!(event.subject, "BB I#1: Issue title");
+    assert_eq!(event.payload, sent(ISSUE_COMMENTED));
     assert_eq!(
         event.dedup_key,
         format!("issue:comment_created {REPO}#1 17")
@@ -735,12 +653,7 @@ fn a_tag_pushed() {
     });
     let event = one(handle(&delivery("repo:push", &tag, &[])));
     assert_eq!(event.name, "tag.created");
-    assert_eq!(
-        text(&event),
-        format!(
-            "Tag `v1.0` pushed by User Name in {REPO} @ 709d658: new commit message\nhttps://bitbucket.org/user_name/repo_name/branches/compare/c4b2b7914156a878aa7c9da452a09fb50c2091f2..b99ea6dad8f416e57c5ca78c1ccef590600d841b"
-        )
-    );
+    assert_eq!(event.payload, sent(&tag));
     assert_eq!(event.subject, format!("Bitbucket tag v1.0 in {REPO}"));
     assert_eq!(
         event.dedup_key,

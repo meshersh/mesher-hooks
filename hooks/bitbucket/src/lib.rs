@@ -5,9 +5,13 @@
 //! The Bitbucket Cloud hook, for a repository's webhook
 //! (<https://support.atlassian.com/bitbucket-cloud/docs/manage-webhooks/>).
 //! It checks `X-Hub-Signature` (`sha256=` and the hex HMAC-SHA256 of the
-//! body under the webhook's secret) and writes events an agent can act on,
-//! not Bitbucket's payloads as they come. It reads the event key in
-//! `X-Event-Key` and the payloads
+//! body under the webhook's secret) and writes events whose payload is the
+//! body as Bitbucket sent it, for the routes' tools and workflows to read;
+//! the hook only names the event and gives it a subject and a dedup key.
+//! A `repo:push` writes one event per reference it updated (each item of
+//! `push.changes` that fires): that event's payload is the whole body with
+//! `push.changes` cut down to that one item (`[item]`), every other field as
+//! sent. It reads the event key in `X-Event-Key` and the payloads
 //! <https://support.atlassian.com/bitbucket-cloud/docs/event-payloads/>
 //! documents: `ci.failed` and `ci.succeeded` (a build status on a commit,
 //! Bitbucket Pipelines' or another tool's), `pr.opened`,
@@ -24,14 +28,13 @@ mod payload;
 use mesher_hook_sdk::{
     EventOut, HandleInput, Input, InputType, Manifest, Output, svg_icon, valid_hmac_sha256,
 };
+use serde::Deserialize;
 use serde_json::Value;
 
-use payload::{Account, Change, CommitStatus, Issue, PullRequest, Webhook};
+use payload::{Account, Change, CommitStatus, Webhook};
 
 /// The most events one answer may carry.
 const MAX_EVENTS: usize = 32;
-/// The most characters of a comment a payload quotes.
-const MAX_QUOTE: usize = 500;
 /// An issue's states that are closed; the rest (`submitted`, `new`,
 /// `open`, `on hold`) are open.
 const CLOSED: [&str; 5] = ["resolved", "duplicate", "invalid", "wontfix", "closed"];
@@ -108,12 +111,11 @@ pub fn handle(input: &HandleInput) -> Output {
     if !signed {
         return Output::reject("X-Hub-Signature is not sha256= the body's HMAC under the secret");
     }
-    let webhook = match serde_json::from_slice::<Webhook>(&request.body) {
-        Ok(webhook) => webhook,
-        Err(error) if error.is_data() => {
-            return Output::ignore("the body is not a Bitbucket Cloud event payload");
-        }
-        Err(_) => return Output::reject("the body is not JSON"),
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(webhook) = Webhook::deserialize(&body) else {
+        return Output::ignore("the body is not a Bitbucket Cloud event payload");
     };
     let repo = webhook.repository.full_name.as_str();
     let repositories: Vec<String> = input
@@ -131,28 +133,43 @@ pub fn handle(input: &HandleInput) -> Output {
     let kind = request.header("x-event-key").unwrap_or_default();
     // Another event key, or a state, branch or author not watched, fires
     // nothing.
-    let events = match kind {
-        "repo:commit_status_created" | "repo:commit_status_updated" => webhook
-            .commit_status
-            .as_ref()
-            .and_then(|status| build(repo, status))
-            .into_iter()
-            .collect(),
+    let chosen = match kind {
+        "repo:commit_status_created" | "repo:commit_status_updated" => {
+            webhook.commit_status.as_ref().and_then(build)
+        }
         "pullrequest:created"
         | "pullrequest:changes_request_created"
         | "pullrequest:comment_created"
         | "pullrequest:fulfilled"
         | "pullrequest:rejected"
-        | "pullrequest:approved" => pull_request(kind, repo, &webhook, &filters)
+        | "pullrequest:approved" => pull_request(kind, repo, &webhook, &filters),
+        "issue:created" | "issue:updated" | "issue:comment_created" => issue(kind, repo, &webhook),
+        "repo:push" => return Output::accept(split(body, push(repo, &webhook, &filters))),
+        _ => None,
+    };
+    Output::accept(
+        chosen
+            .map(|chosen| chosen.event(body))
             .into_iter()
             .collect(),
-        "issue:created" | "issue:updated" | "issue:comment_created" => {
-            issue(kind, repo, &webhook).into_iter().collect()
-        }
-        "repo:push" => push(repo, &webhook, &filters),
-        _ => Vec::new(),
-    };
-    Output::accept(events)
+    )
+}
+
+/// The event a delivery stands for: its name, subject and dedup key.
+#[derive(Debug)]
+struct Chosen {
+    name: &'static str,
+    subject: String,
+    dedup_key: String,
+}
+
+impl Chosen {
+    /// The event, with `payload`.
+    fn event(self, payload: Value) -> EventOut {
+        EventOut::new(self.name, payload)
+            .subject(&self.subject)
+            .dedup_key(self.dedup_key)
+    }
 }
 
 /// The registration's inputs that narrow what fires.
@@ -170,234 +187,133 @@ impl Filters<'_> {
 }
 
 /// A build status that failed or succeeded.
-fn build(repo: &str, status: &CommitStatus) -> Option<EventOut> {
+fn build(status: &CommitStatus) -> Option<Chosen> {
     let (name, verb) = match status.state.as_str() {
         "FAILED" => ("ci.failed", "failed"),
         "SUCCESSFUL" => ("ci.succeeded", "succeeded"),
         _ => return None,
     };
-    let commit = status.commit();
-    let mut payload = format!(
-        "Build `{}` {verb} on {} in {repo}",
-        status.name,
-        short(commit)
-    );
-    if !status.description.is_empty() {
-        payload.extend([": ", status.description.as_str()]);
-    }
-    payload.extend(["\n", status.url.as_str()]);
-    // A status is one per commit and key; each change of it has its own
-    // `updated_on`.
-    let key = format!(
-        "{} {} {}",
-        status.links.api.href, status.state, status.updated_on
-    );
-    Some(
-        EventOut::new(name, Value::String(payload))
-            .subject(&format!("CI {verb} on {}: {}", short(commit), status.name))
-            .faq("Which repository?", repo)
-            .faq("Which commit?", commit)
-            .faq("Which build?", &status.key)
-            .faq("Where are the logs?", &status.url)
-            .dedup_key(key),
-    )
+    Some(Chosen {
+        name,
+        subject: format!("CI {verb} on {}: {}", short(status.commit()), status.name),
+        // A status is one per commit and key; each change of it has its own
+        // `updated_on`.
+        dedup_key: format!(
+            "{} {} {}",
+            status.links.api.href, status.state, status.updated_on
+        ),
+    })
 }
 
-/// A pull request created, changes asked on one, or a comment on one, when
-/// its target branch and author are watched.
+/// A pull request created, merged, declined or approved, changes asked on
+/// one, or a comment on one, when its target branch and author are watched.
 fn pull_request(
     kind: &str,
     repo: &str,
     webhook: &Webhook,
     filters: &Filters<'_>,
-) -> Option<EventOut> {
+) -> Option<Chosen> {
     let pr = webhook.pullrequest.as_ref()?;
     if !filters.take(&pr.destination.branch.name, &pr.author) {
         return None;
     }
-    let id = pr.id;
-    let (name, lead, more, key) = match kind {
-        "pullrequest:created" => {
-            let reviewers: Vec<&str> = pr.reviewers.iter().map(Account::name).collect();
-            let more = if reviewers.is_empty() {
-                String::new()
-            } else {
-                format!("\nReviewers: {}", reviewers.join(", "))
-            };
-            let lead = format!("Pull request #{id} opened by {}", pr.author.name());
-            ("pr.opened", lead, more, "opened".to_owned())
-        }
+    let (name, key) = match kind {
+        "pullrequest:created" => ("pr.opened", "opened".to_owned()),
         "pullrequest:changes_request_created" => {
             let request = webhook.changes_request.as_ref()?;
-            let lead = format!(
-                "Changes requested by {} on pull request #{id} by {}",
-                request.user.name(),
-                pr.author.name()
-            );
             let key = format!("{} {}", request.user.uuid, request.date);
-            ("pr.changes_requested", lead, String::new(), key)
+            ("pr.changes_requested", key)
         }
         "pullrequest:approved" => {
             let approval = webhook.approval.as_ref()?;
-            let lead = format!(
-                "{} approved pull request #{id} by {}",
-                approval.user.name(),
-                pr.author.name()
-            );
             let key = format!("{} {}", approval.user.uuid, approval.date);
-            ("pr.approved", lead, String::new(), key)
+            ("pr.approved", key)
         }
         // A pull request is merged or declined once: declined is final.
-        "pullrequest:fulfilled" => {
-            let lead = format!(
-                "Pull request #{id} by {} merged by {}",
-                pr.author.name(),
-                webhook.actor.name()
-            );
-            ("pr.merged", lead, String::new(), String::new())
-        }
-        "pullrequest:rejected" => {
-            let lead = format!(
-                "Pull request #{id} by {} declined by {}",
-                pr.author.name(),
-                webhook.actor.name()
-            );
-            ("pr.closed", lead, quote(&pr.reason), String::new())
-        }
-        _ => {
-            let comment = webhook.comment.as_ref()?;
-            let lead = format!(
-                "{} commented on pull request #{id} by {}",
-                webhook.actor.name(),
-                pr.author.name()
-            );
-            let mut more = String::new();
-            if let Some(inline) = &comment.inline {
-                more.extend(["\nOn `", inline.path.as_str(), "`"]);
-                if let Some(line) = inline.to {
-                    more.extend([" line ", &line.to_string()]);
-                }
-            }
-            more.extend([
-                quote(&comment.content.raw).as_str(),
-                "\n",
-                comment.links.html.href.as_str(),
-            ]);
-            ("pr.commented", lead, more, comment.id.to_string())
-        }
+        "pullrequest:fulfilled" => ("pr.merged", String::new()),
+        "pullrequest:rejected" => ("pr.closed", String::new()),
+        _ => ("pr.commented", webhook.comment.as_ref()?.id.to_string()),
     };
-    let key = format!("{kind} {repo}#{id} {key}");
-    Some(pr_event(name, repo, pr, &lead, &more).dedup_key(key.trim_end()))
+    let key = format!("{kind} {repo}#{} {key}", pr.id);
+    Some(Chosen {
+        name,
+        subject: format!("BB P#{}: {}", pr.id, pr.title),
+        dedup_key: key.trim_end().to_owned(),
+    })
 }
 
-/// A pull request event: `lead`, the title, the branches, `more`, the link.
-fn pr_event(name: &str, repo: &str, pr: &PullRequest, lead: &str, more: &str) -> EventOut {
-    let url = pr.links.html.href.as_str();
-    let (from, to) = (&pr.source.branch.name, &pr.destination.branch.name);
-    let payload = format!(
-        "{lead} in {repo}: {}\n`{from}` → `{to}`{more}\n{url}",
-        pr.title
-    );
-    EventOut::new(name, Value::String(payload))
-        .subject(&format!("BB P#{}: {}", pr.id, pr.title))
-        .faq("Which repository?", repo)
-        .faq("Which pull request?", url)
-        .faq("Which branch does it target?", to)
-}
-
-/// One event per watched branch the push added commits to; deleted
-/// branches and tags fire nothing.
-fn push(repo: &str, webhook: &Webhook, filters: &Filters<'_>) -> Vec<EventOut> {
+/// The index in `push.changes` and the event of each change that fires,
+/// at most [`MAX_EVENTS`]: a watched branch the push added commits to, or a
+/// tag created. Deleted branches and tags fire nothing.
+fn push(repo: &str, webhook: &Webhook, filters: &Filters<'_>) -> Vec<(usize, Chosen)> {
     webhook
         .push
         .changes
         .iter()
-        .filter_map(|change| {
+        .enumerate()
+        .filter_map(|(index, change)| {
             pushed(repo, &webhook.actor, change, filters)
                 .or_else(|| tagged(repo, &webhook.actor, change, filters))
+                .map(|chosen| (index, chosen))
         })
         .take(MAX_EVENTS)
         .collect()
 }
 
-fn pushed(repo: &str, actor: &Account, change: &Change, filters: &Filters<'_>) -> Option<EventOut> {
+/// The events `fired` of a push, each with `body` as its payload but for
+/// `push.changes`, cut down to the change it stands for.
+fn split(mut body: Value, fired: Vec<(usize, Chosen)>) -> Vec<EventOut> {
+    let Some(Value::Array(mut changes)) = body.pointer_mut("/push/changes").map(Value::take) else {
+        return Vec::new();
+    };
+    fired
+        .into_iter()
+        .map(|(index, chosen)| {
+            let mut payload = body.clone();
+            payload["push"]["changes"] = Value::Array(vec![changes[index].take()]);
+            chosen.event(payload)
+        })
+        .collect()
+}
+
+fn pushed(repo: &str, actor: &Account, change: &Change, filters: &Filters<'_>) -> Option<Chosen> {
     let new = change.new.as_ref().filter(|new| new.kind == "branch")?;
     let branch = new.name.as_str();
     if change.commits.is_empty() || !filters.take(branch, actor) {
         return None;
     }
-    let forced = if change.forced { " (forced)" } else { "" };
-    let mut payload = format!(
-        "{} pushed to `{branch}`{forced} in {repo}\n{}",
-        actor.name(),
-        change.links.html.href
-    );
-    for commit in &change.commits {
-        payload.extend([
-            "\n- ",
-            short(&commit.hash),
-            " ",
-            first_line(&commit.message),
-        ]);
-    }
-    if change.truncated {
-        payload.push_str("\n- … older commits");
-    }
     let old = change
         .old
         .as_ref()
         .map_or_default(|old| old.target.hash.as_str());
-    Some(
-        EventOut::new("push", Value::String(payload))
-            .subject(&format!("Push to {branch} in {repo}"))
-            .faq("Which repository?", repo)
-            .faq("Which branch?", branch)
-            .faq("Which commit is the newest?", &new.target.hash)
-            .dedup_key(format!(
-                "repo:push {repo} {branch} {old}..{}",
-                new.target.hash
-            )),
-    )
+    Some(Chosen {
+        name: "push",
+        subject: format!("Push to {branch} in {repo}"),
+        dedup_key: format!("repo:push {repo} {branch} {old}..{}", new.target.hash),
+    })
 }
 
 /// A tag created by a push, when its pusher is watched; a tag names no
 /// branch.
-fn tagged(repo: &str, actor: &Account, change: &Change, filters: &Filters<'_>) -> Option<EventOut> {
+fn tagged(repo: &str, actor: &Account, change: &Change, filters: &Filters<'_>) -> Option<Chosen> {
     let new = change.new.as_ref().filter(|new| new.kind == "tag")?;
     if change.old.is_some() || !any_or_fold(&filters.authors, &actor.nickname) {
         return None;
     }
     let tag = new.name.as_str();
-    let payload = format!(
-        "Tag `{tag}` pushed by {} in {repo} @ {}: {}\n{}",
-        actor.name(),
-        short(&new.target.hash),
-        first_line(&new.target.message),
-        change.links.html.href
-    );
-    Some(
-        EventOut::new("tag.created", Value::String(payload))
-            .subject(&format!("Bitbucket tag {tag} in {repo}"))
-            .faq("Which repository?", repo)
-            .faq("Which tag?", tag)
-            .faq("Which commit?", &new.target.hash)
-            .dedup_key(format!("repo:push {repo} tag {tag} {}", new.target.hash)),
-    )
+    Some(Chosen {
+        name: "tag.created",
+        subject: format!("Bitbucket tag {tag} in {repo}"),
+        dedup_key: format!("repo:push {repo} tag {tag} {}", new.target.hash),
+    })
 }
 
 /// An issue created, commented on, or whose status went from open to
 /// closed or back; another update fires nothing.
-fn issue(kind: &str, repo: &str, webhook: &Webhook) -> Option<EventOut> {
+fn issue(kind: &str, repo: &str, webhook: &Webhook) -> Option<Chosen> {
     let issue = webhook.issue.as_ref()?;
-    let id = issue.id;
-    let who = webhook.actor.name();
-    let (name, lead, more, key) = match kind {
-        "issue:created" => (
-            "issue.opened",
-            format!("Issue #{id} created by {who}"),
-            String::new(),
-            String::new(),
-        ),
+    let (name, key) = match kind {
+        "issue:created" => ("issue.opened", String::new()),
         "issue:updated" => {
             let status = webhook.changes.status.as_ref()?;
             let name = match (closed(&status.old), closed(&status.new)) {
@@ -405,58 +321,22 @@ fn issue(kind: &str, repo: &str, webhook: &Webhook) -> Option<EventOut> {
                 (true, false) => "issue.reopened",
                 _ => return None,
             };
-            let lead = format!("Issue #{id} {} → {} by {who}", status.old, status.new);
             let comment = webhook.comment.as_ref().map_or(0, |c| c.id);
-            (
-                name,
-                lead,
-                String::new(),
-                format!("{} {comment}", status.new),
-            )
+            (name, format!("{} {comment}", status.new))
         }
-        _ => {
-            let comment = webhook.comment.as_ref()?;
-            let lead = format!("{who} commented on issue #{id}");
-            let more = format!(
-                "{}\n{}",
-                quote(&comment.content.raw),
-                comment.links.html.href
-            );
-            ("comment.created", lead, more, comment.id.to_string())
-        }
+        _ => ("comment.created", webhook.comment.as_ref()?.id.to_string()),
     };
-    let key = format!("{kind} {repo}#{id} {key}");
-    Some(issue_event(name, repo, issue, &lead, &more).dedup_key(key.trim_end()))
-}
-
-/// An issue event: `lead`, the title, `more`, the link.
-fn issue_event(name: &str, repo: &str, issue: &Issue, lead: &str, more: &str) -> EventOut {
-    let url = issue.links.html.href.as_str();
-    let payload = format!("{lead} in {repo}: {}{more}\n{url}", issue.title);
-    EventOut::new(name, Value::String(payload))
-        .subject(&format!("BB I#{}: {}", issue.id, issue.title))
-        .faq("Which repository?", repo)
-        .faq("Which issue?", url)
+    let key = format!("{kind} {repo}#{} {key}", issue.id);
+    Some(Chosen {
+        name,
+        subject: format!("BB I#{}: {}", issue.id, issue.title),
+        dedup_key: key.trim_end().to_owned(),
+    })
 }
 
 /// Whether an issue's `state` is a closed one.
 fn closed(state: &str) -> bool {
     CLOSED.contains(&state)
-}
-
-/// `text` quoted on lines of its own, cut at [`MAX_QUOTE`] characters;
-/// empty for no text.
-fn quote(text: &str) -> String {
-    let text = text.trim();
-    let cut = text.char_indices().nth(MAX_QUOTE).map(|(end, _)| end);
-    let mut out = String::new();
-    for line in text[..cut.unwrap_or(text.len())].lines() {
-        out.extend(["\n> ", line]);
-    }
-    if cut.is_some() {
-        out.push('…');
-    }
-    out
 }
 
 /// Whether `name` matches one of `globs`; none watches everything.
@@ -476,11 +356,6 @@ fn short(hash: &str) -> &str {
     hash.char_indices()
         .nth(7)
         .map_or(hash, |(end, _)| &hash[..end])
-}
-
-/// The first line of `text`.
-fn first_line(text: &str) -> &str {
-    text.split('\n').next().unwrap_or_default()
 }
 
 #[cfg(test)]
