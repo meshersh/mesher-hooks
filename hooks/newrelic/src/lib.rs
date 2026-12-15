@@ -10,9 +10,10 @@
 //! payload is a Handlebars template of New Relic's variables: it is given
 //! [`TEMPLATE`], and the hook reads only what that template writes.
 //!
-//! It writes one event an agent can act on for an issue that is activated,
-//! acknowledged or closed, with a subject and the answers an agent asks
-//! first. The template's `current_state` is worked out as the docs' own
+//! It writes one event for an issue that is activated, acknowledged or
+//! closed. The event's payload is the body the template rendered, as New
+//! Relic sent it, for the routes' tools and workflows to read; the hook only
+//! names the event and gives it a subject. The template's `current_state` is worked out as the docs' own
 //! xMatters template does it: closed when the issue has a close time, else
 //! acknowledged when it has an acknowledge time, else open. The dedup key,
 //! the issue id and that state, keeps the other updates a workflow sends
@@ -126,7 +127,16 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    Output::accept(vec![issue.event(name, verb)])
+    let subject = if issue.title.is_empty() {
+        format!("New Relic issue {verb}")
+    } else {
+        format!("New Relic: {} {verb}", issue.title)
+    };
+    let mut event = EventOut::new(name, body).subject(&subject);
+    if !issue.id.is_empty() {
+        event = event.dedup_key(format!("{}/{}", issue.id, issue.current_state));
+    }
+    Output::accept(vec![event])
 }
 
 /// Whether one of `have` is in `list` (in any case when `fold`); an empty
@@ -174,20 +184,9 @@ struct Issue {
     id: String,
     current_state: String,
     state: String,
-    trigger_event: String,
     title: String,
     priority: String,
     policies: Vec<String>,
-    conditions: Vec<String>,
-    entities: Vec<String>,
-    runbooks: Vec<String>,
-    url: String,
-    acknowledged_by: String,
-    acknowledged_at: String,
-    closed_by: String,
-    closed_at: String,
-    updated_at: String,
-    workflow: String,
 }
 
 impl Issue {
@@ -196,20 +195,9 @@ impl Issue {
             id: text(body, "issue_id"),
             current_state: text(body, "current_state"),
             state: text(body, "state"),
-            trigger_event: text(body, "trigger_event"),
             title: text(body, "title"),
             priority: text(body, "priority"),
             policies: list(body, "policies"),
-            conditions: list(body, "conditions"),
-            entities: list(body, "entities"),
-            runbooks: list(body, "runbooks"),
-            url: text(body, "issue_url"),
-            acknowledged_by: text(body, "acknowledged_by"),
-            acknowledged_at: text(body, "acknowledged_at"),
-            closed_by: text(body, "closed_by"),
-            closed_at: text(body, "closed_at"),
-            updated_at: text(body, "updated_at"),
-            workflow: text(body, "workflow"),
         }
     }
 
@@ -224,69 +212,6 @@ impl Issue {
             "closed" => Some(("issue.closed", "was closed")),
             _ => None,
         }
-    }
-
-    /// The event `name`: the issue `verb`.
-    fn event(&self, name: &str, verb: &str) -> EventOut {
-        let issue = if self.priority.is_empty() {
-            "A New Relic issue".to_owned()
-        } else {
-            format!("A {} New Relic issue", self.priority)
-        };
-        let mut lines = vec![if self.title.is_empty() {
-            format!("{issue} {verb}")
-        } else {
-            format!("{issue} {verb}: {}", self.title)
-        }];
-        let by = match name {
-            "issue.acknowledged" => self.acknowledged_by.as_str(),
-            "issue.closed" => self.closed_by.as_str(),
-            _ => "",
-        };
-        let policies = self.policies.join(", ");
-        let conditions = self.conditions.join(", ");
-        let entities = self.entities.join(", ");
-        let runbooks = self.runbooks.join(", ");
-        for (label, value) in [
-            ("By", by),
-            ("Policies", &policies),
-            ("Conditions", &conditions),
-            ("Entities", &entities),
-            ("Runbooks", &runbooks),
-            ("Acknowledged", &self.acknowledged_at),
-            ("Closed", &self.closed_at),
-            ("Updated", &self.updated_at),
-            ("Issue", &self.url),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
-        }
-        let subject = if self.title.is_empty() {
-            format!("New Relic issue {verb}")
-        } else {
-            format!("New Relic: {} {verb}", self.title)
-        };
-        let mut event = EventOut::new(name, Value::String(lines.join("\n"))).subject(&subject);
-        if !self.id.is_empty() {
-            event = event.dedup_key(format!("{}/{}", self.id, self.current_state));
-        }
-        for (q, a) in [
-            ("Which issue?", self.id.as_str()),
-            ("What is the priority?", &self.priority),
-            ("Which policies?", &policies),
-            ("Which conditions?", &conditions),
-            ("Which entities?", &entities),
-            ("Who did it?", by),
-            ("Where is the issue?", &self.url),
-            ("What sent it?", &self.trigger_event),
-            ("Which workflow?", &self.workflow),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a);
-            }
-        }
-        event
     }
 }
 
