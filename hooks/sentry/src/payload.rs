@@ -4,122 +4,85 @@
 
 //! The parts of Sentry's webhook payloads the hook reads.
 //!
-//! They choose an event and filter it, decoded as the Go hook's structs are
-//! ([`gojson`]). Field names are matched folded: upper case. A string the Go
-//! hook decoded but this hook no longer reads is still checked
-//! ([`Decoder::check`]), so the same bodies are refused. The Go hook
-//! reads no substatus, activity alert or Seer run: those fields are this
-//! hook's own, read the same way but leniently ([`Decoder::lenient`]), so
-//! that a body the Go hook took is never refused for one of them.
+//! They choose an event and filter it. Every field is optional: missing or
+//! `null` is empty. Fields the hook does not read are skipped, whatever
+//! their values.
 
-use gojson::{Decoder, Fields, Shape, Strings};
+use serde::de::IgnoredAny;
+use serde::{Deserialize, Deserializer};
 
-/// A delivery: what happened and what to.
-#[derive(Debug, Default)]
-pub(crate) struct Payload {
-    pub(crate) action: String,
-    pub(crate) data: Data,
+/// `null` read as the type's empty value.
+fn nullable<'de, D, T>(input: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Option::<T>::deserialize(input).map(Option::unwrap_or_default)
 }
 
-impl Fields for Payload {
-    fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
-        match name {
-            "ACTION" => d.string(&mut self.action),
-            "DATA" => d.object(&mut self.data),
-            _ => return false,
-        }
-        true
-    }
+/// A delivery: what happened and what to.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Payload {
+    #[serde(deserialize_with = "nullable")]
+    pub(crate) action: String,
+    #[serde(deserialize_with = "nullable")]
+    pub(crate) data: Data,
 }
 
 /// What it happened to: one of an issue, an error, an issue alert's event,
 /// a metric alert, a comment, an activity alert or a Seer run.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 pub(crate) struct Data {
     pub(crate) issue: Option<Issue>,
     pub(crate) error: Option<Event>,
     pub(crate) event: Option<Event>,
     pub(crate) metric_alert: Option<MetricAlert>,
-    // A comment's.
+    /// A comment's.
     pub(crate) comment: Option<String>,
+    #[serde(deserialize_with = "nullable")]
     pub(crate) project_slug: String,
-    // An activity alert's, with its issue, read only for being there.
-    pub(crate) activity: Option<Present>,
-    // A Seer run's: what each step found, read only for being there.
-    pub(crate) root_cause: Option<Present>,
-    pub(crate) solution: Option<Present>,
-    pub(crate) stop: Option<Present>,
-}
-
-impl Fields for Data {
-    fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
-        match name {
-            "ISSUE" => d.pointer(&mut self.issue),
-            "ERROR" => d.pointer(&mut self.error),
-            "EVENT" => d.pointer(&mut self.event),
-            // Not read, but a string all the same.
-            "TRIGGERED_RULE" => d.check(&Shape::String),
-            "METRIC_ALERT" => d.pointer(&mut self.metric_alert),
-            "COMMENT" => d.string_pointer(&mut self.comment),
-            "PROJECT_SLUG" => d.string(&mut self.project_slug),
-            // The Go hook skips these: a value of another shape fails nothing.
-            "ACTIVITY" => d.lenient(|d| d.pointer(&mut self.activity)),
-            "ROOT_CAUSE" => d.lenient(|d| d.pointer(&mut self.root_cause)),
-            "SOLUTION" => d.lenient(|d| d.pointer(&mut self.solution)),
-            "STOP" => d.lenient(|d| d.pointer(&mut self.stop)),
-            _ => return false,
-        }
-        true
-    }
+    /// An activity alert's, with its issue, read only for being there.
+    pub(crate) activity: Option<IgnoredAny>,
+    /// A Seer run's: what each step found, read only for being there.
+    pub(crate) root_cause: Option<IgnoredAny>,
+    pub(crate) solution: Option<IgnoredAny>,
+    pub(crate) stop: Option<IgnoredAny>,
 }
 
 /// A Sentry issue.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 pub(crate) struct Issue {
     /// Why it has its status, such as `regressed` or `escalating`.
+    #[serde(deserialize_with = "nullable")]
     pub(crate) substatus: String,
+    #[serde(deserialize_with = "nullable")]
     pub(crate) project: Project,
 }
 
-impl Fields for Issue {
-    fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
-        match name {
-            // Not read, but strings all the same.
-            "SHORTID" | "TITLE" => d.check(&Shape::String),
-            "SUBSTATUS" => d.lenient(|d| d.string(&mut self.substatus)),
-            "PROJECT" => d.object(&mut self.project),
-            _ => return false,
-        }
-        true
-    }
-}
-
 /// An issue's project.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 pub(crate) struct Project {
+    #[serde(deserialize_with = "nullable")]
     pub(crate) slug: String,
 }
 
-impl Fields for Project {
-    fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
-        match name {
-            "SLUG" => d.string(&mut self.slug),
-            _ => return false,
-        }
-        true
-    }
-}
-
 /// An error event, as an error or an issue alert carries it.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 pub(crate) struct Event {
+    #[serde(deserialize_with = "nullable")]
     pub(crate) url: String,
 }
 
 impl Event {
-    /// The event's project slug, which its API URL names:
-    /// `/api/0/projects/<org>/<project>/events/<id>/`; empty when it does
-    /// not.
+    /// The event's project slug, which its API URL names.
+    ///
+    /// The URL is `/api/0/projects/<org>/<project>/events/<id>/`; the slug
+    /// is empty when it is not.
     pub(crate) fn project(&self) -> &str {
         self.url
             .split_once("/projects/")
@@ -128,58 +91,18 @@ impl Event {
     }
 }
 
-impl Fields for Event {
-    fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
-        match name {
-            // Not read, but a string all the same.
-            "TITLE" => d.check(&Shape::String),
-            "URL" => d.string(&mut self.url),
-            _ => return false,
-        }
-        true
-    }
-}
-
 /// A metric alert.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 pub(crate) struct MetricAlert {
+    #[serde(deserialize_with = "nullable")]
     pub(crate) alert_rule: AlertRule,
 }
 
-impl Fields for MetricAlert {
-    fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
-        match name {
-            "ALERT_RULE" => d.object(&mut self.alert_rule),
-            _ => return false,
-        }
-        true
-    }
-}
-
 /// A metric alert's rule.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 pub(crate) struct AlertRule {
-    pub(crate) projects: Strings,
-}
-
-impl Fields for AlertRule {
-    fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
-        match name {
-            // Not read, but a string all the same.
-            "NAME" => d.check(&Shape::String),
-            "PROJECTS" => d.strings(&mut self.projects),
-            _ => return false,
-        }
-        true
-    }
-}
-
-/// An object of which only its being there is read.
-#[derive(Debug, Default)]
-pub(crate) struct Present;
-
-impl Fields for Present {
-    fn field(&mut self, _: &str, _: &mut Decoder<'_>) -> bool {
-        false
-    }
+    #[serde(deserialize_with = "nullable")]
+    pub(crate) projects: Vec<String>,
 }

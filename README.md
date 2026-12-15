@@ -196,11 +196,6 @@ with nothing set up. Once any box says what it sends, every event of the hook is
 named in `sendsUnticked`, never both, and no step names a box twice. A host older than this field
 shows no `setup` for a hook that uses it (it still lists and installs the hook).
 
-A port of a Go hook reads its body with [`crates/gojson`](crates/gojson), which decodes JSON into a
-struct exactly as Go's `encoding/json` does: keys in any case, a later duplicate key merged over an
-earlier one, bytes that are not UTF-8 as U+FFFD, 10000 levels deep. Check a port by running it and
-the Go hook (built natively) on thousands of generated requests: their answers must not differ.
-
 ## Licence
 
 [Apache-2.0](LICENSE).

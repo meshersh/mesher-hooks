@@ -18,11 +18,9 @@
 //! twice. A registration may watch some projects only; anything else is
 //! accepted and writes nothing.
 //!
-//! It began as a port of a Go hook and reads the fields it checks
-//! exactly as Go's `encoding/json` did; the events past the Go hook's
-//! (regressed, escalating, comment edited, activity alerts and Seer) are
-//! this hook's own. Everything they read is in Sentry's docs,
-//! <https://docs.sentry.io/organization/integrations/integration-platform/webhooks/>:
+//! Everything it reads is in Sentry's docs,
+//! <https://docs.sentry.io/organization/integrations/integration-platform/webhooks/>,
+//! among them
 //! `issues` (`substatus`), `comments` (`updated`), `activity-alerts`
 //! (`data.issue`, `data.activity.type`) and `seer` (`group_id`,
 //! `root_cause`, `solution`, `stop`).
@@ -30,6 +28,7 @@
 use mesher_hook_sdk::{
     EventOut, HandleInput, Input, InputType, Manifest, Output, svg_icon, valid_hmac_sha256,
 };
+use serde::Deserialize;
 use serde_json::Value;
 
 use payload::{Data, Issue, Payload};
@@ -108,10 +107,12 @@ pub fn handle(input: &HandleInput) -> Output {
     if !valid_hmac_sha256(secret.as_bytes(), &request.body, signature) {
         return Output::reject("Sentry-Hook-Signature does not match the client secret");
     }
-    let (payload, ok) = gojson::unmarshal::<Payload>(&gojson::lossy(&request.body));
-    if !ok {
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
         return Output::reject("the body is not JSON");
-    }
+    };
+    let Ok(payload) = Payload::deserialize(&body) else {
+        return Output::reject("the body is not JSON");
+    };
     let resource = request.header("sentry-hook-resource").unwrap_or_default();
     let id = request.header("request-id").unwrap_or_default();
     let projects = projects(input);
@@ -120,7 +121,6 @@ pub fn handle(input: &HandleInput) -> Output {
     let Some(name) = to_event(resource, &payload, &projects) else {
         return Output::accept(Vec::new());
     };
-    let body = request.body_json();
     let first = |body| EventOut::new(name, body).dedup_key(id);
     let Some(name) = came_back(resource, &payload, &projects) else {
         return Output::accept(vec![first(body)]);
@@ -140,8 +140,8 @@ pub fn handle(input: &HandleInput) -> Output {
     Output::accept(events)
 }
 
-/// The projects a registration watches, as Go reads a `[]string`: an item
-/// that is not a string is empty.
+/// The projects a registration watches; an item that is not a string is
+/// empty.
 fn projects(input: &HandleInput) -> Vec<&str> {
     match input.inputs.get("projects") {
         Some(Value::Array(items)) => items
@@ -183,7 +183,7 @@ fn to_event(resource: &str, p: &Payload, projects: &[&str]) -> Option<String> {
         && matches!(p.action.as_str(), "critical" | "warning" | "resolved")
     {
         let rule = &alert.alert_rule;
-        if !watched(projects, rule.projects.as_slice()) {
+        if !watched(projects, &rule.projects) {
             return None;
         }
         return Some(format!("metric_alert.{}", p.action));

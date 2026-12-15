@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "sentry",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Issues, errors, issue, metric and activity alerts, comments and Seer runs. Checks Sentry-Hook-Signature.",
   "group": "software",
   "category": "developer-tools",
