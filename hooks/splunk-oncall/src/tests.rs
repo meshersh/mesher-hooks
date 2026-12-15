@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -89,16 +89,6 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).into(),
-            a: (*a).into(),
-        })
-        .collect()
-}
-
 #[test]
 fn declares_its_inputs_and_events() {
     let manifest = manifest();
@@ -155,57 +145,34 @@ fn the_template_filled_in_is_json() {
     assert_eq!(body["entity_display_name"], "Tune Squad Deployed");
 }
 
+// The payload is the body the template rendered, as Splunk On-Call sent it.
 #[test]
 fn a_triggered_incident() {
-    let event = one(delivered("incident.triggered", &filled(&[])));
-    assert_eq!(event.name, "incident.triggered");
+    let body = filled(&[]);
     assert_eq!(
-        event.payload,
-        "Splunk On-Call incident triggered: Tune Squad Deployed\n\
-         Entity: tune-squad/deploy\n\
-         Message type: CRITICAL\n\
-         Message: Someone hit the red button\n\
-         Routing key: web\n\
-         Monitoring tool: REST\n\
-         Host: web-1\n\
-         Alerts: 1"
-    );
-    assert_eq!(
-        event.subject,
-        "Splunk On-Call incident triggered: Tune Squad Deployed"
-    );
-    assert_eq!(
-        event.dedup_key,
-        "incident.triggered/tune-squad/deploy/1765312200000"
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("What is the incident about?", "Tune Squad Deployed"),
-            ("What is the entity id?", "tune-squad/deploy"),
-            ("What does the alert say?", "Someone hit the red button"),
-            ("Which routing key (team)?", "web"),
-            ("Which monitoring tool?", "REST"),
-            ("Which host?", "web-1"),
-            ("How many alerts does it have?", "1"),
-        ])
+        one(delivered("incident.triggered", &body)),
+        EventOut {
+            name: "incident.triggered".into(),
+            dedup_key: "incident.triggered/tune-squad/deploy/1765312200000".into(),
+            subject: "Splunk On-Call incident triggered: Tune Squad Deployed".into(),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn acknowledged_and_resolved_incidents() {
-    let event = one(delivered(
-        "incident.acknowledged",
-        &filled(&[("${{ALERT.ack_author}}", "bugs")]),
-    ));
+    let body = filled(&[("${{ALERT.ack_author}}", "bugs")]);
     assert_eq!(
-        event.subject,
-        "Splunk On-Call incident acknowledged by bugs: Tune Squad Deployed"
-    );
-    assert!(
-        event
-            .faq
-            .contains(&faq(&[("Who acknowledged it?", "bugs")])[0])
+        one(delivered("incident.acknowledged", &body)),
+        EventOut {
+            name: "incident.acknowledged".into(),
+            dedup_key: "incident.acknowledged/tune-squad/deploy/1765312200000".into(),
+            subject: "Splunk On-Call incident acknowledged by bugs: Tune Squad Deployed".into(),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
+        }
     );
     let event = one(delivered("incident.acknowledged", &filled(&[])));
     assert_eq!(
@@ -228,15 +195,14 @@ fn acknowledged_and_resolved_incidents() {
 }
 
 #[test]
-fn unfilled_variables_and_missing_fields_are_left_out() {
-    // A variable Splunk On-Call does not fill stays as written.
+fn unfilled_variables_are_not_read() {
+    // A variable Splunk On-Call does not fill stays as written, in the
+    // payload too.
     let body = TEMPLATE.replace("${{ALERT.entity_id}}", "db-1");
     let event = one(delivered("incident.triggered", &body));
     // No display name: the entity id stands in.
-    assert_eq!(
-        event.payload,
-        "Splunk On-Call incident triggered: db-1\nEntity: db-1"
-    );
+    assert_eq!(event.subject, "Splunk On-Call incident triggered: db-1");
+    assert_eq!(event.payload, serde_json::from_str::<Value>(&body).unwrap());
     // No receive time: no key, so a later incident is not taken for it.
     assert_eq!(event.dedup_key, "");
     // A key over the host's 255 bytes is left out: an entity id can be up
@@ -265,18 +231,6 @@ fn unfilled_variables_and_missing_fields_are_left_out() {
         assert!(!output.accept);
         assert_eq!(output.reason, NO_ENTITY);
     }
-}
-
-#[test]
-fn quotes_a_long_state_message_in_part() {
-    let long = "é".repeat(MAX_MESSAGE + 5);
-    let event = one(delivered(
-        "incident.triggered",
-        &filled(&[("${{ALERT.state_message}}", &long)]),
-    ));
-    let text = event.payload.as_str().unwrap();
-    assert!(text.contains(&format!("Message: {}…\n", "é".repeat(MAX_MESSAGE))));
-    assert_eq!(quote("short"), "short");
 }
 
 #[test]
