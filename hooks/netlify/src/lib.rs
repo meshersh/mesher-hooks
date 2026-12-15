@@ -7,9 +7,10 @@
 //! with a JWS secret token. It takes a request whose `X-Webhook-Signature`
 //! is a JSON Web Signature signed HS256 with that secret, issued by
 //! `netlify`, whose `sha256` claim is the hex SHA-256 of the raw body, and
-//! writes one event an agent can act on: a deploy failed or succeeded, or
-//! the site was locked to a deploy or unlocked. Each says what happened in a
-//! few lines, has a subject and answers the questions an agent asks first.
+//! writes one event for a deploy that failed or succeeded, or a site that
+//! was locked to a deploy or unlocked. The event's payload is the deploy
+//! exactly as Netlify sent it, for the routes' tools and workflows to read;
+//! the hook only names the event and gives it a subject.
 //! A registration may watch some sites or branches only; anything else is
 //! accepted and writes nothing.
 //!
@@ -130,11 +131,15 @@ pub fn handle(input: &HandleInput) -> Output {
     let Ok(deploy) = serde_json::from_slice::<Value>(&request.body) else {
         return Output::reject("the body is not JSON");
     };
-    match to_event(input, event, &deploy) {
-        Some(event) => Output::accept(vec![event]),
-        // A site or branch not watched.
-        None => Output::accept(Vec::new()),
-    }
+    // A site or branch not watched.
+    let Some((subject, dedup_key)) = to_event(input, event, &deploy) else {
+        return Output::accept(Vec::new());
+    };
+    Output::accept(vec![
+        EventOut::new(event, deploy)
+            .subject(&subject)
+            .dedup_key(dedup_key),
+    ])
 }
 
 /// Whether `token` is a JWS of the claims `iss` `netlify` and `sha256` the
@@ -250,8 +255,9 @@ fn unix_seconds(time: &str) -> Option<f64> {
     Some(seconds as f64)
 }
 
-/// The event a deploy stands for, if its site and branch are watched.
-fn to_event(input: &HandleInput, name: &str, deploy: &Value) -> Option<EventOut> {
+/// The subject and dedup key of the event a deploy stands for, if its site
+/// and branch are watched.
+fn to_event(input: &HandleInput, name: &str, deploy: &Value) -> Option<(String, String)> {
     let site_id = text(deploy, "/site_id");
     let site = match text(deploy, "/name") {
         "" => site_id,
@@ -265,63 +271,19 @@ fn to_event(input: &HandleInput, name: &str, deploy: &Value) -> Option<EventOut>
     {
         return None;
     }
-    let id = text(deploy, "/id");
-    let what = match name {
+    let subject = match name {
         "deploy.failed" => format!("Netlify deploy of {site} failed"),
         "deploy.succeeded" => format!("Netlify deploy of {site} succeeded"),
         "deploy.locked" => format!("Netlify site {site} was locked to a deploy"),
         _ => format!("Netlify site {site} was unlocked"),
     };
-    let error = text(deploy, "/error_message");
-    let deploy_url = first(deploy, &["/deploy_ssl_url", "/deploy_url"]);
-    let site_url = first(deploy, &["/ssl_url", "/url"]);
-    let admin = text(deploy, "/admin_url");
-    let mut payload = what.clone();
-    for (label, value) in [
-        ("Error", error),
-        ("Title", text(deploy, "/title")),
-        ("Branch", branch),
-        ("Commit", text(deploy, "/commit_ref")),
-        ("Commit URL", text(deploy, "/commit_url")),
-        ("Context", text(deploy, "/context")),
-        ("State", text(deploy, "/state")),
-        ("Deploy URL", deploy_url),
-        ("Site URL", site_url),
-        ("Admin", admin),
-    ] {
-        if !value.is_empty() {
-            payload.extend(["\n", label, ": ", value]);
-        }
-    }
-    let mut event = EventOut::new(name, Value::String(payload))
-        // A site locked, unlocked and locked again: each a new event.
-        .dedup_key(format!("{id}/{name}/{}", text(deploy, "/updated_at")))
-        .subject(&what);
-    for (q, a) in [
-        ("Which site?", site),
-        ("What is the site id?", site_id),
-        ("What is the deploy id?", id),
-        ("Which branch?", branch),
-        ("Which commit?", text(deploy, "/commit_ref")),
-        ("Why did it fail?", error),
-        ("Where is the deploy?", deploy_url),
-        ("Where is the site?", site_url),
-        ("Where is it administered?", admin),
-    ] {
-        if !a.is_empty() {
-            event = event.faq(q, a);
-        }
-    }
-    Some(event)
-}
-
-/// The first of `pointers` in `value` that is a non-empty string.
-fn first<'a>(value: &'a Value, pointers: &[&str]) -> &'a str {
-    pointers
-        .iter()
-        .map(|p| text(value, p))
-        .find(|t| !t.is_empty())
-        .unwrap_or_default()
+    // A site locked, unlocked and locked again: each a new event.
+    let dedup_key = format!(
+        "{}/{name}/{}",
+        text(deploy, "/id"),
+        text(deploy, "/updated_at")
+    );
+    Some((subject, dedup_key))
 }
 
 /// The string at `pointer` in `value`; empty when it is missing or not a

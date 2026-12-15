@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -87,8 +87,8 @@ fn delivery(event: &str, body: &str) -> HandleInput {
     request(body, &token(body), Some(event), &[], &[])
 }
 
-/// A deploy with every field of the API's `deploy` definition the hook
-/// reads, valued like the docs' examples.
+/// A deploy with the fields of the API's `deploy` definition, valued like
+/// the docs' examples.
 fn deploy() -> String {
     json!({
         "id": "52465f435803544542000001",
@@ -140,16 +140,6 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).into(),
-            a: (*a).into(),
-        })
-        .collect()
-}
-
 #[test]
 fn declares_its_inputs_and_events() {
     let mut manifest = serde_json::to_value(manifest()).unwrap();
@@ -191,35 +181,15 @@ fn takes_the_docs_example_signed_by_the_docs_node_code() {
         .inputs
         .insert("secret".into(), json!("your signature secret"));
     let event = one(handle(&input));
-    assert_eq!(event.name, "deploy.succeeded");
-    assert_eq!(event.subject, "Netlify deploy of synergy succeeded");
     assert_eq!(
-        event.payload,
-        json!(
-            "Netlify deploy of synergy succeeded\nState: old\n\
-             Deploy URL: http://52465f435803544542000001.some-site.netlify.app\n\
-             Site URL: http://www.example.com\nAdmin: https://api.netlify.com/sites/synergy"
-        )
-    );
-    assert_eq!(
-        event.dedup_key,
-        "52465f435803544542000001/deploy.succeeded/2013-09-17T05:13:19Z"
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which site?", "synergy"),
-            ("What is the deploy id?", "52465f435803544542000001"),
-            (
-                "Where is the deploy?",
-                "http://52465f435803544542000001.some-site.netlify.app"
-            ),
-            ("Where is the site?", "http://www.example.com"),
-            (
-                "Where is it administered?",
-                "https://api.netlify.com/sites/synergy"
-            ),
-        ])
+        event,
+        EventOut {
+            name: "deploy.succeeded".into(),
+            dedup_key: "52465f435803544542000001/deploy.succeeded/2013-09-17T05:13:19Z".into(),
+            subject: "Netlify deploy of synergy succeeded".into(),
+            payload: serde_json::from_str(DOCS_DEPLOY).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -238,49 +208,20 @@ fn refuses_the_docs_example_once_its_token_expired() {
     rejected(&handle(&input), EXPIRED);
 }
 
+// The payload is the deploy exactly as Netlify sent it.
 #[test]
-fn a_failed_deploy_says_why() {
-    let event = one(handle(&delivery("deploy.failed", &deploy())));
-    assert_eq!(event.name, "deploy.failed");
-    assert_eq!(event.subject, "Netlify deploy of synergy failed");
+fn a_failed_deploy() {
+    let body = deploy();
+    let event = one(handle(&delivery("deploy.failed", &body)));
     assert_eq!(
-        event.payload,
-        json!(
-            "Netlify deploy of synergy failed\n\
-             Error: Build script returned non-zero exit code: 2\n\
-             Title: Fix the header\nBranch: main\n\
-             Commit: 8a0a1b2c3d4e5f60718293a4b5c6d7e8f9012345\n\
-             Commit URL: https://github.com/acme/synergy/commit/8a0a1b2c3d4e5f60718293a4b5c6d7e8f9012345\n\
-             Context: production\nState: error\n\
-             Deploy URL: https://52465f435803544542000001.some-site.netlify.app\n\
-             Site URL: https://www.example.com\nAdmin: https://api.netlify.com/sites/synergy"
-        )
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which site?", "synergy"),
-            (
-                "What is the site id?",
-                "0d3a9d2f-ef94-4380-93df-27ee400e2048"
-            ),
-            ("What is the deploy id?", "52465f435803544542000001"),
-            ("Which branch?", "main"),
-            ("Which commit?", "8a0a1b2c3d4e5f60718293a4b5c6d7e8f9012345"),
-            (
-                "Why did it fail?",
-                "Build script returned non-zero exit code: 2"
-            ),
-            (
-                "Where is the deploy?",
-                "https://52465f435803544542000001.some-site.netlify.app"
-            ),
-            ("Where is the site?", "https://www.example.com"),
-            (
-                "Where is it administered?",
-                "https://api.netlify.com/sites/synergy"
-            ),
-        ])
+        event,
+        EventOut {
+            name: "deploy.failed".into(),
+            dedup_key: "52465f435803544542000001/deploy.failed/2013-09-17T05:13:19Z".into(),
+            subject: "Netlify deploy of synergy failed".into(),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
