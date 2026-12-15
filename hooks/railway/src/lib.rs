@@ -32,16 +32,16 @@
 //! - `Automation.failed` → `automation.failed`
 //!
 //! Every other type (the other deployment statuses, `Automation.reported`)
-//! is accepted and writes nothing. Each event says which project,
-//! environment, service and deployment it is about (`resource`), with the
-//! deployment's source and commit (`details`) for a deployment and the
-//! whole `details` object for the others, whose fields the docs do not
-//! list. Railway retries a failed delivery up to 3 times; the dedup key is
-//! the event, its deployment (else service, else project), its `timestamp`
-//! and, for an alert or automation, a digest of its `details`, so a retry
-//! writes nothing new, a later crash of the same deployment still does, and
-//! so does a second alert of the same service at the same time. A registration may watch only some environments
-//! and services, by name or id.
+//! is accepted and writes nothing. The event's payload is the webhook
+//! exactly as Railway sent it, for the routes' tools and workflows to read;
+//! the hook only names the event and gives it a subject (what happened, to
+//! which service and environment, in which project). Railway retries a
+//! failed delivery up to 3 times; the dedup key is the event, its
+//! deployment (else service, else project), its `timestamp` and, for an
+//! alert or automation, a digest of its `details`, so a retry writes nothing
+//! new, a later crash of the same deployment still does, and so does a
+//! second alert of the same service at the same time. A registration may
+//! watch only some environments and services, by name or id.
 //!
 //! Railway's documentation:
 //! - <https://docs.railway.com/observability/webhooks.md>: setting a webhook
@@ -174,7 +174,12 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    Output::accept(vec![notice.event(name, what)])
+    let (subject, key) = notice.event(name, what);
+    let event = EventOut::new(*name, body).subject(&subject);
+    Output::accept(vec![match key {
+        Some(key) => event.dedup_key(key),
+        None => event,
+    }])
 }
 
 /// The 64-bit FNV-1a digest of `text`: short, and the same for the same
@@ -217,15 +222,6 @@ impl Named {
         }
     }
 
-    /// `name (id)`, or whichever it has.
-    fn shown(&self) -> String {
-        match (self.name.as_str(), self.id.as_str()) {
-            ("", id) => id.to_owned(),
-            (name, "") => name.to_owned(),
-            (name, id) => format!("{name} ({id})"),
-        }
-    }
-
     /// The name, else the id.
     fn called(&self) -> &str {
         if self.name.is_empty() {
@@ -245,108 +241,53 @@ impl Named {
     }
 }
 
-/// What a webhook body says.
-#[derive(Debug, Default)]
-struct Notice {
-    workspace: Named,
+/// What the hook reads of a webhook body.
+#[derive(Debug)]
+struct Notice<'a> {
     project: Named,
     environment: Named,
-    ephemeral: bool,
     service: Named,
     deployment: String,
-    details: Value,
-    severity: String,
+    details: Option<&'a Value>,
     timestamp: String,
 }
 
-impl Notice {
-    fn read(body: &Value) -> Self {
-        let deployment = text(body, &["resource", "deployment", "id"]);
+impl<'a> Notice<'a> {
+    fn read(body: &'a Value) -> Self {
         Self {
-            workspace: Named::read(body, "workspace"),
             project: Named::read(body, "project"),
             environment: Named::read(body, "environment"),
-            ephemeral: body
-                .pointer("/resource/environment/isEphemeral")
-                .and_then(Value::as_bool)
-                .unwrap_or_default(),
             service: Named::read(body, "service"),
-            deployment,
-            details: body.get("details").cloned().unwrap_or_default(),
-            severity: text(body, &["severity"]),
+            deployment: text(body, &["resource", "deployment", "id"]),
+            details: body.get("details"),
             timestamp: text(body, &["timestamp"]),
         }
     }
 
-    /// The string field `name` of `details`.
-    fn detail(&self, name: &str) -> String {
-        text(&self.details, &[name])
-    }
-
-    /// The event `name`, saying `what` happened.
-    fn event(&self, name: &str, what: &str) -> EventOut {
+    /// The subject and dedup key of the event `name`, saying `what`
+    /// happened; no key when the body names neither what it is about nor
+    /// when.
+    fn event(&self, name: &str, what: &str) -> (String, Option<String>) {
         let deploy = name.starts_with("deploy.");
         // A deployment's `details.id` is its id when `resource` names none.
-        let deployment = if self.deployment.is_empty() && deploy {
-            self.detail("id")
-        } else {
-            self.deployment.clone()
+        let deployment = match (self.deployment.as_str(), self.details) {
+            ("", Some(details)) if deploy => text(details, &["id"]),
+            _ => self.deployment.clone(),
         };
-        let mut environment = self.environment.shown();
-        if self.ephemeral && !environment.is_empty() {
-            environment.push_str(", a PR environment");
-        }
         let place = match (self.service.called(), self.environment.called()) {
             ("", "") => String::new(),
             (service, "") => service.to_owned(),
             ("", env) => env.to_owned(),
             (service, env) => format!("{service} ({env})"),
         };
-        let mut headline = format!("Railway: {what}");
+        let mut subject = format!("Railway: {what}");
         if !place.is_empty() {
-            headline.extend([" for ", place.as_str()]);
+            subject.extend([" for ", place.as_str()]);
         }
         let project = self.project.called();
         if !project.is_empty() {
-            headline.extend([" in ", project]);
+            subject.extend([" in ", project]);
         }
-        let (source, branch, commit, author, message) = if deploy {
-            (
-                self.detail("source"),
-                self.detail("branch"),
-                self.detail("commitHash"),
-                self.detail("commitAuthor"),
-                self.detail("commitMessage"),
-            )
-        } else {
-            Default::default()
-        };
-        // The details of the other events are not documented: pass them on.
-        let details = match &self.details {
-            Value::Object(fields) if !deploy && !fields.is_empty() => self.details.to_string(),
-            _ => String::new(),
-        };
-        let mut lines = headline.clone();
-        for (label, value) in [
-            ("Workspace", self.workspace.shown()),
-            ("Project", self.project.shown()),
-            ("Environment", environment.clone()),
-            ("Service", self.service.shown()),
-            ("Deployment", deployment.clone()),
-            ("Source", source.clone()),
-            ("Branch", branch.clone()),
-            ("Commit", commit.clone()),
-            ("Author", author.clone()),
-            ("Message", message.clone()),
-            ("Severity", self.severity.clone()),
-            ("At", self.timestamp.clone()),
-            ("Details", details.clone()),
-        ] {
-            if !value.is_empty() {
-                lines.extend(["\n", label, ": ", value.as_str()]);
-            }
-        }
-        let mut event = EventOut::new(name, Value::String(lines)).subject(&headline);
         let about = [
             deployment.as_str(),
             &self.service.id,
@@ -355,37 +296,21 @@ impl Notice {
         ]
         .into_iter()
         .find(|id| !id.is_empty());
-        if let Some(about) = about
-            && !self.timestamp.is_empty()
-        {
+        let key = about.filter(|_| !self.timestamp.is_empty()).map(|about| {
             let mut key = format!("{name}/{about}/{}", self.timestamp);
             // Two alerts of one resource at one time (a CPU and a RAM
-            // monitor, two automations) differ only in `details`: its digest
-            // tells them apart, and a retry, which repeats the body, repeats it.
-            if !details.is_empty() {
-                let _ = write!(key, "/{:016x}", digest(&details));
+            // monitor, two automations) differ only in `details`: its
+            // digest tells them apart, and a retry, which repeats the
+            // body, repeats it.
+            if let Some(details @ Value::Object(fields)) = self.details
+                && !deploy
+                && !fields.is_empty()
+            {
+                let _ = write!(key, "/{:016x}", digest(&details.to_string()));
             }
-            event = event.dedup_key(key);
-        }
-        let project = self.project.shown();
-        let service = self.service.shown();
-        for (q, a) in [
-            ("Which project?", project.as_str()),
-            ("Which environment?", &environment),
-            ("Which service?", &service),
-            ("Which deployment?", &deployment),
-            ("Which branch?", &branch),
-            ("Which commit?", &commit),
-            ("Who made the commit?", &author),
-            ("What does the commit say?", &message),
-            ("How severe is it?", &self.severity),
-            ("When did it happen?", &self.timestamp),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a);
-            }
-        }
-        event
+            key
+        });
+        (subject, key)
     }
 }
 
