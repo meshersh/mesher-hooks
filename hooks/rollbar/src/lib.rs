@@ -9,7 +9,7 @@
 //! its 10th, 100th, 1,000th, … occurrence, or when a deploy was reported.
 //! The event's payload is the notification exactly as Rollbar sent it, for
 //! the routes' tools and workflows to read; the hook only names the event
-//! and gives it a subject. A registration may watch some environments only;
+//! and gives it a dedup key. A registration may watch some environments only;
 //! anything else (an "Every occurrence" rule, say) is accepted and writes
 //! nothing.
 //!
@@ -136,19 +136,19 @@ pub fn handle(input: &HandleInput) -> Output {
     };
     let data = body.get("data").unwrap_or(&Value::Null);
     let deploy = rollbar_event == "deploy";
-    let chosen = if deploy {
-        data.get("deploy")
-            .filter(|d| d.is_object())
-            .and_then(|deploy| deploy_event(input, deploy))
-    } else {
-        data.get("item")
-            .filter(|i| i.is_object())
-            .and_then(|item| item_event(input, rollbar_event, data, item))
-    };
+    // The deploy or item the event is about, if its environment is watched.
+    let about = data
+        .get(if deploy { "deploy" } else { "item" })
+        .filter(|about| about.is_object() && watched(input, text(about, "/environment")));
     // Nothing for an environment not watched, or a body without its item
     // or deploy.
-    let Some((what, key)) = chosen else {
+    let Some(about) = about else {
         return Output::accept(Vec::new());
+    };
+    let key = if deploy {
+        format!("deploy/{}", scalar(about, "/id"))
+    } else {
+        item_key(rollbar_event, data, about)
     };
     let event = |name: &str, payload: Value| {
         let key = if deploy {
@@ -157,7 +157,7 @@ pub fn handle(input: &HandleInput) -> Output {
             // One delivery, two events (reactivated): a key each.
             format!("{key}/{name}")
         };
-        EventOut::new(name, payload).dedup_key(key).subject(&what)
+        EventOut::new(name, payload).dedup_key(key)
     };
     // Each event carries the whole notification.
     let mut events = Vec::new();
@@ -174,36 +174,10 @@ fn watched(input: &HandleInput, environment: &str) -> bool {
     environments.is_empty() || environments.contains(&environment)
 }
 
-/// The subject of an item's notification and its dedup key without the
-/// event's name, if its environment is watched.
-fn item_event(
-    input: &HandleInput,
-    rollbar_event: &str,
-    data: &Value,
-    item: &Value,
-) -> Option<(String, String)> {
-    if !watched(input, text(item, "/environment")) {
-        return None;
-    }
-    let title = text(item, "/title");
-    let what = match rollbar_event {
-        "new_item" => format!("New Rollbar item: {title}"),
-        "reactivated_item" => format!("Rollbar item reactivated: {title}"),
-        "reopened_item" => format!("Rollbar item reopened: {title}"),
-        "resolved_item" => format!("Rollbar item resolved: {title}"),
-        "item_velocity" => format!("Rollbar item at a high occurrence rate: {title}"),
-        _ => format!(
-            "Rollbar item reached {} occurrences: {title}",
-            scalar(data, "/occurrences")
-        ),
-    };
-    let key = item_key(rollbar_event, &scalar(item, "/id"), data, item);
-    Some((what, key))
-}
-
 /// The dedup key of an item's notification, from the fields that change
 /// when the same thing happens again.
-fn item_key(rollbar_event: &str, id: &str, data: &Value, item: &Value) -> String {
+fn item_key(rollbar_event: &str, data: &Value, item: &Value) -> String {
+    let id = scalar(item, "/id");
     match rollbar_event {
         "new_item" => format!("{rollbar_event}/{id}"),
         "exp_repeat_item" => format!("{rollbar_event}/{id}/{}", scalar(data, "/occurrences")),
@@ -223,21 +197,6 @@ fn item_key(rollbar_event: &str, id: &str, data: &Value, item: &Value) -> String
             scalar(item, "/activating_occurrence_id"),
         ),
     }
-}
-
-/// The subject and dedup key of a deploy's notification, if its
-/// environment is watched.
-fn deploy_event(input: &HandleInput, deploy: &Value) -> Option<(String, String)> {
-    let environment = text(deploy, "/environment");
-    if !watched(input, environment) {
-        return None;
-    }
-    let revision = text(deploy, "/revision");
-    let what = match environment {
-        "" => format!("Rollbar deploy reported: {revision}"),
-        environment => format!("Rollbar deploy to {environment}: {revision}"),
-    };
-    Some((what, format!("deploy/{}", scalar(deploy, "/id"))))
 }
 
 /// The string at `pointer` in `value`; empty when it is missing or not a

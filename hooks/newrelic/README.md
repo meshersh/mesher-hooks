@@ -56,6 +56,5 @@ The template's `current_state` is worked out as New Relic's own xMatters templat
 | `acknowledged` (the issue has an acknowledge time) | `issue.acknowledged` |
 | `closed` (the issue has a close time) | `issue.closed` |
 
-The event's payload is the body the template rendered, as New Relic sent it, and its subject is
-the issue title. Its dedup key is the issue id and `current_state`, so an issue fires once when it opens,
+The event's payload is the body the template rendered, as New Relic sent it. Its dedup key is the issue id and `current_state`, so an issue fires once when it opens,
 once when it is acknowledged and once when it closes, however many updates the workflow sends.

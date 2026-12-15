@@ -8,7 +8,7 @@
 //! `incident` and `incident_note` data) and
 //! <https://docs.pagerduty.com/integrations/webhooks> (the test event).
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -87,10 +87,13 @@ fn with_signature(mut input: HandleInput, signature: &str) -> HandleInput {
     input
 }
 
-/// The single event of an accepted request, which the manifest must declare.
+/// The single event of an accepted request, which the manifest must declare
+/// and which has no subject or FAQ.
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert!(event.subject.is_empty(), "{event:?}");
+    assert!(event.faq.is_empty(), "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -122,7 +125,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "pagerduty", "version": "2.0.0", "icon": null,
+            "abiVersion": 1, "name": "pagerduty", "version": "3.0.0", "icon": null,
             "description": "Incidents triggered, acknowledged, escalated, reassigned, reopened and resolved, and notes. Checks X-PagerDuty-Signature.",
             "inputs": [
                 {"name": "secret", "label": "Secret of the PagerDuty webhook subscription", "type": "string", "secret": true, "fromProvider": true, "required": true},
@@ -290,7 +293,7 @@ fn an_incident_triggered() {
         EventOut {
             name: "incident.triggered".into(),
             dedup_key: EVENT_ID.into(),
-            subject: "PagerDuty #2 triggered: A little bump in the road".into(),
+            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
             faq: Vec::new(),
         }
@@ -305,10 +308,6 @@ fn every_incident_event_is_named_by_its_verb() {
             &[],
         )));
         assert_eq!(event.name, format!("incident.{verb}"));
-        assert_eq!(
-            event.subject,
-            format!("PagerDuty #2 {verb}: A little bump in the road")
-        );
     }
 }
 
@@ -322,7 +321,7 @@ fn an_incident_with_little_data() {
             name: "incident.resolved".into(),
             // No event id: the delivery's.
             dedup_key: "w-1".into(),
-            subject: "PagerDuty PGR0VU2 resolved".into(),
+            subject: String::new(),
             payload: serde_json::from_str(body).unwrap(),
             faq: Vec::new(),
         }
@@ -334,22 +333,8 @@ fn an_incident_with_little_data() {
     );
     input.request.headers.remove("x-webhook-id");
     let event = one(handle(&input));
-    assert_eq!(event.subject, "PagerDuty resolved");
+    assert_eq!(event.name, "incident.resolved");
     assert_eq!(event.dedup_key, "");
-}
-
-#[test]
-fn a_long_title_makes_a_short_subject() {
-    let mut data = incident_data();
-    data["title"] = json!("disk\nfull ".repeat(30));
-    let event = one(handle(&delivery(webhook("incident.triggered", data), &[])));
-    assert_eq!(event.subject.chars().count(), MAX_SUBJECT_LENGTH);
-    assert!(
-        event
-            .subject
-            .starts_with("PagerDuty #2 triggered: disk full disk")
-    );
-    assert!(event.subject.ends_with('…'));
 }
 
 #[test]
@@ -361,7 +346,7 @@ fn a_note_added() {
         EventOut {
             name: "incident.annotated".into(),
             dedup_key: EVENT_ID.into(),
-            subject: "PagerDuty note on A little bump in the road".into(),
+            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
             faq: Vec::new(),
         }
@@ -369,17 +354,17 @@ fn a_note_added() {
 }
 
 #[test]
-fn a_note_on_an_incident_with_no_summary() {
+fn a_note_with_no_incident_summary_or_no_data_is_still_annotated() {
     let mut data = note_data();
     data["incident"]["summary"] = Value::Null;
     let event = one(handle(&delivery(webhook("incident.annotated", data), &[])));
-    assert_eq!(event.subject, "PagerDuty note on PGR0VU2");
+    assert_eq!(event.name, "incident.annotated");
 
     let event = one(handle(&delivery(
         r#"{"event":{"event_type":"incident.annotated"}}"#,
         &[],
     )));
-    assert_eq!(event.subject, "PagerDuty note on");
+    assert_eq!(event.name, "incident.annotated");
 }
 
 #[test]

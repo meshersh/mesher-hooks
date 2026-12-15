@@ -32,6 +32,7 @@ pub(crate) struct Webhook {
 pub(crate) struct Build {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: String,
+    /// Decoded for its type only: a wrongly typed one refuses the body.
     #[serde(deserialize_with = "nullable")]
     pub(crate) number: u64,
     /// `passed`, `failed`, `canceled` and others.
@@ -47,6 +48,7 @@ pub(crate) struct Build {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Pipeline {
+    /// Decoded for its type only: a wrongly typed one refuses the body.
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
     #[serde(deserialize_with = "nullable")]
@@ -58,6 +60,8 @@ pub(crate) struct Pipeline {
 pub(crate) struct Job {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: String,
+    /// Decoded for its type only, as is `step_key`: a wrongly typed one
+    /// refuses the body.
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
     #[serde(deserialize_with = "nullable")]
@@ -68,17 +72,6 @@ pub(crate) struct Job {
     /// A failure its step allows: the build does not fail for it.
     #[serde(deserialize_with = "nullable")]
     pub(crate) soft_failed: bool,
-}
-
-impl Job {
-    /// The step's label, else its key.
-    pub(crate) fn label(&self) -> &str {
-        if self.name.is_empty() {
-            &self.step_key
-        } else {
-            &self.name
-        }
-    }
 }
 
 /// A value, or its default when it is `null`.

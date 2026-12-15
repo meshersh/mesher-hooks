@@ -10,7 +10,7 @@
 //! was built and ready for checks, was canceled, or was promoted to
 //! production. The event's payload is the delivery exactly as Vercel sent
 //! it, for the routes' tools and workflows to read; the hook only names the
-//! event and gives it a subject. The delivery's `id` keeps a delivery sent
+//! event. The delivery's `id` keeps a delivery sent
 //! twice from firing twice. A registration may watch some projects or
 //! targets only; anything else is accepted and writes nothing.
 //!
@@ -97,15 +97,11 @@ pub fn handle(input: &HandleInput) -> Output {
         return Output::reject("the body is not JSON");
     };
     // Another event type, or a project or target not watched.
-    let Some((name, subject)) = to_event(input, &delivery) else {
+    let Some(name) = to_event(input, &delivery) else {
         return Output::accept(Vec::new());
     };
     let id = text(&delivery, "/id").to_owned();
-    Output::accept(vec![
-        EventOut::new(name, delivery)
-            .subject(&subject)
-            .dedup_key(id),
-    ])
+    Output::accept(vec![EventOut::new(name, delivery).dedup_key(id)])
 }
 
 /// Whether `signature` is the hex HMAC-SHA1 of `body` under `secret`, in
@@ -133,16 +129,16 @@ fn hmac_sha1_hex(key: &[u8], message: &[u8]) -> String {
     hex
 }
 
-/// The name and subject of the event a delivery stands for, if it is one
-/// of interest and its project and target are watched.
-fn to_event(input: &HandleInput, delivery: &Value) -> Option<(&'static str, String)> {
+/// The name of the event a delivery stands for, if it is one of interest
+/// and its project and target are watched.
+fn to_event(input: &HandleInput, delivery: &Value) -> Option<&'static str> {
     let kind = text(delivery, "/type");
-    let (name, verb) = match kind {
-        "deployment.error" => ("deployment.failed", "failed"),
-        "deployment.succeeded" => ("deployment.succeeded", "succeeded"),
-        "deployment.ready" => ("deployment.ready", "is built, checks next"),
-        "deployment.canceled" => ("deployment.canceled", "was canceled"),
-        "deployment.promoted" => ("deployment.promoted", "was promoted"),
+    let name = match kind {
+        "deployment.error" => "deployment.failed",
+        "deployment.succeeded" => "deployment.succeeded",
+        "deployment.ready" => "deployment.ready",
+        "deployment.canceled" => "deployment.canceled",
+        "deployment.promoted" => "deployment.promoted",
         _ => return None,
     };
     let p = delivery.get("payload").unwrap_or(&Value::Null);
@@ -166,7 +162,7 @@ fn to_event(input: &HandleInput, delivery: &Value) -> Option<(&'static str, Stri
     {
         return None;
     }
-    Some((name, format!("Vercel {project} {target} deployment {verb}")))
+    Some(name)
 }
 
 /// The string at `pointer` in `value`; empty when it is missing or not a

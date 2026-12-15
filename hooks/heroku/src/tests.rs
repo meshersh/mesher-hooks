@@ -8,7 +8,7 @@
 //! down) and <https://devcenter.heroku.com/articles/app-webhooks> (the
 //! `api:app` update under "Receiving webhooks").
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -88,6 +88,8 @@ fn edited(fixture: &str, edit: impl FnOnce(&mut Value)) -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert_eq!(event.subject, "", "{event:?}");
+    assert_eq!(event.faq, [], "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -200,6 +202,15 @@ fn a_body_that_is_no_notification_writes_nothing() {
         let body = json!({"resource": resource, "data": "a string"}).to_string();
         ignored(&handle(&delivery(body, &[])), NOT_A_NOTIFICATION);
     }
+    // A field of the wrong type, though the hook only checks its type.
+    for (fixture, field, value) in [
+        (RELEASE_CREATE, "version", json!("3")),
+        (RELEASE_CREATE, "description", json!(1)),
+        (DYNO_CRASHED, "name", json!(1)),
+    ] {
+        let body = edited(fixture, |data| data[field] = value);
+        ignored(&handle(&delivery(body, &[])), NOT_A_NOTIFICATION);
+    }
     // Nulls read as empty: a build whose status is unknown.
     let body = json!({"id": null, "resource": "build", "actor": null, "data": {"status": null}});
     none(&handle(&delivery(body.to_string(), &[])));
@@ -232,7 +243,7 @@ fn a_build_succeeded() {
         EventOut {
             name: "build.succeeded".into(),
             dedup_key: "build/d1315ea5-4885-4288-bc99-a470a005bbcc/succeeded".into(),
-            subject: "Heroku build succeeded for example-app".into(),
+            subject: String::new(),
             payload: parsed(BUILD_UPDATE),
             faq: Vec::new(),
         }
@@ -248,7 +259,7 @@ fn a_build_failed() {
         EventOut {
             name: "build.failed".into(),
             dedup_key: "build/d1315ea5-4885-4288-bc99-a470a005bbcc/failed".into(),
-            subject: "Heroku build failed for example-app".into(),
+            subject: String::new(),
             payload: parsed(&body),
             faq: Vec::new(),
         }
@@ -258,19 +269,16 @@ fn a_build_failed() {
 #[test]
 fn a_release_succeeded_once_for_its_create_and_update() {
     let create = one(handle(&delivery(RELEASE_CREATE, &[])));
-    let subject =
-        "Heroku release v3 succeeded for sample-app-0339: Update DATABASE by heroku-postgresql";
     assert_eq!(
         create,
         EventOut {
             name: "release.succeeded".into(),
             dedup_key: "release/5f1463a4-0210-43ba-b906-52599e246482/succeeded".into(),
-            subject: mesher_hook_sdk::subject(subject),
+            subject: String::new(),
             payload: parsed(RELEASE_CREATE),
             faq: Vec::new(),
         }
     );
-    assert_eq!(create.subject.chars().count(), MAX_SUBJECT_LENGTH);
     // An update of the same release, also succeeded, has the same key.
     let update = edited(RELEASE_CREATE, |data| data["current"] = json!(false));
     let update = one(handle(&delivery(update, &[])));
@@ -280,13 +288,12 @@ fn a_release_succeeded_once_for_its_create_and_update() {
 #[test]
 fn a_release_failed() {
     let event = one(handle(&delivery(RELEASE_UPDATE, &[])));
-    // No description: the subject has no title.
     assert_eq!(
         event,
         EventOut {
             name: "release.failed".into(),
             dedup_key: "release/ddc2fba2-b2ad-41f5-bf7c-6e9b4614a53b/failed".into(),
-            subject: "Heroku release v1 failed for sample-app-0008".into(),
+            subject: String::new(),
             payload: parsed(RELEASE_UPDATE),
             faq: Vec::new(),
         }
@@ -301,7 +308,7 @@ fn a_dyno_crashed() {
         EventOut {
             name: "dyno.crashed".into(),
             dedup_key: "615fbe2a-5add-4658-93e6-a1b905d1c9a1".into(),
-            subject: "Heroku dyno web.76bcb7fb4-552lh crashed on glacial-taiga-45701".into(),
+            subject: String::new(),
             payload: parsed(DYNO_CRASHED),
             faq: Vec::new(),
         }
@@ -309,22 +316,22 @@ fn a_dyno_crashed() {
 }
 
 #[test]
-fn resources_with_little_data() {
+fn resources_without_an_id_are_keyed_by_the_notification() {
     // A build and a release with no id are keyed by the notification's id;
     // a crash with no id has no key.
     let build = json!({"id": "n1", "resource": "build", "data": {"status": "failed"}});
     let event = one(handle(&delivery(build.to_string(), &[])));
     assert_eq!(event.dedup_key, "n1");
-    assert_eq!(event.subject, "Heroku build failed");
+    assert_eq!(event.name, "build.failed");
     assert_eq!(event.payload, build);
     let release = json!({"id": "n2", "resource": "release", "data": {"status": "succeeded"}});
     let event = one(handle(&delivery(release.to_string(), &[])));
     assert_eq!(event.dedup_key, "n2");
-    assert_eq!(event.subject, "Heroku release succeeded");
+    assert_eq!(event.name, "release.succeeded");
     let dyno = json!({"resource": "dyno", "data": {"state": "crashed", "exit_status": null}});
     let event = one(handle(&delivery(dyno.to_string(), &[])));
     assert_eq!(event.dedup_key, "");
-    assert_eq!(event.subject, "Heroku dyno crashed");
+    assert_eq!(event.name, "dyno.crashed");
     assert_eq!(event.payload, dyno);
 }
 

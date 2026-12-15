@@ -9,7 +9,7 @@
 //! succeeded (its release phase, when the app has one), or a dyno that
 //! crashed. The event's payload is the notification exactly as Heroku sent
 //! it, for the routes' tools and workflows to read; the hook only names the
-//! event and gives it a subject. A registration may watch some apps only;
+//! event. A registration may watch some apps only;
 //! anything else (a build or release still pending, another entity, another
 //! dyno state) is accepted and writes nothing.
 //!
@@ -109,19 +109,18 @@ pub fn handle(input: &HandleInput) -> Output {
         _ => Ok(None),
     };
     match event {
-        Ok(Some(Event { name, subject, key })) => Output::accept(vec![
-            EventOut::new(name, body).subject(&subject).dedup_key(key),
-        ]),
+        Ok(Some(Event { name, key })) => {
+            Output::accept(vec![EventOut::new(name, body).dedup_key(key)])
+        }
         Ok(None) => Output::accept(Vec::new()),
         Err(reason) => Output::ignore(reason),
     }
 }
 
-/// The name, subject and key against duplicates of the event a
-/// notification stands for.
+/// The name and key against duplicates of the event a notification stands
+/// for.
 struct Event {
     name: String,
-    subject: String,
     key: String,
 }
 
@@ -158,7 +157,6 @@ fn build(notification: &Notification, d: &Build, apps: &[&str]) -> Option<Event>
     }
     Some(Event {
         name: format!("build.{status}"),
-        subject: words(&["Heroku build", status, &of("for", &d.app)]),
         key: key("build", &d.id, status, &notification.id),
     })
 }
@@ -170,13 +168,8 @@ fn release(notification: &Notification, d: &Release, apps: &[&str]) -> Option<Ev
     if !watched(&d.app, apps) {
         return None;
     }
-    let name = version(d.version);
     Some(Event {
         name: format!("release.{status}"),
-        subject: titled(
-            &words(&["Heroku release", &name, status, &of("for", &d.app)]),
-            &d.description,
-        ),
         key: key("release", &d.id, status, &notification.id),
     })
 }
@@ -188,7 +181,6 @@ fn dyno(notification: &Notification, d: &Dyno, apps: &[&str]) -> Option<Event> {
     }
     Some(Event {
         name: "dyno.crashed".to_owned(),
-        subject: words(&["Heroku dyno", &d.name, "crashed", &of("on", &d.app)]),
         key: notification.id.clone(),
     })
 }
@@ -205,39 +197,6 @@ fn key(noun: &str, id: &str, status: &str, notification: &str) -> String {
         notification.to_owned()
     } else {
         format!("{noun}/{id}/{status}")
-    }
-}
-
-/// A release's name, `v<version>`, when it has a version.
-fn version(version: Option<u64>) -> String {
-    version.map_or_default(|v| format!("v{v}"))
-}
-
-/// `preposition` and the app's name, when it has one.
-fn of(preposition: &str, app: &App) -> String {
-    if app.name.is_empty() {
-        String::new()
-    } else {
-        format!("{preposition} {}", app.name)
-    }
-}
-
-/// The words that are not empty, separated by spaces.
-fn words(words: &[&str]) -> String {
-    words
-        .iter()
-        .filter(|word| !word.is_empty())
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// `head`, then `: ` and `title` when there is one.
-fn titled(head: &str, title: &str) -> String {
-    if title.is_empty() {
-        head.to_owned()
-    } else {
-        format!("{head}: {title}")
     }
 }
 

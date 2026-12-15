@@ -9,7 +9,8 @@
 //! occurring frequently or at a milestone, or commented on; when the project
 //! is spiking; when a release was created. Each event's payload is the
 //! notification exactly as BugSnag sent it, for the routes' tools and
-//! workflows to read; the hook only names the event and gives it a subject.
+//! workflows to read; the hook only names the event and gives it a dedup
+//! key.
 //! An error reopened automatically writes two events, `issue.unresolved` and
 //! `issue.regressed`, each with the whole notification. A registration may
 //! watch some projects or release stages only; anything else ("Every time an
@@ -162,24 +163,24 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    let built = match trigger {
-        "projectSpiking" => Some(project_event(&body)),
+    let key = match trigger {
+        "projectSpiking" => Some(String::new()),
         "release" => body
             .get("release")
             .filter(|r| r.is_object())
-            .map(release_event),
+            .map(release_key),
         _ => body
             .get("error")
             .filter(|e| e.is_object())
-            .map(|error| error_event(&body, error)),
+            .map(|error| error_key(trigger, error)),
     };
     // A body without the error or release its trigger needs: nothing.
-    let Some((what, key)) = built else {
+    let Some(key) = key else {
         return Output::accept(Vec::new());
     };
     // One body, one or two events (reopened): each carries all of it.
     let event = |name: &str, payload: Value| {
-        let event = EventOut::new(name, payload).subject(&what);
+        let event = EventOut::new(name, payload);
         if key.is_empty() {
             event
         } else {
@@ -197,60 +198,22 @@ pub fn handle(input: &HandleInput) -> Output {
     Output::accept(events)
 }
 
-/// What an error's event says in a line (its subject), and its dedup key
-/// without the event's name (none when empty).
-fn error_event(body: &Value, error: &Value) -> (String, String) {
-    let trigger = text(body, "/trigger/type");
-    let class = text(error, "/exceptionClass");
-    let message = text(error, "/message");
-    let title = match (class, message) {
-        ("", message) => message.to_owned(),
-        (class, "") => class.to_owned(),
-        (class, message) => format!("{class}: {message}"),
-    };
-    let state = text(body, "/trigger/stateChange");
-    let what = match (trigger, state) {
-        ("firstException", _) => format!("New BugSnag error: {title}"),
-        ("reopened" | "errorStateManualChange", "reopened") => {
-            format!("BugSnag error reopened: {title}")
-        }
-        ("reopened", _) => format!("BugSnag error reopened automatically: {title}"),
-        ("errorStateManualChange", "fixed") => format!("BugSnag error marked fixed: {title}"),
-        ("errorStateManualChange", state) => format!("BugSnag error {state}: {title}"),
-        ("errorEventFrequency", _) => format!("BugSnag error occurring frequently: {title}"),
-        ("powerTen", _) => format!("BugSnag error milestone: {title}"),
-        _ => format!("New BugSnag comment: {title}"),
-    };
+/// An error's dedup key without the event's name (none when empty).
+fn error_key(trigger: &str, error: &Value) -> String {
     let error_id = text(error, "/errorId");
-    let key = match trigger {
+    match trigger {
         // Nothing in the docs' payload tells one comment or one manual
         // change from the next (the same user may fix, reopen and fix an
         // error again): no key.
         "comment" | "errorStateManualChange" => String::new(),
         "firstException" => format!("{trigger}/{error_id}/{}", text(error, "/app/releaseStage")),
         _ => format!("{trigger}/{error_id}/{}", text(error, "/id")),
-    };
-    (what, key)
+    }
 }
 
-/// What a project spike says in a line, and no dedup key.
-fn project_event(body: &Value) -> (String, String) {
-    let project = text(body, "/project/name");
-    (
-        format!("BugSnag project {project} is spiking"),
-        String::new(),
-    )
-}
-
-/// What a new release says in a line, and its dedup key without the
-/// event's name.
-fn release_event(release: &Value) -> (String, String) {
-    let version = text(release, "/version");
-    let what = match text(release, "/releaseStage") {
-        "" => format!("BugSnag release {version}"),
-        stage => format!("BugSnag release {version} to {stage}"),
-    };
-    (what, format!("release/{}", text(release, "/id")))
+/// A new release's dedup key without the event's name.
+fn release_key(release: &Value) -> String {
+    format!("release/{}", text(release, "/id"))
 }
 
 /// The string at `pointer` in `value`; empty when it is missing or not a

@@ -17,6 +17,9 @@
 //! `UserActorWebhookPayload`, `OauthClientActorWebhookPayload` and
 //! `IntegrationActorWebhookPayload`. A field may be missing or `null`: either
 //! reads as empty.
+//!
+//! A field the hook does not read is still decoded when a value of the
+//! wrong type there makes the body no Linear entity of its type.
 
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
@@ -58,12 +61,15 @@ pub(crate) struct Actor {
 pub(crate) struct Issue {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: String,
+    /// Not read, but decoded: a value of the wrong type ignores the body.
     #[serde(deserialize_with = "nullable")]
-    pub(crate) identifier: String,
+    identifier: String,
+    /// Not read, but decoded: a value of the wrong type ignores the body.
     #[serde(deserialize_with = "nullable")]
-    pub(crate) title: String,
+    title: String,
+    /// Not read, but decoded: a value of the wrong type ignores the body.
     #[serde(deserialize_with = "nullable")]
-    pub(crate) priority_label: String,
+    priority_label: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) updated_at: String,
     #[serde(deserialize_with = "nullable")]
@@ -125,29 +131,34 @@ pub(crate) struct Comment {
 pub(crate) struct ProjectUpdate {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: String,
-    /// `onTrack`, `atRisk` or `offTrack`.
+    /// `onTrack`, `atRisk` or `offTrack`. Not read, but decoded: a value of
+    /// the wrong type ignores the body.
     #[serde(deserialize_with = "nullable")]
-    pub(crate) health: String,
+    health: String,
+    /// Not read, but decoded: a value of the wrong type ignores the body.
     #[serde(deserialize_with = "nullable")]
-    pub(crate) project: Project,
+    project: Project,
 }
 
 /// The project an update is about.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Project {
+    /// Not read, but decoded: a value of the wrong type ignores the body.
     #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
+    name: String,
 }
 
 /// The issue a comment is on.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct IssueRef {
+    /// Not read, but decoded: a value of the wrong type ignores the body.
     #[serde(deserialize_with = "nullable")]
-    pub(crate) identifier: String,
+    identifier: String,
+    /// Not read, but decoded: a value of the wrong type ignores the body.
     #[serde(deserialize_with = "nullable")]
-    pub(crate) title: String,
+    title: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) team: Team,
 }
@@ -174,21 +185,11 @@ pub(crate) struct State {
 pub(crate) struct User {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: String,
+    /// Not read, but decoded: a value of the wrong type ignores the body.
     #[serde(deserialize_with = "nullable")]
-    pub(crate) name: String,
+    name: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) email: String,
-}
-
-impl User {
-    /// Their name, else their email.
-    pub(crate) fn name(&self) -> &str {
-        if self.name.is_empty() {
-            &self.email
-        } else {
-            &self.name
-        }
-    }
 }
 
 /// An issue label.

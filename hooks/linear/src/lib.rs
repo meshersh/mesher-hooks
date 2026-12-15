@@ -10,8 +10,8 @@
 //! issue's SLA at high risk or breached; a comment on an issue added or
 //! edited; and a project update posted. Each event's payload is the
 //! delivery exactly as Linear sent it, for the routes' tools and workflows
-//! to read; the hook only names the event and gives it a subject and a dedup
-//! key. One update can change several of these at once and then writes one
+//! to read; the hook only names the event and gives it a dedup key. One
+//! update can change several of these at once and then writes one
 //! event for each, each with the whole delivery. A registration may take
 //! only some teams, assignees and labels, only comments with a keyword, and
 //! may ignore the changes of some users (such as the agent's own); anything
@@ -73,8 +73,8 @@ pub const COMMENT_UPDATED: &str = "comment.updated";
 /// A project update was posted.
 pub const PROJECT_UPDATE_CREATED: &str = "project_update.created";
 
-/// An event to write: its name, subject and dedup key (none when empty).
-type Chosen = (&'static str, String, String);
+/// An event to write: its name and dedup key (none when empty).
+type Chosen = (&'static str, String);
 
 /// What the hook is.
 #[must_use]
@@ -229,11 +229,8 @@ fn write(chosen: &[Chosen], body: Value) -> Vec<EventOut> {
     let Some((last, rest)) = chosen.split_last() else {
         return Vec::new();
     };
-    let event = |(name, subject, key): &Chosen, payload| {
-        EventOut::new(*name, payload)
-            .subject(subject)
-            .dedup_key(key.as_str())
-    };
+    let event =
+        |(name, key): &Chosen, payload| EventOut::new(*name, payload).dedup_key(key.as_str());
     let mut events: Vec<EventOut> = rest.iter().map(|c| event(c, body.clone())).collect();
     events.push(event(last, body));
     events
@@ -285,8 +282,8 @@ fn issue_events(input: &HandleInput, webhook: &Webhook, issue: &Issue) -> Vec<Ch
     let has_label = labeled(input, &all);
     let mut events = Vec::new();
     match webhook.action.as_str() {
-        "create" if has_label => events.push(issue_event(ISSUE_CREATED, "created", issue)),
-        "remove" if has_label => events.push(issue_event(ISSUE_DELETED, "deleted", issue)),
+        "create" if has_label => events.push(issue_event(ISSUE_CREATED, issue)),
+        "remove" if has_label => events.push(issue_event(ISSUE_DELETED, issue)),
         "update" => update_events(input, webhook, issue, has_label, &mut events),
         _ => {}
     }
@@ -302,26 +299,17 @@ fn update_events(
     events: &mut Vec<Chosen>,
 ) {
     let changed = &webhook.updated_from;
-    let assignee = &issue.assignee;
-    if has_label && changed.contains_key("assigneeId") && !assignee.id.is_empty() {
-        let verb = words(&["assigned to", assignee.name()]);
-        events.push(issue_event(ISSUE_ASSIGNED, &verb, issue));
+    if has_label && changed.contains_key("assigneeId") && !issue.assignee.id.is_empty() {
+        events.push(issue_event(ISSUE_ASSIGNED, issue));
     }
     if has_label && changed.contains_key("stateId") && !issue.state.name.is_empty() {
-        let verb = format!("moved to {}", issue.state.name);
-        events.push(issue_event(ISSUE_STATUS_CHANGED, &verb, issue));
+        events.push(issue_event(ISSUE_STATUS_CHANGED, issue));
     }
     if has_label && changed.contains_key("priority") {
-        let verb = match issue.priority_label.as_str() {
-            "" => "given another priority".to_owned(),
-            label => format!("set to priority {label}"),
-        };
-        events.push(issue_event(ISSUE_PRIORITY_CHANGED, &verb, issue));
+        events.push(issue_event(ISSUE_PRIORITY_CHANGED, issue));
     }
-    let cycle = issue.cycle.label();
-    if has_label && changed.contains_key("cycleId") && !cycle.is_empty() {
-        let verb = format!("added to {cycle}");
-        events.push(issue_event(ISSUE_CYCLE_CHANGED, &verb, issue));
+    if has_label && changed.contains_key("cycleId") && !issue.cycle.label().is_empty() {
+        events.push(issue_event(ISSUE_CYCLE_CHANGED, issue));
     }
     if let Some(before) = changed.get("labelIds") {
         let before: Vec<&str> = before
@@ -333,8 +321,7 @@ fn update_events(
             .filter(|l| !before.contains(&l.id.as_str()))
             .collect();
         if !added.is_empty() && labeled(input, &added) {
-            let verb = format!("labeled {}", names(&added));
-            events.push(issue_event(ISSUE_LABELED, &verb, issue));
+            events.push(issue_event(ISSUE_LABELED, issue));
         }
     }
 }
@@ -346,16 +333,16 @@ fn sla_event(input: &HandleInput, issue: &Issue, action: &str) -> Option<Chosen>
     if !watches(input, issue) || !labeled(input, &all) {
         return None;
     }
-    let (name, verb) = if action == "breached" {
-        (ISSUE_SLA_BREACHED, "SLA breached")
+    let name = if action == "breached" {
+        ISSUE_SLA_BREACHED
     } else {
-        (ISSUE_SLA_HIGH_RISK, "SLA at high risk")
+        ISSUE_SLA_HIGH_RISK
     };
-    Some(issue_event(name, verb, issue))
+    Some(issue_event(name, issue))
 }
 
-/// The event `name` of an issue that was `verb` (`created`, `moved to Done`).
-fn issue_event(name: &'static str, verb: &str, issue: &Issue) -> Chosen {
+/// The event `name` of `issue`, with its dedup key.
+fn issue_event(name: &'static str, issue: &Issue) -> Chosen {
     let key = match name {
         ISSUE_CREATED => format!("issue/{}/created", issue.id),
         ISSUE_DELETED => format!("issue/{}/deleted", issue.id),
@@ -369,8 +356,7 @@ fn issue_event(name: &'static str, verb: &str, issue: &Issue) -> Chosen {
         }
         _ => format!("issue/{}/{}/{name}", issue.id, issue.updated_at),
     };
-    let subject = titled(&words(&["Linear", &issue.identifier, verb]), &issue.title);
-    (name, subject, key)
+    (name, key)
 }
 
 /// The event of a comment added to an issue or edited, unless the
@@ -382,9 +368,8 @@ fn comment_event(input: &HandleInput, webhook: &Webhook, comment: &Comment) -> O
     if comment.issue_id.is_empty() || !created && !webhook.updated_from.contains_key("body") {
         return None;
     }
-    let issue = &comment.issue;
     let teams = input.input_strs("teams");
-    if !teams.is_empty() && !contains_fold(&teams, &issue.team.key) {
+    if !teams.is_empty() && !contains_fold(&teams, &comment.issue.team.key) {
         return None;
     }
     let keywords = input.input_strs("commentKeywords");
@@ -396,17 +381,8 @@ fn comment_event(input: &HandleInput, webhook: &Webhook, comment: &Comment) -> O
     {
         return None;
     }
-    let on = if issue.identifier.is_empty() {
-        "an issue"
-    } else {
-        &issue.identifier
-    };
-    let (name, edited, key) = if created {
-        (
-            COMMENT_CREATED,
-            "",
-            format!("comment/{}/created", comment.id),
-        )
+    let chosen = if created {
+        (COMMENT_CREATED, format!("comment/{}/created", comment.id))
     } else {
         let at = &comment.updated_at;
         // Without its time, no key rather than one every edit shares.
@@ -415,29 +391,17 @@ fn comment_event(input: &HandleInput, webhook: &Webhook, comment: &Comment) -> O
         } else {
             format!("comment/{}/{at}/edited", comment.id)
         };
-        (COMMENT_UPDATED, "edited", key)
+        (COMMENT_UPDATED, key)
     };
-    let subject = titled(&words(&["Linear comment on", on, edited]), &issue.title);
-    Some((name, subject, key))
+    Some(chosen)
 }
 
-/// The event of a project update posted. Its project names no team, so
-/// every registration takes it.
+/// The event of a project update posted.
+///
+/// Its project names no team, so every registration takes it.
 fn project_update_event(update: &ProjectUpdate) -> Chosen {
-    let health = match update.health.as_str() {
-        "onTrack" => "On track",
-        "atRisk" => "At risk",
-        "offTrack" => "Off track",
-        other => other,
-    };
-    let head = words(&["Linear project update on", &update.project.name]);
-    let subject = if health.is_empty() {
-        head
-    } else {
-        format!("{head}: {health}")
-    };
     let key = format!("project_update/{}/created", update.id);
-    (PROJECT_UPDATE_CREATED, subject, key)
+    (PROJECT_UPDATE_CREATED, key)
 }
 
 /// Whether `list` has `value`, in any case; never for an empty value.
@@ -445,35 +409,6 @@ fn contains_fold(list: &[&str], value: &str) -> bool {
     !value.is_empty() && {
         let value = value.to_lowercase();
         list.iter().any(|item| item.to_lowercase() == value)
-    }
-}
-
-/// The labels' names, separated by commas.
-fn names(labels: &[&Label]) -> String {
-    labels
-        .iter()
-        .map(|l| l.name.as_str())
-        .filter(|name| !name.is_empty())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// The words that are not empty, separated by spaces.
-fn words(words: &[&str]) -> String {
-    words
-        .iter()
-        .filter(|word| !word.is_empty())
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// `head`, then `: ` and `title` when there is one.
-fn titled(head: &str, title: &str) -> String {
-    if title.is_empty() {
-        head.to_owned()
-    } else {
-        format!("{head}: {title}")
     }
 }
 

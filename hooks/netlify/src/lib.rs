@@ -10,7 +10,7 @@
 //! writes one event for a deploy that failed or succeeded, or a site that
 //! was locked to a deploy or unlocked. The event's payload is the deploy
 //! exactly as Netlify sent it, for the routes' tools and workflows to read;
-//! the hook only names the event and gives it a subject.
+//! the hook only names the event.
 //! A registration may watch some sites or branches only; anything else is
 //! accepted and writes nothing.
 //!
@@ -132,14 +132,10 @@ pub fn handle(input: &HandleInput) -> Output {
         return Output::reject("the body is not JSON");
     };
     // A site or branch not watched.
-    let Some((subject, dedup_key)) = to_event(input, event, &deploy) else {
+    let Some(dedup_key) = to_event(input, event, &deploy) else {
         return Output::accept(Vec::new());
     };
-    Output::accept(vec![
-        EventOut::new(event, deploy)
-            .subject(&subject)
-            .dedup_key(dedup_key),
-    ])
+    Output::accept(vec![EventOut::new(event, deploy).dedup_key(dedup_key)])
 }
 
 /// Whether `token` is a JWS of the claims `iss` `netlify` and `sha256` the
@@ -255,9 +251,9 @@ fn unix_seconds(time: &str) -> Option<f64> {
     Some(seconds as f64)
 }
 
-/// The subject and dedup key of the event a deploy stands for, if its site
-/// and branch are watched.
-fn to_event(input: &HandleInput, name: &str, deploy: &Value) -> Option<(String, String)> {
+/// The dedup key of the event a deploy stands for, if its site and branch
+/// are watched.
+fn to_event(input: &HandleInput, name: &str, deploy: &Value) -> Option<String> {
     let site_id = text(deploy, "/site_id");
     let site = match text(deploy, "/name") {
         "" => site_id,
@@ -271,19 +267,13 @@ fn to_event(input: &HandleInput, name: &str, deploy: &Value) -> Option<(String, 
     {
         return None;
     }
-    let subject = match name {
-        "deploy.failed" => format!("Netlify deploy of {site} failed"),
-        "deploy.succeeded" => format!("Netlify deploy of {site} succeeded"),
-        "deploy.locked" => format!("Netlify site {site} was locked to a deploy"),
-        _ => format!("Netlify site {site} was unlocked"),
-    };
     // A site locked, unlocked and locked again: each a new event.
     let dedup_key = format!(
         "{}/{name}/{}",
         text(deploy, "/id"),
         text(deploy, "/updated_at")
     );
-    Some((subject, dedup_key))
+    Some(dedup_key)
 }
 
 /// The string at `pointer` in `value`; empty when it is missing or not a

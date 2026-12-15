@@ -115,6 +115,8 @@ fn notification(kind: &str, status: Option<&str>) -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert_eq!(event.subject, "", "{event:?}");
+    assert_eq!(event.faq, [], "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -304,7 +306,7 @@ fn a_deploy_succeeded() {
         EventOut {
             name: "deploy.succeeded".into(),
             dedup_key: EVENT_ID.into(),
-            subject: "Render deploy succeeded for my-service".into(),
+            subject: String::new(),
             payload: serde_json::from_str(DEPLOY_ENDED).unwrap(),
             faq: Vec::new(),
         }
@@ -313,72 +315,44 @@ fn a_deploy_succeeded() {
 
 #[test]
 fn every_event_is_named_from_its_type_and_status() {
-    for (kind, status, name, subject) in [
-        (
-            "deploy_ended",
-            Some("failed"),
-            "deploy.failed",
-            "Render deploy failed for my-service",
-        ),
-        (
-            "build_ended",
-            Some("failed"),
-            "build.failed",
-            "Render build failed for my-service",
-        ),
-        (
-            "server_failed",
-            None,
-            "server.failed",
-            "Render server failed for my-service",
-        ),
-        (
-            "server_hardware_failure",
-            None,
-            "server.hardware_failed",
-            "Render server hardware failure for my-service",
-        ),
-        (
-            "service_suspended",
-            None,
-            "service.suspended",
-            "Render service suspended for my-service",
-        ),
-        (
-            "cron_job_run_ended",
-            Some("failed"),
-            "cron_job.failed",
-            "Render cron job run failed for my-service",
-        ),
+    for (kind, status, name) in [
+        ("deploy_ended", Some("failed"), "deploy.failed"),
+        ("build_ended", Some("failed"), "build.failed"),
+        ("server_failed", None, "server.failed"),
+        ("server_hardware_failure", None, "server.hardware_failed"),
+        ("service_suspended", None, "service.suspended"),
+        ("cron_job_run_ended", Some("failed"), "cron_job.failed"),
     ] {
         let event = one(handle(&delivery(notification(kind, status), &[])));
         assert_eq!(event.name, name);
-        assert_eq!(event.subject, subject);
         assert_eq!(event.dedup_key, EVENT_ID);
     }
 }
 
 #[test]
-fn a_notification_with_little_data_says_little() {
-    // No event id: keyed by webhook-id; no name: the service id.
+fn a_notification_without_an_event_id_is_keyed_by_its_webhook_id() {
+    // Sent as message `msg_2`, so the key is told from the event's id.
+    let sent_as = |body: &Value| {
+        let body = body.to_string();
+        let input = with_header(delivery(&body, &[]), "webhook-id", Some("msg_2"));
+        let signature = sign("msg_2", TIMESTAMP, body.as_bytes());
+        handle(&with_header(input, "webhook-signature", Some(&signature)))
+    };
     let body = json!({"type": "server_failed", "data": {"serviceId": SERVICE_ID}});
-    let event = one(handle(&delivery(body.to_string(), &[])));
-    assert_eq!(event.dedup_key, EVENT_ID);
+    let event = one(sent_as(&body));
     assert_eq!(
-        event.subject,
-        "Render server failed for srv-cukouhrtq21c73e9scng"
+        (event.name.as_str(), event.dedup_key.as_str()),
+        ("server.failed", "msg_2")
     );
     assert_eq!(event.payload, body);
-    // A name only.
-    let body = json!({"type": "server_failed", "data": {"serviceName": "api"}});
-    let event = one(handle(&delivery(body.to_string(), &[])));
-    assert_eq!(event.subject, "Render server failed for api");
     // Nothing at all, nulls included.
     let body = json!({"type": "service_suspended", "timestamp": null, "data": null});
-    let event = one(handle(&delivery(body.to_string(), &[])));
-    assert_eq!(event.subject, "Render service suspended");
+    let event = one(sent_as(&body));
+    assert_eq!(
+        (event.name.as_str(), event.dedup_key.as_str()),
+        ("service.suspended", "msg_2")
+    );
     assert_eq!(event.payload, body);
-    assert_eq!(event.faq, []);
 }
 
 #[test]

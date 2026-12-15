@@ -48,6 +48,7 @@ pub(crate) struct Project {
 pub(crate) struct Workflow {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: String,
+    /// Decoded for its type only: a wrongly typed one refuses the body.
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
     /// `success`, `failed`, `error`, `canceled` or `unauthorized`; not in
@@ -61,6 +62,7 @@ pub(crate) struct Workflow {
 pub(crate) struct Job {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: String,
+    /// Decoded for its type only: a wrongly typed one refuses the body.
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
     /// `success`, `failed`, `canceled` or `unauthorized`.
@@ -82,11 +84,6 @@ impl Pipeline {
     pub(crate) fn branch(&self) -> &str {
         or(&self.vcs.branch, &self.trigger_parameters.git.branch)
     }
-
-    /// The tag built; empty for a branch.
-    pub(crate) fn tag(&self) -> &str {
-        or(&self.vcs.tag, &self.trigger_parameters.git.tag)
-    }
 }
 
 /// `first`, else `second`.
@@ -99,6 +96,7 @@ fn or<'a>(first: &'a str, second: &'a str) -> &'a str {
 struct Vcs {
     #[serde(deserialize_with = "nullable")]
     branch: String,
+    /// Decoded for its type only: a wrongly typed one refuses the body.
     #[serde(deserialize_with = "nullable")]
     tag: String,
 }
@@ -115,6 +113,7 @@ struct TriggerParameters {
 struct Git {
     #[serde(deserialize_with = "nullable")]
     branch: String,
+    /// Decoded for its type only: a wrongly typed one refuses the body.
     #[serde(deserialize_with = "nullable")]
     tag: String,
 }

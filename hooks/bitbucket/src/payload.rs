@@ -65,6 +65,7 @@ pub(crate) struct Repository {
 pub(crate) struct Links {
     #[serde(rename = "self", deserialize_with = "nullable")]
     pub(crate) api: Href,
+    /// Not read: decoded so a wrongly typed value still turns the body away.
     #[serde(deserialize_with = "nullable")]
     pub(crate) commit: Href,
 }
@@ -120,6 +121,7 @@ pub(crate) struct Commit {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct CommitStatus {
+    /// Not read: decoded so a wrongly typed value still turns the body away.
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
     #[serde(deserialize_with = "nullable")]
@@ -130,24 +132,12 @@ pub(crate) struct CommitStatus {
     pub(crate) links: Links,
 }
 
-impl CommitStatus {
-    /// The commit's hash: the last segment of its API link, the only place
-    /// the payload names it.
-    pub(crate) fn commit(&self) -> &str {
-        self.links
-            .commit
-            .href
-            .rsplit('/')
-            .next()
-            .unwrap_or_default()
-    }
-}
-
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct PullRequest {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: u64,
+    /// Not read: decoded so a wrongly typed value still turns the body away.
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
     #[serde(deserialize_with = "nullable")]
@@ -203,6 +193,7 @@ where
 pub(crate) struct Issue {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: u64,
+    /// Not read: decoded so a wrongly typed value still turns the body away.
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
 }

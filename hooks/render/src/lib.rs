@@ -9,8 +9,8 @@
 //! failed, a service that became unavailable (a runtime error or a hardware
 //! failure), a service suspended, or a cron job run that failed. The
 //! event's payload is the notification exactly as Render sent it, for the
-//! routes' tools and workflows to read; the hook only names the event and
-//! gives it a subject. Render's notifications are thin (the event type, its
+//! routes' tools and workflows to read; the hook only names the event.
+//! Render's notifications are thin (the event type, its
 //! time, the event's id and its service): a route reads the rest with
 //! Render's Retrieve event endpoint. The event's id, signed with the body
 //! and the same on every retry, keeps a notification from firing twice. A
@@ -49,57 +49,39 @@ mod auth;
 mod payload;
 
 /// What the hook writes: Render's event type, the `status` it must have
-/// (empty: any), the event's name, its description and what the event's
-/// subject says happened.
-const EVENTS: [(&str, &str, &str, &str, &str); 7] = [
-    (
-        "deploy_ended",
-        "failed",
-        "deploy.failed",
-        "A deploy failed",
-        "deploy failed",
-    ),
+/// (empty: any), the event's name and its description.
+const EVENTS: [(&str, &str, &str, &str); 7] = [
+    ("deploy_ended", "failed", "deploy.failed", "A deploy failed"),
     (
         "deploy_ended",
         "succeeded",
         "deploy.succeeded",
         "A deploy succeeded",
-        "deploy succeeded",
     ),
-    (
-        "build_ended",
-        "failed",
-        "build.failed",
-        "A build failed",
-        "build failed",
-    ),
+    ("build_ended", "failed", "build.failed", "A build failed"),
     (
         "server_failed",
         "",
         "server.failed",
         "A service became unavailable, usually due to a runtime error",
-        "server failed",
     ),
     (
         "server_hardware_failure",
         "",
         "server.hardware_failed",
         "A service became unavailable due to a hardware failure",
-        "server hardware failure",
     ),
     (
         "service_suspended",
         "",
         "service.suspended",
         "A service was suspended",
-        "service suspended",
     ),
     (
         "cron_job_run_ended",
         "failed",
         "cron_job.failed",
         "A cron job run failed",
-        "cron job run failed",
     ),
 ];
 
@@ -127,7 +109,7 @@ pub fn manifest() -> Manifest {
         );
     EVENTS
         .iter()
-        .fold(manifest, |manifest, (_, _, name, description, _)| {
+        .fold(manifest, |manifest, (_, _, name, description)| {
             manifest.event(*name, *description)
         })
 }
@@ -147,7 +129,7 @@ pub fn handle(input: &HandleInput) -> Output {
         return Output::ignore("the body is not a Render webhook notification");
     };
     let d = &notification.data;
-    let Some((_, _, name, _, what)) = EVENTS.iter().find(|(kind, status, ..)| {
+    let Some((_, _, name, _)) = EVENTS.iter().find(|(kind, status, ..)| {
         *kind == notification.kind && (status.is_empty() || *status == d.status)
     }) else {
         // Another event type, or a status that writes nothing.
@@ -167,29 +149,7 @@ pub fn handle(input: &HandleInput) -> Output {
     } else {
         &d.id
     };
-    let subject = words(&["Render", what, "for", or(&d.service_name, &d.service_id)]);
-    Output::accept(vec![
-        EventOut::new(*name, body).subject(&subject).dedup_key(key),
-    ])
-}
-
-/// `value`, else `fallback` when it is empty.
-fn or<'a>(value: &'a str, fallback: &'a str) -> &'a str {
-    if value.is_empty() { fallback } else { value }
-}
-
-/// The words that are not empty, separated by spaces; a trailing `for`
-/// with nothing after it is dropped.
-fn words(words: &[&str]) -> String {
-    let mut words = words
-        .iter()
-        .filter(|word| !word.is_empty())
-        .copied()
-        .collect::<Vec<_>>();
-    if words.last() == Some(&"for") {
-        words.pop();
-    }
-    words.join(" ")
+    Output::accept(vec![EventOut::new(*name, body).dedup_key(key)])
 }
 
 #[cfg(test)]

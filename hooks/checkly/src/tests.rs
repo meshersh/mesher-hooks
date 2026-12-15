@@ -76,6 +76,8 @@ fn of_type(fixture: &str, alert_type: &str) -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert_eq!(event.subject, "");
+    assert_eq!(event.faq, []);
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -111,7 +113,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "checkly", "version": "2.0.0", "icon": null,
+            "abiVersion": 1, "name": "checkly", "version": "3.0.0", "icon": null,
             "description": "Checks: failed, degraded, recovered; SSL certificates about to expire. Checks the x-checkly-signature of a webhook alert channel.",
             "inputs": [
                 {"name": "secret", "label": "Webhook secret: the same value as the alert channel's Webhook secret", "type": "string", "secret": true, "required": true},
@@ -261,7 +263,7 @@ fn an_api_check_failed() {
         EventOut {
             name: "check.failed".into(),
             dedup_key: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/ALERT_FAILURE/0".into(),
-            subject: "Checkly failed: My API check".into(),
+            subject: String::new(),
             payload: parsed(API),
             faq: Vec::new(),
         }
@@ -277,7 +279,7 @@ fn a_browser_check_failed() {
         EventOut {
             name: "check.failed".into(),
             dedup_key: "c1a7f3e2-8b4d-4f6a-9e2c-7d5b3a1f0e98/ALERT_FAILURE/0".into(),
-            subject: "Checkly failed: Checkout flow".into(),
+            subject: String::new(),
             payload: parsed(BROWSER),
             faq: Vec::new(),
         }
@@ -297,7 +299,7 @@ fn a_heartbeat_failed() {
         EventOut {
             name: "check.failed".into(),
             dedup_key: "2d4f6a8c-0e1b-4c3d-9f5a-7b8c9d0e1f2a/ALERT_FAILURE/0".into(),
-            subject: "Checkly failed: Nightly backup".into(),
+            subject: String::new(),
             payload: parsed(HEARTBEAT),
             faq: Vec::new(),
         }
@@ -312,7 +314,7 @@ fn the_docs_heartbeat_example_fails_without_a_dedup_key() {
         EventOut {
             name: "check.failed".into(),
             dedup_key: String::new(),
-            subject: "Checkly failed: Nightly backup".into(),
+            subject: String::new(),
             payload: parsed(DOCS_HEARTBEAT),
             faq: Vec::new(),
         }
@@ -330,7 +332,7 @@ fn a_check_degraded() {
         EventOut {
             name: "check.degraded".into(),
             dedup_key: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/ALERT_DEGRADED/0".into(),
-            subject: "Checkly degraded: My API check".into(),
+            subject: String::new(),
             payload: parsed(&body),
             faq: Vec::new(),
         }
@@ -349,7 +351,7 @@ fn a_check_recovered_from_failing_or_degraded() {
             EventOut {
                 name: "check.recovered".into(),
                 dedup_key: format!("9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/{alert_type}/0"),
-                subject: "Checkly recovered: My API check".into(),
+                subject: String::new(),
                 payload: parsed(&body),
                 faq: Vec::new(),
             }
@@ -364,28 +366,11 @@ fn an_ssl_certificate_expiring() {
         EventOut {
             name: "certificate.expiring".into(),
             dedup_key: "3e5a7c9e-1f2b-4d6a-8c0e-2f4a6c8e0b1d/ALERT_SSL/0".into(),
-            subject: "Checkly: certificate for api.checklyhq.com expires in 14 days".into(),
+            subject: String::new(),
             payload: parsed(SSL),
             faq: Vec::new(),
         }
     );
-}
-
-#[test]
-fn an_ssl_alert_names_what_it_has() {
-    let no_days = changed(SSL, |body| body["sslDaysRemaining"] = json!(""));
-    let event = one(send(&no_days, &json!({})));
-    assert_eq!(
-        event.subject,
-        "Checkly: certificate for api.checklyhq.com expires"
-    );
-    let no_domain = changed(SSL, |body| {
-        body["sslDomain"] = json!("");
-        body["check"] = json!("");
-        body["title"] = json!("");
-    });
-    let event = one(send(&no_domain, &json!({})));
-    assert_eq!(event.subject, "Checkly certificate expiring: a check");
 }
 
 #[test]
@@ -402,7 +387,6 @@ fn reads_numbers_and_booleans_as_text() {
         event.dedup_key,
         "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/ALERT_FAILURE/0"
     );
-    assert_eq!(event.subject, "Checkly failed: a check");
     assert_eq!(event.payload, parsed(&body));
 }
 

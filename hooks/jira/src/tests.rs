@@ -92,6 +92,8 @@ fn one(output: &Output) -> &EventOut {
         "{} is not in the manifest",
         event.name
     );
+    assert_eq!(event.subject, "");
+    assert_eq!(event.faq, []);
     event
 }
 
@@ -198,7 +200,7 @@ fn issue_created() {
         &EventOut {
             name: ISSUE_CREATED.into(),
             dedup_key: "w-1".into(),
-            subject: "Jira issue ABC-7: Login fails".into(),
+            subject: String::new(),
             payload: parsed(&body),
             faq: Vec::new(),
         }
@@ -218,14 +220,14 @@ fn issue_updated_and_its_change_have_the_whole_body() {
             EventOut {
                 name: ISSUE_UPDATED.into(),
                 dedup_key: "w-1".into(),
-                subject: "Jira issue ABC-7: Login fails".into(),
+                subject: String::new(),
                 payload: parsed(&body),
                 faq: Vec::new(),
             },
             EventOut {
                 name: ISSUE_STATUS_CHANGED.into(),
                 dedup_key: format!("w-1/{ISSUE_STATUS_CHANGED}"),
-                subject: "Jira issue ABC-7 moved to In Progress: Login fails".into(),
+                subject: String::new(),
                 payload: parsed(&body),
                 faq: Vec::new(),
             },
@@ -243,7 +245,7 @@ fn comment_created() {
         &EventOut {
             name: COMMENT_CREATED.into(),
             dedup_key: "w-1".into(),
-            subject: "Jira issue ABC-7: Login fails".into(),
+            subject: String::new(),
             payload: parsed(&body),
             faq: Vec::new(),
         }
@@ -252,20 +254,7 @@ fn comment_created() {
     let output = handle(&webhook(&format!(
         r#"{{"webhookEvent":"comment_created","comment":{{"body":"","author":{{"accountId":"c-1"}}}},"issue":{{"key":"ABC-8","fields":{{"summary":"S",{MINE}}}}}}}"#
     )));
-    assert_eq!(one(&output).subject, "Jira issue ABC-8: S");
-}
-
-#[test]
-fn an_issue_without_a_key_has_no_subject() {
-    assert_eq!(subject(&Issue::default(), ""), "");
-}
-
-#[test]
-fn the_subject_names_the_issue_without_an_empty_summary() {
-    let output = handle(&webhook(&format!(
-        r#"{{"webhookEvent":"comment_created","comment":{{"body":"","author":{{"accountId":"c-1"}}}},"issue":{{"key":"ABC-9","fields":{{"summary":"  ",{MINE}}}}}}}"#
-    )));
-    assert_eq!(one(&output).subject, "Jira issue ABC-9");
+    assert_eq!(one(&output).name, COMMENT_CREATED);
 }
 
 #[test]
@@ -302,7 +291,7 @@ fn automation_sends_an_issue() {
         &EventOut {
             name: ISSUE_SENT.into(),
             dedup_key: "sent:ABC-7:0".into(),
-            subject: "Jira issue ABC-7: Login fails".into(),
+            subject: String::new(),
             payload: parsed(&body),
             faq: Vec::new(),
         }
@@ -503,7 +492,7 @@ fn issue_deleted() {
     let output = handle(&webhook(&body));
     let e = one(&output);
     assert_eq!(e.name, ISSUE_DELETED);
-    assert_eq!(e.subject, "Jira issue ABC-7: Login fails");
+    assert_eq!(e.dedup_key, "w-1");
     assert_eq!(e.payload, parsed(&body));
 }
 
@@ -519,7 +508,7 @@ fn comment_updated() {
     let output = handle(&webhook(&edited));
     let e = one(&output);
     assert_eq!(e.name, COMMENT_UPDATED);
-    assert_eq!(e.subject, "Jira issue ABC-1: S");
+    assert_eq!(e.dedup_key, "w-1");
     assert_eq!(e.payload, parsed(&edited));
     none(&handle(&with(
         webhook(&body(r#"{"accountId":"c-1"}"#)),
@@ -696,7 +685,7 @@ fn a_key_without_a_project() {
             r#"{{{ACTOR},"issue":{{"key":"-1","fields":{{{MINE},"project":{{"key":""}}}}}}}}"#
         ))
     };
-    assert_eq!(one(&handle(&input())).subject, "Jira issue -1");
+    assert_eq!(one(&handle(&input())).name, ISSUE_SENT);
     none(&handle(&with(input(), "projects", &["ABC"])));
 }
 
@@ -710,6 +699,9 @@ fn a_body_of_the_wrong_shape_is_not_json() {
         r#"{"timestamp":"1"}"#,
         r#"{"issue":{"fields":{"labels":"x"}}}"#,
         r#"{"changelog":{"items":[1]}}"#,
+        // Fields the hook does not use, still of the wrong type.
+        r#"{"issue":{"fields":{"summary":1}}}"#,
+        r#"{"user":{"displayName":1}}"#,
     ] {
         let output = handle(&automation(body));
         assert_eq!(
@@ -745,7 +737,7 @@ fn the_manifest_is_the_go_hooks_and_more() {
         json!({
             "abiVersion": 1,
             "name": "jira",
-            "version": "2.0.0",
+            "version": "3.0.0",
             "description": "Jira Cloud issues and comments, from an admin webhook (checks X-Hub-Signature) or an Automation rule's Send web request (checks a bearer token).",
             "inputs": [
                 {"name": "webhookSecret", "label": "Secret (the webhook's secret, or the rule's Authorization: Bearer token)", "type": "string", "secret": true, "required": true},
@@ -758,7 +750,7 @@ fn the_manifest_is_the_go_hooks_and_more() {
                 {"name": "commentKeywords", "label": "Comment keywords; a comment must contain one (empty is any comment)", "placeholder": "/agent", "type": "array", "items": "string"},
             ],
             "events": [
-                {"name": "jira.issue.sent", "description": "An Automation rule sent an issue, such as from a manual \"Send to AgentRQ\" action"},
+                {"name": "jira.issue.sent", "description": "An Automation rule sent an issue, such as from a manual \"Send web request\" action"},
                 {"name": "jira.issue.created", "description": "An issue was created"},
                 {"name": "jira.issue.updated", "description": "An issue was updated; the payload says what changed"},
                 {"name": "jira.issue.deleted", "description": "An issue was deleted"},
@@ -815,6 +807,10 @@ fn two(output: &Output) -> &EventOut {
     assert_eq!(names.len(), 2, "{output:?}");
     assert_eq!(names[0], ISSUE_UPDATED);
     assert_eq!(output.events[0].dedup_key, "w-1");
+    for event in &output.events {
+        assert_eq!(event.subject, "");
+        assert_eq!(event.faq, []);
+    }
     let event = &output.events[1];
     assert_eq!(event.payload, output.events[0].payload);
     assert!(manifest().events.iter().any(|e| e.name == event.name));
@@ -827,10 +823,6 @@ fn an_update_that_assigns() {
     let output = handle(&docs(ASSIGNED));
     let e = two(&output);
     assert_eq!(e.name, ISSUE_ASSIGNED);
-    assert_eq!(
-        e.subject,
-        "Jira issue JRA-20002 assigned to Mia Krystof: I feel the need for speed"
-    );
     assert_eq!(e.payload, parsed(ASSIGNED));
     // A raw value or id of another type than Jira's string fails nothing:
     // the Go hook never read them.
@@ -849,21 +841,14 @@ fn an_update_that_assigns() {
     let unassigned = ASSIGNED.replace(r#""to": "5b10ac8d82e05b22cc7d4ef5""#, r#""to": null"#);
     assert_ne!(unassigned, ASSIGNED);
     assert_eq!(handle(&docs(&unassigned)).events.len(), 1);
-    // An issue whose assignee has no name: the account id.
+    // An issue whose assignee has no name: still assigned, to the account id.
     let nameless = ASSIGNED.replace(r#""displayName": "Mia Krystof""#, r#""displayName": "  ""#);
     assert_ne!(nameless, ASSIGNED);
-    assert_eq!(
-        two(&handle(&docs(&nameless))).subject,
-        "Jira issue JRA-20002 assigned to 5b10ac8d82e05b22cc7d4ef5: I feel the need …"
-    );
-    // A name in `toString` is taken as it is.
+    assert_eq!(two(&handle(&docs(&nameless))).name, ISSUE_ASSIGNED);
+    // A name in `toString` is a new value too.
     let named = ASSIGNED.replace(r#""toString": null"#, r#""toString": "Mia K.""#);
     assert_ne!(named, ASSIGNED);
-    assert!(
-        two(&handle(&docs(&named)))
-            .subject
-            .contains("assigned to Mia K.:")
-    );
+    assert_eq!(two(&handle(&docs(&named))).name, ISSUE_ASSIGNED);
 }
 
 #[test]
@@ -871,10 +856,6 @@ fn an_update_that_moves() {
     let output = handle(&docs(STATUS));
     let e = two(&output);
     assert_eq!(e.name, ISSUE_STATUS_CHANGED);
-    assert_eq!(
-        e.subject,
-        "Jira issue JRA-20002 moved to In Progress: I feel the need for speed"
-    );
     assert_eq!(e.payload, parsed(STATUS));
 }
 
@@ -883,10 +864,6 @@ fn an_update_that_reprioritizes() {
     let output = handle(&docs(PRIORITY));
     let e = two(&output);
     assert_eq!(e.name, ISSUE_PRIORITY_CHANGED);
-    assert_eq!(
-        e.subject,
-        "Jira issue JRA-20002 set to priority Highest: I feel the need for speed"
-    );
     assert_eq!(e.payload, parsed(PRIORITY));
 }
 
@@ -895,14 +872,19 @@ fn an_update_writes_each_of_its_changes() {
     let output = handle(&webhook(&format!(
         r#"{{"webhookEvent":"jira:issue_updated",{ACTOR},"issue":{ISSUE},"changelog":{{"items":[{{"field":"Priority","toString":"Low"}},{{"field":"Assignee","toString":"Ada"}},{{"field":"status","toString":"Done"}},{{"field":"status","toString":"Closed"}}]}}}}"#
     )));
-    let subjects: Vec<&str> = output.events.iter().map(|e| e.subject.as_str()).collect();
+    // Each change once, however many items it has, with the update's key.
+    let events: Vec<(&str, &str)> = output
+        .events
+        .iter()
+        .map(|e| (e.name.as_str(), e.dedup_key.as_str()))
+        .collect();
     assert_eq!(
-        subjects,
+        events,
         [
-            "Jira issue ABC-7: Login fails",
-            "Jira issue ABC-7 assigned to Ada: Login fails",
-            "Jira issue ABC-7 moved to Done: Login fails",
-            "Jira issue ABC-7 set to priority Low: Login fails",
+            (ISSUE_UPDATED, "w-1"),
+            (ISSUE_ASSIGNED, "w-1/jira.issue.assigned"),
+            (ISSUE_STATUS_CHANGED, "w-1/jira.issue.status_changed"),
+            (ISSUE_PRIORITY_CHANGED, "w-1/jira.issue.priority_changed"),
         ]
     );
 }

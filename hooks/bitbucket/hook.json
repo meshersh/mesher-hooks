@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "bitbucket",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Bitbucket Cloud build statuses, pull requests and reviews, issues, comments, pushes and tags. Checks X-Hub-Signature.",
   "group": "software",
   "category": "developer-tools",

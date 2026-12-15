@@ -40,8 +40,7 @@ Any other call is accepted and writes nothing: a background task `CANCELED`, or 
 
 Each event's payload is the webhook call's body exactly as SonarQube Cloud sent it (the project,
 the quality gate and its conditions, the analysis time, the revision, the `sonar.analysis.*`
-properties, the background task, ...), for the routes' tools and workflows to read; its subject
-names the project. SonarQube Cloud sends no delivery id: an analysis's `taskId` is its key, the same
+properties, the background task, ...), for the routes' tools and workflows to read. SonarQube Cloud sends no delivery id: an analysis's `taskId` is its key, the same
 in every retry, as the docs say. A call for an issue update has no `taskId`, so its event has no
 key.
 

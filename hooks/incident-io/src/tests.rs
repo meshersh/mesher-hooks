@@ -9,7 +9,7 @@
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use hmac::{Hmac, KeyInit, Mac};
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 use sha2::Sha256;
 
@@ -103,7 +103,7 @@ fn changed(fixture: &str, change: impl FnOnce(&mut Value)) -> String {
 }
 
 /// The single event of an accepted request, which the manifest must
-/// declare, with `msg_1` as its dedup key.
+/// declare, with `msg_1` as its dedup key and no subject or FAQ.
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     assert_eq!(output.reason, "");
@@ -114,7 +114,8 @@ fn one(output: Output) -> EventOut {
         event.name
     );
     assert_eq!(event.dedup_key, "msg_1");
-    assert!(event.subject.chars().count() <= MAX_SUBJECT_LENGTH);
+    assert!(event.subject.is_empty(), "{event:?}");
+    assert!(event.faq.is_empty(), "{event:?}");
     event
 }
 
@@ -314,13 +315,13 @@ fn other_event_types_write_nothing() {
     }
 }
 
-/// The event `name` with `subject` of a delivery of `body`, whose payload
-/// is the webhook exactly as incident.io sent it.
-fn event(name: &str, subject: &str, body: &str) -> EventOut {
+/// The event `name` of a delivery of `body`, whose payload is the webhook
+/// exactly as incident.io sent it.
+fn event(name: &str, body: &str) -> EventOut {
     EventOut {
         name: name.into(),
         dedup_key: "msg_1".into(),
-        subject: subject.into(),
+        subject: String::new(),
         payload: serde_json::from_str(body).unwrap(),
         faq: Vec::new(),
     }
@@ -330,11 +331,7 @@ fn event(name: &str, subject: &str, body: &str) -> EventOut {
 fn an_incident_created() {
     assert_eq!(
         one(handle(&delivery(CREATED))),
-        event(
-            "incident.created",
-            "incident.io INC-123 created: Our database is sad",
-            CREATED
-        )
+        event("incident.created", CREATED)
     );
 }
 
@@ -348,7 +345,7 @@ fn an_incident_with_little_to_say() {
         },
     });
     let event = one(handle(&delivery(body.to_string())));
-    assert_eq!(event.subject, "incident.io 01X created");
+    assert_eq!(event.name, "incident.created");
     assert_eq!(event.payload, body);
 }
 
@@ -357,11 +354,7 @@ fn a_status_change() {
     // The example, as it is: from Closed to Closed, both triage.
     assert_eq!(
         one(handle(&delivery(STATUS_UPDATED))),
-        event(
-            "incident.status_changed",
-            "incident.io INC-123 status changed: Our database is sad",
-            STATUS_UPDATED
-        )
+        event("incident.status_changed", STATUS_UPDATED)
     );
 }
 
@@ -390,11 +383,7 @@ fn an_incident_moved_into_post_incident_or_closed_is_resolved() {
     });
     assert_eq!(
         one(handle(&delivery(&body))),
-        event(
-            "incident.resolved",
-            "incident.io INC-123 resolved: Our database is sad",
-            &body
-        )
+        event("incident.resolved", &body)
     );
 }
 
@@ -402,37 +391,25 @@ fn an_incident_moved_into_post_incident_or_closed_is_resolved() {
 fn a_follow_up() {
     assert_eq!(
         one(handle(&delivery(FOLLOW_UP))),
-        event(
-            "follow_up.created",
-            "incident.io follow-up: Cat is stuck in the tree",
-            FOLLOW_UP
-        )
+        event("follow_up.created", FOLLOW_UP)
     );
     let bare = json!({
         "event_type": "public_incident.follow_up_created_v2",
         "public_incident.follow_up_created_v2": {"title": null},
     });
     let event = one(handle(&delivery(bare.to_string())));
-    assert_eq!(event.subject, "incident.io follow-up");
+    assert_eq!(event.name, "follow_up.created");
 }
 
 #[test]
 fn private_resources_come_with_their_id_only() {
     assert_eq!(
         one(handle(&delivery(PRIVATE_CREATED))),
-        event(
-            "incident.created",
-            "incident.io private incident created",
-            PRIVATE_CREATED
-        )
+        event("incident.created", PRIVATE_CREATED)
     );
     assert_eq!(
         one(handle(&delivery(PRIVATE_FOLLOW_UP))),
-        event(
-            "follow_up.created",
-            "incident.io follow-up on a private incident",
-            PRIVATE_FOLLOW_UP
-        )
+        event("follow_up.created", PRIVATE_FOLLOW_UP)
     );
 }
 

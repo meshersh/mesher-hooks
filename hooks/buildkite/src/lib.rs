@@ -12,10 +12,8 @@
 //! and `job.failed` from `job.finished`
 //! (<https://buildkite.com/docs/apis/webhooks/pipelines/job-events.md>).
 //! The event's payload is the webhook exactly as Buildkite sent it, for the
-//! routes' tools and workflows to read; the hook only names the event and
-//! gives it a subject.
-//! Optional inputs narrow them by pipeline and branch. The same `.wasm` runs
-//! on mesher.sh and `AgentRQ`.
+//! routes' tools and workflows to read; the hook only names the event.
+//! Optional inputs narrow them by pipeline and branch.
 
 mod auth;
 mod glob;
@@ -25,7 +23,7 @@ use mesher_hook_sdk::{EventOut, HandleInput, Input, InputType, Manifest, Output,
 use serde::Deserialize;
 use serde_json::Value;
 
-use payload::{Build, Job, Pipeline, Webhook};
+use payload::{Build, Job, Webhook};
 
 /// What the hook is.
 #[must_use]
@@ -88,72 +86,39 @@ pub fn handle(input: &HandleInput) -> Output {
     // A ping, a build or job not finished, or one that needs nothing,
     // fires nothing.
     let event = match webhook.event.as_str() {
-        "build.finished" => finished(build, pipeline),
-        "job.finished" => webhook
-            .job
-            .as_ref()
-            .and_then(|job| job_failed(job, build, pipeline)),
+        "build.finished" => finished(build),
+        "job.finished" => webhook.job.as_ref().and_then(job_failed),
         _ => None,
     };
-    let Some((name, subject, key)) = event else {
+    let Some((name, key)) = event else {
         return Output::accept(Vec::new());
     };
-    Output::accept(vec![
-        EventOut::new(name, delivery)
-            .subject(&subject)
-            .dedup_key(key),
-    ])
+    Output::accept(vec![EventOut::new(name, delivery).dedup_key(key)])
 }
 
-/// The name, subject and key against duplicates of the event of a build
-/// that finished passed, failed or canceled. A build waiting on a block
-/// step also finishes, `blocked`, keeping its last state: it fires nothing.
-fn finished(build: &Build, pipeline: &Pipeline) -> Option<(&'static str, String, String)> {
+/// The name and key against duplicates of the event of a build that
+/// finished passed, failed or canceled. A build waiting on a block step also
+/// finishes, `blocked`, keeping its last state: it fires nothing.
+fn finished(build: &Build) -> Option<(&'static str, String)> {
     if build.blocked {
         return None;
     }
-    let (name, verb) = match build.state.as_str() {
-        "failed" => ("build.failed", "failed"),
-        "passed" => ("build.passed", "passed"),
-        "canceled" => ("build.canceled", "was canceled"),
+    let name = match build.state.as_str() {
+        "failed" => "build.failed",
+        "passed" => "build.passed",
+        "canceled" => "build.canceled",
         _ => return None,
     };
-    Some((
-        name,
-        format!(
-            "Buildkite {} #{} {verb} on {}",
-            pipeline.name, build.number, build.branch
-        ),
-        format!("build {} {}", build.id, build.state),
-    ))
+    Some((name, format!("build {} {}", build.id, build.state)))
 }
 
-/// The name, subject and key against duplicates of the event of a job that
-/// finished failed or timed out, unless its step lets it fail
-/// (`soft_failed`).
-fn job_failed(
-    job: &Job,
-    build: &Build,
-    pipeline: &Pipeline,
-) -> Option<(&'static str, String, String)> {
-    let verb = match job.state.as_str() {
-        "failed" => "failed",
-        "timed_out" => "timed out",
-        _ => return None,
-    };
-    if job.soft_failed {
+/// The name and key against duplicates of the event of a job that finished
+/// failed or timed out, unless its step lets it fail (`soft_failed`).
+fn job_failed(job: &Job) -> Option<(&'static str, String)> {
+    if !matches!(job.state.as_str(), "failed" | "timed_out") || job.soft_failed {
         return None;
     }
-    Some((
-        "job.failed",
-        format!(
-            "Buildkite {} #{}: {} {verb}",
-            pipeline.name,
-            build.number,
-            job.label()
-        ),
-        format!("job {} {}", job.id, job.state),
-    ))
+    Some(("job.failed", format!("job {} {}", job.id, job.state)))
 }
 
 /// Whether `name` matches one of `globs`; none watches everything.

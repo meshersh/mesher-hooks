@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "hcp-terraform",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "HCP Terraform and Terraform Enterprise runs that errored, were canceled, need attention or completed, and health assessments that found drift or failed checks. Checks X-TFE-Notification-Signature.",
   "group": "software",
   "category": "developer-tools",

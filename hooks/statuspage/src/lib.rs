@@ -21,7 +21,7 @@
 //! maintenance started or completed, and a component degraded or
 //! recovered. The event's payload is the notification exactly as
 //! Statuspage sent it, for the routes' tools and workflows to read; the
-//! hook only names the event and gives it a subject. Any other
+//! hook only names the event. Any other
 //! notification (a maintenance scheduled or verifying, a component put
 //! under maintenance, ...) is accepted and writes nothing.
 //!
@@ -115,14 +115,10 @@ pub fn handle(input: &HandleInput) -> Output {
             return Output::ignore("the body is neither a component nor an incident update");
         }
     };
-    let Some((name, subject, key)) = event else {
+    let Some((name, key)) = event else {
         return Output::accept(Vec::new());
     };
-    Output::accept(vec![
-        EventOut::new(name, notification)
-            .subject(&subject)
-            .dedup_key(key),
-    ])
+    Output::accept(vec![EventOut::new(name, notification).dedup_key(key)])
 }
 
 /// A webhook's body, as far as the hook reads it: a component update
@@ -152,6 +148,7 @@ struct ComponentUpdate {
 #[serde(default)]
 struct Component {
     id: String,
+    /// Not read: decoded so a name of the wrong type still refuses the body.
     name: String,
 }
 
@@ -160,6 +157,7 @@ struct Component {
 #[serde(default)]
 struct Incident {
     id: String,
+    /// Not read: decoded so a name of the wrong type still refuses the body.
     name: String,
     status: String,
     #[serde(rename = "incident_updates")]
@@ -173,11 +171,6 @@ struct IncidentUpdate {
     id: String,
     status: String,
     created_at: String,
-}
-
-/// `status` in words: `major_outage` is "major outage".
-fn words(status: &str) -> String {
-    status.replace('_', " ")
 }
 
 impl Incident {
@@ -204,22 +197,19 @@ impl Incident {
     }
 }
 
-/// The name, subject and dedup key of an event.
-type Found = (&'static str, String, String);
+/// The name and dedup key of an event.
+type Found = (&'static str, String);
 
 impl Body {
     /// The event for a component update, if its new status is one the hook
     /// reports.
     fn component_event(&self, update: &ComponentUpdate) -> Option<Found> {
-        let (name, verb) = if DEGRADED.contains(&update.new_status.as_str()) {
-            (
-                "component.degraded",
-                format!("is {}", words(&update.new_status)),
-            )
+        let name = if DEGRADED.contains(&update.new_status.as_str()) {
+            "component.degraded"
         } else if update.new_status == "operational"
             && DEGRADED.contains(&update.old_status.as_str())
         {
-            ("component.recovered", "is operational again".to_owned())
+            "component.recovered"
         } else {
             return None;
         };
@@ -228,53 +218,32 @@ impl Body {
         } else {
             &update.component_id
         };
-        let component = match self.component.name.trim() {
-            "" => id,
-            name => name,
-        };
         let key = if update.id.is_empty() {
             ["component", id, &update.created_at, &update.new_status].join("/")
         } else {
             format!("component_update/{}", update.id)
         };
-        Some((
-            name,
-            format!("Statuspage component {component} {verb}"),
-            key,
-        ))
+        Some((name, key))
     }
 }
 
 /// The event for an incident update, if its status is one the hook
 /// reports.
 fn incident_event(incident: &Incident) -> Option<Found> {
-    let (name, kind, verb) = match incident.status.as_str() {
-        "investigating" | "identified" | "monitoring" => (
-            "incident.updated",
-            "incident",
-            format!("updated: {}", incident.status),
-        ),
+    let name = match incident.status.as_str() {
+        "investigating" | "identified" | "monitoring" => "incident.updated",
         "resolved" | "in_progress" | "completed" if incident.already(&incident.newest_first()) => {
             return None;
         }
-        "resolved" => ("incident.resolved", "incident", "resolved".to_owned()),
-        "in_progress" => ("maintenance.started", "maintenance", "started".to_owned()),
-        "completed" => (
-            "maintenance.completed",
-            "maintenance",
-            "completed".to_owned(),
-        ),
+        "resolved" => "incident.resolved",
+        "in_progress" => "maintenance.started",
+        "completed" => "maintenance.completed",
         _ => return None,
     };
-    let title = incident.name.trim();
-    let mut subject = format!("Statuspage {kind} {verb}");
-    if !title.is_empty() {
-        subject.extend([": ", title]);
-    }
     let newest = incident.newest_first().first().copied();
     let newest_id = newest.map_or("", |update| update.id.as_str());
     let key = ["incident", &incident.id, &incident.status, newest_id].join("/");
-    Some((name, subject, key))
+    Some((name, key))
 }
 
 #[cfg(test)]

@@ -42,6 +42,8 @@ pub(crate) struct Release {
     pub(crate) id: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) status: String,
+    /// Read for its type only, as are `description` and a dyno's `name`:
+    /// a wrongly typed one refuses the body.
     pub(crate) version: Option<u64>,
     #[serde(deserialize_with = "nullable")]
     pub(crate) description: String,

@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Request, hmac_sha256_hex, subject};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -84,10 +84,13 @@ fn handled(event: &Value) -> Output {
     handle(&signed(&serde_json::to_vec(event).unwrap(), &json!({})))
 }
 
-/// The single event of an accepted request, which the manifest declares.
+/// The single event of an accepted request, which the manifest declares
+/// and which has no subject or FAQ.
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert!(event.subject.is_empty(), "{event:?}");
+    assert!(event.faq.is_empty(), "{event:?}");
     assert!(manifest().events.iter().any(|e| e.name == event.name));
     event
 }
@@ -161,7 +164,6 @@ fn takes_the_vector_of_stripes_own_library() {
     );
     let event = one(handle(&delivery(Some(header), body, &json!({}))));
     assert_eq!(event.name, "dispute.created");
-    assert_eq!(event.subject, "Stripe dispute opened");
     assert_eq!(event.dedup_key, "evt_test");
     assert_eq!(
         event.payload,
@@ -324,7 +326,7 @@ fn a_failed_payment() {
         EventOut {
             name: "payment.failed".into(),
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
-            subject: subject("Stripe payment failed: 20.00 USD, Your card has insufficient funds."),
+            subject: String::new(),
             payload: sent,
             faq: Vec::new(),
         }
@@ -355,25 +357,19 @@ fn an_invoice_that_could_not_be_paid() {
         EventOut {
             name: "invoice.payment_failed".into(),
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
-            subject: subject("Stripe invoice 1C9B2A3D-0001 payment failed: Jenny Rosen, 15.00 USD"),
+            subject: String::new(),
             payload: sent,
             faq: Vec::new(),
         }
     );
-    // The docs' draft as is: no number, so its id; the customer's email
-    // when it has no name.
+    // The docs' draft, with no customer name: its payment needs the
+    // customer to act.
     let draft = with(fixture("invoice"), &json!({"customer_name": null}));
     let event = one(handled(&stripe_event(
         "invoice.payment_action_required",
         draft,
     )));
     assert_eq!(event.name, "invoice.payment_action_required");
-    assert_eq!(
-        event.subject,
-        subject(
-            "Stripe invoice in_1MtHbELkdIwHu7ixl4OzzPMv payment needs the customer to act: jennyrosen@example.com, 0.00 USD"
-        )
-    );
 }
 
 #[test]
@@ -384,7 +380,7 @@ fn disputes_opened_and_closed() {
         EventOut {
             name: "dispute.created".into(),
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
-            subject: "Stripe dispute opened: 10.00 USD, general".into(),
+            subject: String::new(),
             payload: sent,
             faq: Vec::new(),
         }
@@ -392,10 +388,6 @@ fn disputes_opened_and_closed() {
     let lost = with(fixture("dispute"), &json!({"status": "lost"}));
     let event = one(handled(&stripe_event("charge.dispute.closed", lost)));
     assert_eq!(event.name, "dispute.closed");
-    assert_eq!(
-        event.subject,
-        "Stripe dispute closed (lost): 10.00 USD, general"
-    );
 }
 
 #[test]
@@ -409,7 +401,7 @@ fn an_early_fraud_warning() {
         EventOut {
             name: "fraud_warning.created".into(),
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
-            subject: "Stripe early fraud warning: misc, ch_1234".into(),
+            subject: String::new(),
             payload: sent,
             faq: Vec::new(),
         }
@@ -424,7 +416,7 @@ fn a_subscription_created_and_ended() {
         EventOut {
             name: "subscription.created".into(),
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
-            subject: "Stripe subscription created (active): sub_1MowQVLkdIwHu7ixeRlqHVzs".into(),
+            subject: String::new(),
             payload: sent,
             faq: Vec::new(),
         }
@@ -441,10 +433,6 @@ fn a_subscription_created_and_ended() {
         ended,
     )));
     assert_eq!(event.name, "subscription.canceled");
-    assert_eq!(
-        event.subject,
-        "Stripe subscription ended (canceled): sub_1MowQVLkdIwHu7ixeRlqHVzs"
-    );
 }
 
 #[test]
@@ -457,49 +445,7 @@ fn a_subscription_updated() {
     updated["data"]["previous_attributes"] = json!({"status": "active"});
     let event = one(handled(&updated));
     assert_eq!(event.name, "subscription.updated");
-    assert_eq!(
-        event.subject,
-        subject("Stripe subscription now past_due (was active): sub_1MowQVLkdIwHu7ixeRlqHVzs")
-    );
     assert_eq!(event.payload, updated);
-    let mut updated = event_of_cancel();
-    updated["data"]["previous_attributes"] =
-        json!({"cancel_at_period_end": false, "cancellation_details": {"reason": null}});
-    let event = one(handled(&updated));
-    assert_eq!(
-        event.subject,
-        subject(
-            "Stripe subscription updated (cancel_at_period_end, cancellation_details): sub_1MowQVLkdIwHu7ixeRlqHVzs"
-        )
-    );
-    // Nothing said about what changed.
-    let mut updated = stripe_event(
-        "customer.subscription.updated",
-        with(
-            fixture("subscription"),
-            &json!({"cancel_at": 1_709_164_800}),
-        ),
-    );
-    updated["data"]["previous_attributes"] = Value::Null;
-    let event = one(handled(&updated));
-    assert_eq!(
-        event.subject,
-        "Stripe subscription updated: sub_1MowQVLkdIwHu7ixeRlqHVzs"
-    );
-}
-
-/// A subscription set to cancel at the end of its period, updated.
-fn event_of_cancel() -> Value {
-    stripe_event(
-        "customer.subscription.updated",
-        with(
-            fixture("subscription"),
-            &json!({
-                "cancel_at_period_end": true,
-                "cancellation_details": {"comment": null, "feedback": null, "reason": "cancellation_requested"}
-            }),
-        ),
-    )
 }
 
 #[test]
@@ -513,66 +459,19 @@ fn a_trial_ending() {
         trial,
     )));
     assert_eq!(event.name, "subscription.trial_ending");
-    assert_eq!(
-        event.subject,
-        subject(
-            "Stripe subscription trial ends 2024-02-29 00:00:00 UTC: sub_1MowQVLkdIwHu7ixeRlqHVzs"
-        )
-    );
-    let event = one(handled(&stripe_event(
-        "customer.subscription.trial_will_end",
-        fixture("subscription"),
-    )));
-    assert_eq!(
-        event.subject,
-        "Stripe subscription trial ending: sub_1MowQVLkdIwHu7ixeRlqHVzs"
-    );
 }
 
 #[test]
-fn an_event_without_its_object_or_id_still_says_what_happened() {
+fn an_event_without_its_object_or_id_is_still_written() {
     let sent = json!({"object": "event", "type": "payment_intent.payment_failed"});
     assert_eq!(
         one(handled(&sent)),
         EventOut {
             name: "payment.failed".into(),
             dedup_key: String::new(),
-            subject: "Stripe payment failed".into(),
+            subject: String::new(),
             payload: sent,
             faq: Vec::new(),
         }
     );
-}
-
-#[test]
-fn amounts_are_in_the_currencys_units() {
-    let amount = |value: Value| money(&value, "amount");
-    assert_eq!(
-        amount(json!({"amount": 2000, "currency": "usd"})),
-        "20.00 USD"
-    );
-    assert_eq!(amount(json!({"amount": 5, "currency": "eur"})), "0.05 EUR");
-    assert_eq!(
-        amount(json!({"amount": -1099, "currency": "gbp"})),
-        "-10.99 GBP"
-    );
-    assert_eq!(amount(json!({"amount": 500, "currency": "jpy"})), "500 JPY");
-    assert_eq!(amount(json!({"amount": 500, "currency": "KRW"})), "500 KRW");
-    // UGX: a special case written with two decimals.
-    assert_eq!(
-        amount(json!({"amount": 500, "currency": "ugx"})),
-        "5.00 UGX"
-    );
-    assert_eq!(amount(json!({"amount": 500})), "5.00");
-    assert_eq!(
-        amount(
-            json!({"amount": 500, "currency": "jpy"})
-                .get("x")
-                .cloned()
-                .unwrap_or(json!({}))
-        ),
-        ""
-    );
-    assert_eq!(amount(json!({"amount": "500", "currency": "usd"})), "");
-    assert_eq!(first(&["", ""]), "");
 }

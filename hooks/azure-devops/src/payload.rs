@@ -27,11 +27,13 @@ pub(crate) struct Webhook {
 pub(crate) struct Build {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: u64,
+    /// Not read: decoded so a wrongly typed value still turns the body away.
     #[serde(rename = "buildNumber", deserialize_with = "nullable")]
     pub(crate) number: String,
     /// `succeeded`, `partiallySucceeded`, `failed` and others.
     #[serde(deserialize_with = "nullable")]
     pub(crate) result: String,
+    /// Not read: decoded so a wrongly typed value still turns the body away.
     #[serde(deserialize_with = "nullable")]
     pub(crate) definition: Named,
     #[serde(deserialize_with = "nullable")]
@@ -48,6 +50,7 @@ pub(crate) struct StageEvent {
     pub(crate) stage: Stage,
     #[serde(deserialize_with = "nullable")]
     pub(crate) run: Run,
+    /// Not read: decoded so a wrongly typed value still turns the body away.
     #[serde(deserialize_with = "nullable")]
     pub(crate) pipeline: Named,
 }
@@ -57,8 +60,10 @@ pub(crate) struct StageEvent {
 pub(crate) struct Stage {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: String,
+    /// Not read: decoded so a wrongly typed value still turns the body away.
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
+    /// Not read: decoded so a wrongly typed value still turns the body away.
     #[serde(deserialize_with = "nullable")]
     pub(crate) display_name: String,
     #[serde(deserialize_with = "nullable")]
@@ -72,6 +77,7 @@ pub(crate) struct Stage {
 pub(crate) struct Run {
     #[serde(deserialize_with = "nullable")]
     pub(crate) id: u64,
+    /// Not read: decoded so a wrongly typed value still turns the body away.
     #[serde(deserialize_with = "nullable")]
     pub(crate) name: String,
 }
@@ -85,6 +91,7 @@ pub(crate) struct PullRequest {
     pub(crate) repository: Repository,
     #[serde(rename = "pullRequestId", deserialize_with = "nullable")]
     pub(crate) id: u64,
+    /// Not read: decoded so a wrongly typed value still turns the body away.
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
 }

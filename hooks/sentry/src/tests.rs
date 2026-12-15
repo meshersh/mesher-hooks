@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -72,6 +72,9 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
+    // Only the name, the body and the key.
+    assert_eq!(event.subject, "");
+    assert_eq!(event.faq, []);
     event
 }
 
@@ -86,13 +89,13 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-/// The event `name` with `subject` and the dedup key `key`, and the
-/// delivery `body` as Sentry sent it as its payload.
-fn sent(name: &str, subject: &str, key: &str, body: &str) -> EventOut {
+/// The event `name` with the dedup key `key`, and the delivery `body` as
+/// Sentry sent it as its payload.
+fn sent(name: &str, key: &str, body: &str) -> EventOut {
     EventOut {
         name: name.into(),
         dedup_key: key.into(),
-        subject: subject.into(),
+        subject: String::new(),
         payload: serde_json::from_str(body).unwrap(),
         faq: Vec::new(),
     }
@@ -113,7 +116,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "sentry", "version": "2.0.0", "icon": null,
+            "abiVersion": 1, "name": "sentry", "version": "3.0.0", "icon": null,
             "description": "Issues, errors, issue, metric and activity alerts, comments and Seer runs. Checks Sentry-Hook-Signature.",
             "inputs": [
                 {"name": "clientSecret", "label": "Client secret of the Sentry integration", "type": "string", "secret": true, "fromProvider": true, "required": true},
@@ -204,12 +207,7 @@ fn issues() {
     let body = issue("created", "null");
     assert_eq!(
         one(handle(&delivery("issue", &body, &[]))),
-        sent(
-            "issue.created",
-            "Sentry PYTHON-Y: ZeroDivisionError: division by zero",
-            "r-1",
-            &body
-        )
+        sent("issue.created", "r-1", &body)
     );
 
     for action in ["resolved", "archived", "unresolved", "assigned"] {
@@ -218,15 +216,6 @@ fn issues() {
         assert_eq!(e.name, format!("issue.{action}"));
         assert_eq!(e.payload, serde_json::from_str::<Value>(&body).unwrap());
     }
-
-    let long = issue("created", "null").replacen(
-        "ZeroDivisionError: division by zero",
-        &"x".repeat(100),
-        1,
-    );
-    let subject = one(handle(&delivery("issue", long, &[]))).subject;
-    assert!(subject.starts_with("Sentry PYTHON-Y: xxx") && subject.ends_with('…'));
-    assert_eq!(subject.chars().count(), MAX_SUBJECT_LENGTH);
 
     let e = one(handle(&delivery("issue", issue("ignored", "null"), &[])));
     assert_eq!(e.name, "issue.archived");
@@ -267,12 +256,7 @@ fn errors() {
     );
     assert_eq!(
         one(handle(&delivery("error", &body, &[]))),
-        sent(
-            "error.created",
-            "Sentry error: ReferenceError: blooopy is not defined",
-            "r-1",
-            &body
-        )
+        sent("error.created", "r-1", &body)
     );
 
     one(handle(&delivery("error", &body, &["front-end"])));
@@ -301,12 +285,7 @@ fn issue_alerts() {
     );
     assert_eq!(
         one(handle(&delivery("event_alert", &body, &[]))),
-        sent(
-            "alert.triggered",
-            "Sentry alert Very Important Alert!: ReferenceError: blooopy is not defined",
-            "r-1",
-            &body
-        )
+        sent("alert.triggered", "r-1", &body)
     );
     none(&handle(&delivery("event_alert", &body, &["backend"])));
     none(&handle(&delivery(
@@ -314,13 +293,6 @@ fn issue_alerts() {
         r#"{"action":"triggered","data":{}}"#,
         &[],
     )));
-}
-
-#[test]
-fn an_alert_rule_is_one_line_in_the_subject() {
-    let body = r#"{"action":"triggered","data":{"event":{"title":"t"},"triggered_rule":"a\"b\n\u00a0😀"}}"#;
-    let e = one(handle(&delivery("event_alert", body, &[])));
-    assert_eq!(e.subject, "Sentry alert a\"b 😀: t");
 }
 
 fn metric_alert(action: &str) -> String {
@@ -335,12 +307,7 @@ fn metric_alerts() {
     let body = metric_alert("critical");
     assert_eq!(
         one(handle(&delivery("metric_alert", &body, &[]))),
-        sent(
-            "metric_alert.critical",
-            "Sentry metric alert critical: Too many errors",
-            "r-1",
-            &body
-        )
+        sent("metric_alert.critical", "r-1", &body)
     );
     for action in ["warning", "resolved"] {
         let e = one(handle(&delivery("metric_alert", metric_alert(action), &[])));
@@ -380,12 +347,7 @@ fn comments() {
     let body = comment("created");
     assert_eq!(
         one(handle(&delivery("comment", &body, &[]))),
-        sent(
-            "comment.created",
-            "Sentry comment on sentry issue 100",
-            "r-1",
-            &body
-        )
+        sent("comment.created", "r-1", &body)
     );
 
     none(&handle(&delivery("comment", comment("deleted"), &[])));
@@ -423,14 +385,17 @@ fn projects_are_read_as_go_reads_a_list_of_strings() {
 fn bodies_are_read_as_go_reads_them() {
     // Names in any case, ſ for s; a later key wins, and objects merge.
     let body = r#"{"ACTION":"created","Data":{"ISSUE":{"ſhortId":"S","title":"a","Title":"b","project":{"ſlug":"x"}},"issue":{"culprit":"c","İd":"1","web-url":"w"}}}"#;
-    let e = one(handle(&delivery("issue", body, &[])));
-    assert_eq!(e.subject, "Sentry S: b");
-    one(handle(&delivery("issue", body, &["x"])));
+    assert_eq!(
+        one(handle(&delivery("issue", body, &["x"]))).name,
+        "issue.created"
+    );
     // Keys of no field are skipped, however deep their values.
     let body =
         r#"{"action":"created","x":{"y":[1,{"z":"]}"}]},"data":{"error":{"title":"t","x":[[]]}}}"#;
-    let e = one(handle(&delivery("error", body, &[])));
-    assert_eq!(e.subject, "Sentry error: t");
+    assert_eq!(
+        one(handle(&delivery("error", body, &[]))).name,
+        "error.created"
+    );
     // null leaves a string as it was, and makes a pointer nil.
     none(&handle(&delivery(
         "issue",
@@ -438,30 +403,30 @@ fn bodies_are_read_as_go_reads_them() {
         &[],
     )));
     let body = r#"{"action":"created","action":null,"data":{"comment":"x","project_slug":"s","project_slug":null,"issue_id":"7"}}"#;
-    let e = one(handle(&delivery("comment", body, &[])));
-    assert_eq!(e.subject, "Sentry comment on s issue 7");
+    assert_eq!(
+        one(handle(&delivery("comment", body, &["s"]))).name,
+        "comment.created"
+    );
     none(&handle(&delivery(
         "comment",
         r#"{"action":"created","data":{"comment":"x","comment":null}}"#,
         &[],
     )));
-    // A number id as it is written; null empties an id.
-    let body = comment("created").replacen(r#""issue_id":100"#, r#""issue_id":1.5e3"#, 1);
-    let e = one(handle(&delivery("comment", body, &[])));
-    assert_eq!(e.subject, "Sentry comment on sentry issue 1.5e3");
+    // An id of any value fails nothing.
     let body = comment("created").replacen(
         r#""issue_id":100"#,
-        r#""issue_id":1.5e3,"Issue_id":"5","issue_id":null"#,
+        r#""issue_id":1.5e3,"Issue_id":"5","issue_id":null,"group_id":[]"#,
         1,
     );
-    let e = one(handle(&delivery("comment", body, &[])));
-    assert_eq!(e.subject, "Sentry comment on sentry issue");
-    // Bytes that are not UTF-8, and lone surrogates, are U+FFFD.
-    let body = b"{\"action\":\"created\",\"data\":{\"issue\":{\"title\":\"a\xffb\\ud800c\\udc00d\\ud800\\ud800\\udc00e\xe2\x82f\"}}}";
-    let e = one(handle(&delivery("issue", body, &[])));
     assert_eq!(
-        e.subject,
-        "Sentry : a\u{fffd}b\u{fffd}c\u{fffd}d\u{fffd}\u{10000}e\u{fffd}\u{fffd}f"
+        one(handle(&delivery("comment", body, &[]))).name,
+        "comment.created"
+    );
+    // Bytes that are not UTF-8, and lone surrogates, are U+FFFD: still JSON.
+    let body = b"{\"action\":\"created\",\"data\":{\"issue\":{\"title\":\"a\xffb\\ud800c\\udc00d\\ud800\\ud800\\udc00e\xe2\x82f\"}}}";
+    assert_eq!(
+        one(handle(&delivery("issue", body, &[]))).name,
+        "issue.created"
     );
     // A body of null is nothing; another value, or a value of the wrong
     // type, is not JSON.
@@ -476,6 +441,10 @@ fn bodies_are_read_as_go_reads_them() {
         r#"{"action":"created","data":{"issue":5}}"#,
         r#"{"action":"created","data":{"comment":"x","comment":5}}"#,
         r#"{"action":"created","data":{"issue":{"title":40}}}"#,
+        r#"{"action":"created","data":{"issue":{"shortId":[]}}}"#,
+        r#"{"action":"created","data":{"error":{"title":{}}}}"#,
+        r#"{"action":"created","data":{"triggered_rule":true}}"#,
+        r#"{"action":"created","data":{"metric_alert":{"alert_rule":{"name":7}}}}"#,
         r#"{"action":"created","data":{"metric_alert":{"alert_rule":{"projects":"a"}}}}"#,
         r#"{"action":"created","data":{"metric_alert":{"alert_rule":{"projects":["a",1]}}}}"#,
         "{\"action\":\"created\"}\u{ff}",
@@ -531,12 +500,12 @@ fn all(output: Output) -> Vec<EventOut> {
             "{} is not in the manifest",
             event.name
         );
+        // Only the name, the body and the key.
+        assert_eq!(event.subject, "");
+        assert_eq!(event.faq, []);
     }
     output.events
 }
-
-const ISSUE_TITLE: &str =
-    "Error generated with event_id: 495d375a-1df6-45c0-9890-34dae8e1b6a4(Priority: HIGH)";
 
 #[test]
 fn a_regression_is_also_unresolved() {
@@ -544,18 +513,8 @@ fn a_regression_is_also_unresolved() {
     assert_eq!(
         all(handle(&delivery("issue", REGRESSED, &[]))),
         [
-            sent(
-                "issue.unresolved",
-                &mesher_hook_sdk::subject(&format!("Sentry PYTHON-Y: {ISSUE_TITLE}")),
-                "r-1",
-                REGRESSED
-            ),
-            sent(
-                "issue.regressed",
-                &mesher_hook_sdk::subject(&format!("Sentry PYTHON-Y regressed: {ISSUE_TITLE}")),
-                "r-1/issue.regressed",
-                REGRESSED
-            ),
+            sent("issue.unresolved", "r-1", REGRESSED),
+            sent("issue.regressed", "r-1/issue.regressed", REGRESSED),
         ]
     );
     // Projects narrow both.
@@ -579,10 +538,7 @@ fn an_escalation_is_also_unresolved() {
     let events = all(handle(&delivery("issue", ESCALATING, &[])));
     let names: Vec<&str> = events.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(names, ["issue.unresolved", "issue.escalating"]);
-    assert_eq!(
-        events[1].subject,
-        mesher_hook_sdk::subject(&format!("Sentry PYTHON-Y escalating: {ISSUE_TITLE}"))
-    );
+    assert_eq!(events[1].dedup_key, "r-1/issue.escalating");
     assert_eq!(events[1].payload, events[0].payload);
     // Another substatus, or another action with this one, is only itself.
     let ongoing = ESCALATING.replace("\"escalating\"", "\"ongoing\"");
@@ -601,12 +557,7 @@ fn an_escalation_is_also_unresolved() {
 fn a_comment_edited() {
     assert_eq!(
         one(handle(&delivery("comment", COMMENT_UPDATED, &[]))),
-        sent(
-            "comment.updated",
-            "Sentry comment edited on sentry issue 100",
-            "r-1",
-            COMMENT_UPDATED
-        )
+        sent("comment.updated", "r-1", COMMENT_UPDATED)
     );
     none(&handle(&delivery("comment", COMMENT_UPDATED, &["web"])));
 }
@@ -615,12 +566,7 @@ fn a_comment_edited() {
 fn an_activity_alert() {
     assert_eq!(
         one(handle(&delivery("activity_alert", ACTIVITY, &[]))),
-        sent(
-            "activity_alert.triggered",
-            "Sentry ERROR-GEN-R seer_root_cause_completed: TypeError: you aren't my type",
-            "r-1",
-            ACTIVITY
-        )
+        sent("activity_alert.triggered", "r-1", ACTIVITY)
     );
     none(&handle(&delivery("activity_alert", ACTIVITY, &["web"])));
     one(handle(&delivery(
@@ -642,36 +588,16 @@ fn seer_runs() {
     // A Seer run names no project: a registration narrowed to some takes
     // none.
     none(&handle(&delivery("seer", ROOT_CAUSE, &["web"])));
-    for (body, name, subject) in [
-        (
-            ROOT_CAUSE,
-            "seer.root_cause_completed",
-            "Sentry Seer found the root cause of issue 1170820242",
-        ),
-        (
-            SOLUTION,
-            "seer.solution_completed",
-            "Sentry Seer proposed a fix for issue 1170820242",
-        ),
-        (
-            PR_CREATED,
-            "seer.pr_created",
-            "Sentry Seer opened pull requests for issue 1170820242",
-        ),
-        (
-            STOPPED,
-            "seer.stopped",
-            "Sentry Seer stopped early on issue 1170820242",
-        ),
-        (
-            ERRORED,
-            "seer.errored",
-            "Sentry Seer failed on issue 1170820242",
-        ),
+    for (body, name) in [
+        (ROOT_CAUSE, "seer.root_cause_completed"),
+        (SOLUTION, "seer.solution_completed"),
+        (PR_CREATED, "seer.pr_created"),
+        (STOPPED, "seer.stopped"),
+        (ERRORED, "seer.errored"),
     ] {
         assert_eq!(
             one(handle(&delivery("seer", body, &[]))),
-            sent(name, subject, "r-1", body)
+            sent(name, "r-1", body)
         );
     }
     // A completed step without its result says nothing.
@@ -723,13 +649,15 @@ fn unknown_fields_are_skipped() {
         "solution": {"x": 1, "steps": [{"x": 1}]},
         "stop": {"x": 1},
     }});
-    let e = one(handle(&delivery("activity_alert", body.to_string(), &[])));
-    assert_eq!(e.subject, "Sentry A-1 t:");
+    assert_eq!(
+        one(handle(&delivery("activity_alert", body.to_string(), &[]))).name,
+        "activity_alert.triggered"
+    );
     let mut seer = body;
     seer["action"] = json!("solution_completed");
     assert_eq!(
-        one(handle(&delivery("seer", seer.to_string(), &[]))).subject,
-        "Sentry Seer proposed a fix for issue"
+        one(handle(&delivery("seer", seer.to_string(), &[]))).name,
+        "seer.solution_completed"
     );
     seer["action"] = json!("stopped");
     one(handle(&delivery("seer", seer.to_string(), &[])));

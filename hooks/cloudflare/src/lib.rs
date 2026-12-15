@@ -16,8 +16,8 @@
 //! is documented for a few types only. The hook writes one event for six
 //! alert types ([`EVENTS`]); its payload is the notification exactly as
 //! Cloudflare sent it, for the routes' tools and workflows to read. The hook
-//! only names the event, gives it a subject from the notification's `text`,
-//! and a dedup key from `alert_correlation_id`, `alert_event` and `ts`. Any
+//! only names the event and gives it a dedup key from `alert_correlation_id`,
+//! `alert_event`, `ts` and a digest of `text`. Any
 //! other alert type, and the test message the destination's **Save and
 //! Test** sends (only `text`), is accepted and writes nothing.
 //!
@@ -57,43 +57,36 @@ pub const START: &str = "ALERT_STATE_EVENT_START";
 pub const END: &str = "ALERT_STATE_EVENT_END";
 
 /// The alert types the hook reads: Cloudflare's `alert_type`, the event it
-/// writes, what the subject calls it, and the notification's name in the
-/// dashboard.
-pub const EVENTS: [(&str, &str, &str, &str); 6] = [
+/// writes, and the notification's name in the dashboard.
+pub const EVENTS: [(&str, &str, &str); 6] = [
     (
         "health_check_status_notification",
         "health_check.changed",
-        "health check",
         "Health Checks status notification",
     ),
     (
         "http_alert_origin_error",
         "origin.error_rate_high",
-        "origin error rate",
         "Origin Error Rate Alert",
     ),
     (
         "load_balancing_health_alert",
         "load_balancer.health_changed",
-        "load balancing health",
         "Load Balancing Health Alert",
     ),
     (
         "tunnel_health_event",
         "tunnel.health_changed",
-        "tunnel health",
         "Tunnel Health Alert",
     ),
     (
         "pages_event_alert",
         "pages.project_updated",
-        "Pages project",
         "Project updates",
     ),
     (
         "incident_alert",
         "cloudflare.incident_updated",
-        "incident",
         "Incident Alerts",
     ),
 ];
@@ -150,14 +143,10 @@ pub fn handle(input: &HandleInput) -> Output {
         return Output::reject("the body is not JSON");
     };
     let alert = Alert::read(&body);
-    let Some(&(_, name, label, _)) = EVENTS.iter().find(|(kind, ..)| *kind == alert.kind) else {
+    let Some(&(_, name, _)) = EVENTS.iter().find(|(kind, ..)| *kind == alert.kind) else {
         return Output::accept(Vec::new());
     };
-    Output::accept(vec![
-        EventOut::new(name, body)
-            .subject(&alert.subject(label))
-            .dedup_key(alert.dedup_key()),
-    ])
+    Output::accept(vec![EventOut::new(name, body).dedup_key(alert.dedup_key())])
 }
 
 /// The field `name` of `body` as text: a string trimmed, a number written
@@ -188,16 +177,6 @@ impl Alert {
             correlation: text(body, "alert_correlation_id"),
             state: text(body, "alert_event"),
             ts: text(body, "ts"),
-        }
-    }
-
-    /// The subject of an alert the subject calls `label`.
-    fn subject(&self, label: &str) -> String {
-        let ended = if self.state == END { " ended" } else { "" };
-        if self.text.is_empty() {
-            format!("Cloudflare {label}{ended}")
-        } else {
-            format!("Cloudflare {label}{ended}: {}", self.text)
         }
     }
 

@@ -135,31 +135,9 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + day_of_era - 719_468
 }
 
-/// The UTC date and time of the Unix time `seconds`, as
-/// `2023-04-23 23:59:59 UTC` (Howard Hinnant's `civil_from_days`).
-pub(crate) fn utc(seconds: i64) -> String {
-    let (days, second) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let mp = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
-        second / 3600,
-        second % 3600 / 60,
-        second % 60
-    )
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{days_from_civil, digits, rfc3339_seconds, utc};
+    use super::{days_from_civil, digits, rfc3339_seconds};
 
     #[test]
     fn rfc3339_times_are_read() {
@@ -214,19 +192,5 @@ mod tests {
         assert_eq!(days_from_civil(1970, 1, 1), 0);
         assert_eq!(days_from_civil(2000, 3, 1), 11_017);
         assert_eq!(days_from_civil(1600, 1, 1), -135_140);
-    }
-
-    #[test]
-    fn unix_times_are_written_in_utc() {
-        assert_eq!(utc(0), "1970-01-01 00:00:00 UTC");
-        // The dispute example's `evidence_details.due_by`.
-        assert_eq!(utc(1_682_294_399), "2023-04-23 23:59:59 UTC");
-        assert_eq!(utc(1_709_164_800), "2024-02-29 00:00:00 UTC");
-        assert_eq!(utc(-1), "1969-12-31 23:59:59 UTC");
-        for seconds in [-86_400 * 400 * 366, 951_782_400, 4_102_444_800] {
-            let text = utc(seconds);
-            let rfc = format!("{}T{}Z", &text[..10], &text[11..19]);
-            assert_eq!(rfc3339_seconds(&rfc), Some(seconds), "{text}");
-        }
     }
 }

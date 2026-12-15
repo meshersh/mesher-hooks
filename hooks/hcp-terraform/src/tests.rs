@@ -11,7 +11,7 @@
 //! The docs give no signature example; the vector below is
 //! `printf '%s' '{"payload_version":1}' | openssl dgst -sha512 -hmac s3cret`.
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -90,7 +90,8 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
-    assert!(!event.subject.is_empty() && event.subject.chars().count() <= MAX_SUBJECT_LENGTH);
+    assert_eq!(event.subject, "", "{event:?}");
+    assert_eq!(event.faq, [], "{event:?}");
     assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     event
 }
@@ -218,7 +219,7 @@ fn a_canceled_run() {
         EventOut {
             name: "run.canceled".into(),
             dedup_key: "run/run-FwnENkvDnrpyFC7M/run:run_canceled/2019-01-25T18:37:04.000Z".into(),
-            subject: "HCP Terraform my-workspace: run was canceled".into(),
+            subject: String::new(),
             payload: parsed(RUN),
             faq: Vec::new(),
         }
@@ -270,7 +271,13 @@ fn runs_that_errored_need_attention_or_completed() {
         notification["run_status"] = json!(null);
     });
     let event = one(handle(&delivery(&bare, &[])));
-    assert_eq!(event.subject, "HCP Terraform my-workspace: run completed");
+    assert_eq!(
+        (event.name.as_str(), event.dedup_key.as_str()),
+        (
+            "run.completed",
+            "run/run-FwnENkvDnrpyFC7M/run:completed/2019-01-25T18:37:04.000Z"
+        )
+    );
     assert_eq!(event.payload, parsed(&bare));
 }
 
@@ -296,6 +303,7 @@ fn several_notifications_in_one_request() {
         let mut want = parsed(&body);
         want["notifications"] = json!([want["notifications"][index].clone()]);
         assert_eq!(event.payload, want);
+        assert_eq!(event.subject, "", "{event:?}");
     }
     let many = edit(RUN, |v| {
         v["notifications"] = json!(vec![v["notifications"][0].clone(); 40]);
@@ -319,7 +327,7 @@ fn drift_detected() {
         EventOut {
             name: "assessment.drifted".into(),
             dedup_key: "assessment/asmtres-vRVQxpqq64EA9V5a/assessment:drifted".into(),
-            subject: "HCP Terraform my-workspace: drift detected".into(),
+            subject: String::new(),
             payload: parsed(ASSESSMENT),
             faq: Vec::new(),
         }
@@ -334,18 +342,25 @@ fn checks_failed_or_an_assessment_failed() {
         v["details"]["new_assessment_result"]["checks_failed"] = json!(2);
     });
     let event = one(handle(&delivery(&checks, &[])));
-    assert_eq!(event.name, "assessment.check_failed");
-    assert_eq!(event.subject, "HCP Terraform my-workspace: checks failed");
+    assert_eq!(
+        (event.name.as_str(), event.dedup_key.as_str()),
+        (
+            "assessment.check_failed",
+            "assessment/asmtres-vRVQxpqq64EA9V5a/assessment:check_failure"
+        )
+    );
     assert_eq!(event.payload, parsed(&checks));
     let failed = edit(ASSESSMENT, |v| {
         v["trigger"] = json!("assessment:failed");
         v["message"] = json!("Health Assessment Failed");
     });
     let event = one(handle(&delivery(&failed, &[])));
-    assert_eq!(event.name, "assessment.failed");
     assert_eq!(
-        event.subject,
-        "HCP Terraform my-workspace: health assessment failed"
+        (event.name.as_str(), event.dedup_key.as_str()),
+        (
+            "assessment.failed",
+            "assessment/asmtres-vRVQxpqq64EA9V5a/assessment:failed"
+        )
     );
 }
 

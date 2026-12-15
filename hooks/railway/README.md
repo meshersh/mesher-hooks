@@ -64,5 +64,4 @@ Every other type (the other deployment statuses, `Automation.reported`) writes n
 | `Automation.failed` | `automation.failed` |
 
 Each event's payload is the webhook as Railway sent it (its `resource`, `details`, `severity`,
-`timestamp`, ...); its subject says what happened, to which service and environment, in which
-project.
+`timestamp`, ...).

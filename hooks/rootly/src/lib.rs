@@ -9,7 +9,7 @@
 //! writes one event for an incident created, updated, mitigated, resolved
 //! or cancelled, or an alert created. The event's payload is the delivery
 //! exactly as Rootly sent it, for the routes' tools and workflows to read;
-//! the hook only names the event and gives it a subject. The event's `id`,
+//! the hook only names the event. The event's `id`,
 //! signed with the body and the same on every retry, keeps a delivery sent
 //! twice from firing twice. A registration may take alerts of some urgencies only;
 //! anything else (retrospectives, pulses, workflow runs, any other event
@@ -85,35 +85,19 @@ pub fn handle(input: &HandleInput) -> Output {
     };
     let kind = webhook.event.kind.as_str();
     let picked = match kind.strip_prefix("incident.") {
-        Some(verb) if INCIDENT_VERBS.contains(&verb) => Some(incident(verb, &webhook.data)),
+        Some(verb) if INCIDENT_VERBS.contains(&verb) => Some(format!("incident.{verb}")),
         _ if kind == "alert.created" => alert(&webhook.data, &input.input_strs("urgencies")),
         // Another event type, or an alert of an urgency not watched.
         _ => None,
     };
-    let Some((name, subject)) = picked else {
+    let Some(name) = picked else {
         return Output::accept(Vec::new());
     };
-    Output::accept(vec![
-        EventOut::new(name, body)
-            .subject(&subject)
-            .dedup_key(webhook.event.id),
-    ])
+    Output::accept(vec![EventOut::new(name, body).dedup_key(webhook.event.id)])
 }
 
-/// The name and subject of an incident's `incident.<verb>`.
-fn incident(verb: &str, d: &Data) -> (String, String) {
-    let name = d
-        .sequential_id
-        .map_or_else(|| d.id.clone(), |number| format!("#{number}"));
-    (
-        format!("incident.{verb}"),
-        titled(&words(&["Rootly", &name, verb]), &d.title),
-    )
-}
-
-/// The name and subject of an alert created, unless its urgency is not
-/// watched.
-fn alert(d: &Data, urgencies: &[&str]) -> Option<(String, String)> {
+/// The name of an alert created, unless its urgency is not watched.
+fn alert(d: &Data, urgencies: &[&str]) -> Option<String> {
     let urgency = &d.alert_urgency.urgency;
     if !urgencies.is_empty()
         && !urgencies
@@ -122,29 +106,7 @@ fn alert(d: &Data, urgencies: &[&str]) -> Option<(String, String)> {
     {
         return None;
     }
-    Some((
-        "alert.created".to_owned(),
-        titled("Rootly alert", &d.summary),
-    ))
-}
-
-/// The words that are not empty, separated by spaces.
-fn words(words: &[&str]) -> String {
-    words
-        .iter()
-        .filter(|word| !word.is_empty())
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// `head`, then `: ` and `title` when there is one.
-fn titled(head: &str, title: &str) -> String {
-    if title.is_empty() {
-        head.to_owned()
-    } else {
-        format!("{head}: {title}")
-    }
+    Some("alert.created".to_owned())
 }
 
 #[cfg(test)]

@@ -69,8 +69,8 @@ with the secret, which the hook checks.
 | `ALERT_RECOVERY`, `ALERT_DEGRADED_RECOVERY` | `check.recovered` (its `alertType` says whether it recovered from failing or degraded) |
 | `ALERT_SSL` | `certificate.expiring` |
 
-The event's payload is the body the template rendered, as Checkly sent it, and its subject names
-the check (or the certificate's domain). Any other alert type is accepted and writes nothing. A
+The event's payload is the body the template rendered, as Checkly sent it. Any other alert type is
+accepted and writes nothing. A
 reminder (`IS_REMINDER` `true`) repeats the alert type of its alert; it writes nothing unless
 `reminders` is on. `CHECK_RESULT_ID`, `ALERT_TYPE` and `REMINDER_SEQUENCE` together identify one
 notification, and Checkly's retries resend them, so a retried request does not fire twice.

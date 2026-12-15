@@ -56,7 +56,8 @@ fn a_bearer_token_passes_the_body_on() {
     let event = &output.events[0];
     assert_eq!(event.payload, json!({ "n": 1 }));
     assert_eq!(event.dedup_key, "abc");
-    assert_eq!(event.faq[0].a, "application/json");
+    // The event carries its key, but no subject or faq.
+    assert_eq!((event.subject.as_str(), event.faq.len()), ("", 0));
 
     let output = handle(&input(
         json!({ "token": "s3cret", "header": "" }),
@@ -68,7 +69,6 @@ fn a_bearer_token_passes_the_body_on() {
         (event.payload.clone(), event.dedup_key.as_str()),
         (json!("plain"), "r-9")
     );
-    assert_eq!(event.faq, []);
 }
 
 #[test]

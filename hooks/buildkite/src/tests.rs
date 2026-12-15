@@ -14,7 +14,7 @@
 //! example signature header is not hex, so the signature vector below is
 //! `printf '%s' '1619071700.{"event":"ping"}' | openssl dgst -sha256 -hmac s3cret`.
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -117,7 +117,8 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
-    assert!(!event.subject.is_empty() && event.subject.chars().count() <= MAX_SUBJECT_LENGTH);
+    assert_eq!(event.subject, "", "{event:?}");
+    assert_eq!(event.faq, [], "{event:?}");
     assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     event
 }
@@ -259,7 +260,14 @@ fn a_body_not_json_or_of_another_shape() {
         &handle(&delivery("event=ping", &[])),
         "the body is not JSON",
     );
-    for body in [r#""text""#, r#"{"build": {"number": "two"}}"#] {
+    // Fields decoded only for their type count too.
+    for body in [
+        r#""text""#,
+        r#"{"build": {"number": "two"}}"#,
+        r#"{"pipeline": {"name": 1}}"#,
+        r#"{"job": {"name": 1}}"#,
+        r#"{"job": {"step_key": 1}}"#,
+    ] {
         let output = handle(&delivery(body, &[]));
         assert!(output.accept && output.events.is_empty(), "{output:?}");
         assert_eq!(
@@ -278,7 +286,7 @@ fn a_build_that_passed() {
         EventOut {
             name: "build.passed".into(),
             dedup_key: "build f62a1b4d-10f9-4790-bc1c-e2c3a0c80983 passed".into(),
-            subject: "Buildkite Great Pipeline #2 passed on main".into(),
+            subject: String::new(),
             payload: parsed(BUILD),
             faq: Vec::new(),
         }
@@ -294,7 +302,7 @@ fn a_build_that_failed_signed() {
         EventOut {
             name: "build.failed".into(),
             dedup_key: "build f62a1b4d-10f9-4790-bc1c-e2c3a0c80983 failed".into(),
-            subject: "Buildkite Great Pipeline #2 failed on main".into(),
+            subject: String::new(),
             payload: parsed(&body),
             faq: Vec::new(),
         }
@@ -309,10 +317,12 @@ fn a_build_that_was_canceled() {
         v["build"]["cancel_reason"] = json!("maximum_lifetime_reached");
     });
     let event = one(handle(&delivery(&body, &[])));
-    assert_eq!(event.name, "build.canceled");
     assert_eq!(
-        event.subject,
-        "Buildkite Great Pipeline #2 was canceled on main"
+        (event.name.as_str(), event.dedup_key.as_str()),
+        (
+            "build.canceled",
+            "build f62a1b4d-10f9-4790-bc1c-e2c3a0c80983 canceled"
+        )
     );
     assert_eq!(event.payload, parsed(&body));
 }
@@ -360,7 +370,7 @@ fn a_job_that_failed() {
         EventOut {
             name: "job.failed".into(),
             dedup_key: "job b63254c0-3271-4a98-8270-7cfbd6c2f14e failed".into(),
-            subject: "Buildkite Great Pipeline #2: RSpec failed".into(),
+            subject: String::new(),
             payload: parsed(&body),
             faq: Vec::new(),
         }
@@ -368,7 +378,7 @@ fn a_job_that_failed() {
 }
 
 #[test]
-fn a_job_that_timed_out_unnamed() {
+fn an_unnamed_job_that_timed_out_writes_job_failed() {
     let body = edit(JOB, |v| {
         v["job"]["state"] = json!("timed_out");
         v["job"]["exit_status"] = json!(null);
@@ -376,8 +386,11 @@ fn a_job_that_timed_out_unnamed() {
     });
     let event = one(handle(&delivery(&body, &[])));
     assert_eq!(
-        event.subject,
-        "Buildkite Great Pipeline #2: rspec timed out"
+        (event.name.as_str(), event.dedup_key.as_str()),
+        (
+            "job.failed",
+            "job b63254c0-3271-4a98-8270-7cfbd6c2f14e timed_out"
+        )
     );
 }
 

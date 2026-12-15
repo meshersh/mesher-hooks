@@ -33,22 +33,20 @@ Stripe signs each delivery in `Stripe-Signature`, and the hook checks it as
 
 ## Events
 
-| Stripe event type | Event | Subject says |
-| --- | --- | --- |
-| `payment_intent.payment_failed` | `payment.failed` | amount, error message |
-| `invoice.payment_failed` | `invoice.payment_failed` | invoice number, customer, amount due |
-| `invoice.payment_action_required` | `invoice.payment_action_required` | the same |
-| `charge.dispute.created` | `dispute.created` | amount, reason |
-| `charge.dispute.closed` | `dispute.closed` | the same, with the outcome (`won`, `lost`, `warning_closed`) |
-| `radar.early_fraud_warning.created` | `fraud_warning.created` | fraud type, charge |
-| `customer.subscription.created` | `subscription.created` | status, subscription |
-| `customer.subscription.updated` | `subscription.updated` | the status before and after, or the fields that changed (`data.previous_attributes`) |
-| `customer.subscription.deleted` | `subscription.canceled` | status |
-| `customer.subscription.trial_will_end` | `subscription.trial_ending` | when the trial ends |
+| Stripe event type | Event |
+| --- | --- |
+| `payment_intent.payment_failed` | `payment.failed` |
+| `invoice.payment_failed` | `invoice.payment_failed` |
+| `invoice.payment_action_required` | `invoice.payment_action_required` |
+| `charge.dispute.created` | `dispute.created` |
+| `charge.dispute.closed` | `dispute.closed` |
+| `radar.early_fraud_warning.created` | `fraud_warning.created` |
+| `customer.subscription.created` | `subscription.created` |
+| `customer.subscription.updated` | `subscription.updated` |
+| `customer.subscription.deleted` | `subscription.canceled` |
+| `customer.subscription.trial_will_end` | `subscription.trial_ending` |
 
 The payload is the whole Stripe event: whether it is live or sandbox (`livemode`), the connected
 account (`account`, Connect), its type and id, and its object under `data.object`. Any other type
 is accepted and writes nothing. Stripe may deliver an event more than once: its `id` is the dedup
-key. Amounts in a subject are written in the currency's units: Stripe sends them in minor units,
-two decimals unless the currency is one of
-[the zero-decimal ones](https://docs.stripe.com/currencies.md#zero-decimal).
+key.

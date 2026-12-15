@@ -15,10 +15,9 @@
 //!
 //! It writes one event, `image.pushed`, for each push. The event's payload
 //! is the body exactly as Docker Hub sent it, for the routes' tools and
-//! workflows to read; the hook only names the event and gives it a subject
-//! (the repository, the tag and who pushed it). A registration may watch
-//! some tags only. Docker Hub
-//! sends no delivery id: the dedup key is the repository, the tag and the
+//! workflows to read; the hook only names the event and gives it a dedup
+//! key. A registration may watch some tags only. Docker Hub sends no
+//! delivery id: the dedup key is the repository, the tag and the
 //! push time, so a push posted twice fires once; a push with no time, or
 //! whose key would be over 255 bytes, has none.
 //!
@@ -89,11 +88,9 @@ pub fn handle(input: &HandleInput) -> Output {
     if !tags.is_empty() && !tags.iter().any(|tag| glob::matches(tag.trim(), &push.tag)) {
         return Output::accept(Vec::new());
     }
-    let (subject, dedup_key) = body.pushed(push);
+    let dedup_key = body.dedup_key(push);
     Output::accept(vec![
-        EventOut::new("image.pushed", sent)
-            .subject(&subject)
-            .dedup_key(dedup_key),
+        EventOut::new("image.pushed", sent).dedup_key(dedup_key),
     ])
 }
 
@@ -110,6 +107,8 @@ struct Body {
 #[serde(default)]
 struct Push {
     pushed_at: Value,
+    /// Not read: decoded so a pusher that is not a string still refuses
+    /// the body.
     pusher: String,
     tag: String,
 }
@@ -145,29 +144,19 @@ impl Body {
         }
     }
 
-    /// The subject of the `image.pushed` event for `push`, and its dedup
-    /// key (empty when it has none).
-    fn pushed(&self, push: &Push) -> (String, String) {
+    /// The dedup key of the `image.pushed` event for `push` (empty when
+    /// it has none).
+    fn dedup_key(&self, push: &Push) -> String {
         let repository = self.repository();
-        let image = match (repository.as_str(), push.tag.as_str()) {
-            ("", "") => "an image".to_owned(),
-            ("", tag) => format!("tag {tag}"),
-            (repository, "") => repository.to_owned(),
-            (repository, tag) => format!("{repository}:{tag}"),
-        };
-        let mut subject = format!("Docker Hub: {image} pushed");
-        if !push.pusher.is_empty() {
-            subject.extend([" by ", &push.pusher]);
-        }
         let at = text(&push.pushed_at);
         // Without a push time two pushes of a tag would share a key; a
         // repository name (up to 255 characters) and a tag can make it too
         // long for the host.
         let key = [repository.as_str(), &push.tag, &at].join("/");
         if at.is_empty() || key.len() > MAX_DEDUP_KEY {
-            return (subject, String::new());
+            return String::new();
         }
-        (subject, key)
+        key
     }
 }
 

@@ -9,7 +9,7 @@
 //! [`ALERT_SIGNATURE`] is `openssl dgst -sha256 -hmac s3cret` of the alert
 //! fixture.
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -83,10 +83,13 @@ fn alert_with(status: &str) -> String {
     body.to_string()
 }
 
-/// The single event of an accepted request, which the manifest must declare.
+/// The single event of an accepted request, which the manifest must declare
+/// and which has no subject or FAQ.
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert!(event.subject.is_empty(), "{event:?}");
+    assert!(event.faq.is_empty(), "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -118,7 +121,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "firehydrant", "version": "2.0.0", "icon": null,
+            "abiVersion": 1, "name": "firehydrant", "version": "3.0.0", "icon": null,
             "description": "Incidents opened, moved to another milestone and resolved, and Signals alerts opened and resolved. Checks fh-signature.",
             "inputs": [
                 {
@@ -215,13 +218,11 @@ fn writes_a_resolved_incident_from_the_docs_example() {
         EventOut {
             name: "incident.resolved".into(),
             dedup_key: format!("incident/{INCIDENT_ID}/resolved"),
-            subject: "FireHydrant #602 resolved: Hark I hear an incident subscription webhook"
-                .into(),
+            subject: String::new(),
             payload: serde_json::from_str(INCIDENT).unwrap(),
             faq: Vec::new(),
         }
     );
-    assert!(out.subject.chars().count() <= MAX_SUBJECT_LENGTH);
 }
 
 #[test]
@@ -229,10 +230,6 @@ fn writes_an_incident_opened_once_at_either_starting_milestone() {
     for milestone in ["started", "acknowledged"] {
         let out = one(handle(&delivery(incident_at(milestone), &[])));
         assert_eq!(out.name, "incident.opened");
-        assert_eq!(
-            out.subject,
-            "FireHydrant #602 opened: Hark I hear an incident subscription webhook"
-        );
         // One key for both, so an incident opened from an alert and then
         // acknowledged is opened once.
         assert_eq!(out.dedup_key, format!("incident/{INCIDENT_ID}/opened"));
@@ -244,29 +241,19 @@ fn writes_any_other_milestone_once_per_milestone() {
     for milestone in ["mitigated", "closed", "my_custom_milestone"] {
         let out = one(handle(&delivery(incident_at(milestone), &[])));
         assert_eq!(out.name, "incident.milestone_changed");
-        // Cut to the subject's length.
-        assert_eq!(
-            out.subject,
-            mesher_hook_sdk::subject(&format!(
-                "FireHydrant #602 moved to {milestone}: Hark I hear an incident subscription webhook"
-            ))
-        );
-        assert!(
-            out.subject
-                .starts_with(&format!("FireHydrant #602 moved to {milestone}: Hark"))
-        );
         assert_eq!(out.dedup_key, format!("incident/{INCIDENT_ID}/{milestone}"));
     }
 }
 
 #[test]
-fn names_an_incident_with_no_number_or_name_by_its_id() {
+fn writes_an_incident_with_no_number_or_name_keyed_by_its_id() {
     let body = incident_with(|incident| {
         incident["number"] = Value::Null;
         incident["name"] = Value::Null;
     });
     let out = one(handle(&delivery(body, &[])));
-    assert_eq!(out.subject, format!("FireHydrant {INCIDENT_ID} resolved"));
+    assert_eq!(out.name, "incident.resolved");
+    assert_eq!(out.dedup_key, format!("incident/{INCIDENT_ID}/resolved"));
 }
 
 #[test]
@@ -301,7 +288,7 @@ fn writes_an_alert_opened_from_the_docs_example() {
         EventOut {
             name: "alert.opened".into(),
             dedup_key: format!("alert/{ALERT_ID}/opened"),
-            subject: "FireHydrant alert opened: This is the Summary/Title of the Alert".into(),
+            subject: String::new(),
             payload: serde_json::from_str(ALERT).unwrap(),
             faq: Vec::new(),
         }
@@ -321,7 +308,7 @@ fn writes_an_alert_resolved() {
         EventOut {
             name: "alert.resolved".into(),
             dedup_key: format!("alert/{ALERT_ID}/resolved"),
-            subject: "FireHydrant alert resolved".into(),
+            subject: String::new(),
             payload: body,
             faq: Vec::new(),
         }

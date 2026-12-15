@@ -6,16 +6,15 @@
 //! checks `X-Hub-Signature-256` against the registration's webhook secret
 //! and writes `ci.failed`, `ci.succeeded`, `pr.opened`, `pr.review_requested`,
 //! `pr.labeled`, `issue.opened`, `release.published`, `push` and
-//! `dependabot.alert`, as `AgentRQ`'s Go hook names them, and since 1.5.0
+//! `dependabot.alert`, as the Go hook it ports names them, and since 1.5.0
 //! `pr.merged`, `pr.closed`, `pr.approved`, `pr.changes_requested`,
 //! `pr.commented`, `issue.closed`, `issue.reopened`, `comment.created`,
 //! `deploy.succeeded`, `deploy.failed`, `tag.created` and `security.alert`
 //! (named as the GitLab and Bitbucket hooks name the same events). Each
 //! event's payload is the delivery's body exactly as GitHub sent it, for the
-//! routes' tools and workflows to read; the hook only names the event, gives
-//! it a subject, and keys it by `X-GitHub-Delivery`. Optional inputs narrow
-//! them by repository, branch, label and author. The same `.wasm` runs on
-//! mesher.sh and `AgentRQ`.
+//! routes' tools and workflows to read; the hook only names the event and
+//! keys it by `X-GitHub-Delivery`. Optional inputs narrow them by
+//! repository, branch, label and author.
 //!
 //! The events and the payload fields read are those of
 //! <https://docs.github.com/en/webhooks/webhook-events-and-payloads>, as
@@ -55,10 +54,10 @@ pub fn manifest() -> Manifest {
         .input(
             Input::array(
                 "repositories",
-                "Repositories, as globs such as agentrq/* (empty is all)",
+                "Repositories, as globs such as meshersh/* (empty is all)",
                 InputType::String,
             )
-            .placeholder("agentrq/agentrq"),
+            .placeholder("meshersh/mesher"),
         )
         .input(
             Input::array(
@@ -156,14 +155,10 @@ pub fn handle(input: &HandleInput) -> Output {
     let delivery = request.header("x-github-delivery").unwrap_or_default();
     // A ping, an action of no interest, or a branch, label or author not
     // watched, fires nothing.
-    let Some((name, subject)) = event(kind, &payload, body.get("alert"), &filters) else {
+    let Some(name) = event(kind, &payload, body.get("alert"), &filters) else {
         return Output::accept(Vec::new());
     };
-    Output::accept(vec![
-        EventOut::new(name, body)
-            .subject(&subject)
-            .dedup_key(delivery),
-    ])
+    Output::accept(vec![EventOut::new(name, body).dedup_key(delivery)])
 }
 
 /// The registration's inputs that narrow what fires.
@@ -181,93 +176,61 @@ impl Filters<'_> {
     }
 }
 
-/// The name and subject of the event a delivery of the kind `kind` stands
-/// for, if any; `alert` is the delivery's `alert`, read once the event says
-/// which kind of alert it is.
+/// The name of the event a delivery of the kind `kind` stands for, if any.
+///
+/// `alert` is the delivery's `alert`, read once the event says which kind
+/// of alert it is: one that does not read as that kind fires nothing.
 fn event(
     kind: &str,
     p: &Payload,
     alert: Option<&Value>,
     filters: &Filters<'_>,
-) -> Option<(&'static str, String)> {
-    let repo = p.repository.full_name.as_str();
+) -> Option<&'static str> {
     match (kind, p.action.as_str()) {
         ("workflow_run", "completed") => workflow_run(p.workflow_run.as_ref()?, filters),
         ("pull_request", "opened" | "review_requested") => {
             pull_request(p, p.pull_request.as_ref()?, filters)
         }
         ("pull_request", "labeled") => labeled(p, p.pull_request.as_ref()?, filters),
-        ("issues", "opened") => Some(("issue.opened", issue_subject(p.issue.as_ref()?))),
-        ("release", "published") => Some((
-            "release.published",
-            format!("GitHub release {}", p.release.as_ref()?.tag_name),
-        )),
-        ("push", _) => push(repo, p, filters),
+        ("issues", "opened") => p.issue.as_ref().map(|_| "issue.opened"),
+        ("release", "published") => p.release.as_ref().map(|_| "release.published"),
+        ("push", _) => push(p, filters),
         ("dependabot_alert", "created" | "reopened" | "auto_reopened" | "reintroduced") => {
-            let alert: Alert = read(alert?)?;
-            Some((
-                "dependabot.alert",
-                format!("GH D#{}: {}", alert.number, alert.security_advisory.summary),
-            ))
+            read::<Alert>(alert?).map(|_| "dependabot.alert")
         }
         ("pull_request", "closed") => closed(p.pull_request.as_ref()?, filters),
         ("pull_request_review", "submitted") => review(p, filters),
         ("pull_request_review_comment", "created") => review_comment(p, filters),
         ("issue_comment", "created") => issue_comment(p, filters),
-        ("issues", "closed") => Some(("issue.closed", issue_subject(p.issue.as_ref()?))),
-        ("issues", "reopened") => Some(("issue.reopened", issue_subject(p.issue.as_ref()?))),
-        ("deployment_status", "created") => deployment(repo, p),
-        ("create", _) if p.ref_type == "tag" => {
-            Some(("tag.created", format!("GitHub tag {} in {repo}", p.r#ref)))
-        }
+        ("issues", "closed") => p.issue.as_ref().map(|_| "issue.closed"),
+        ("issues", "reopened") => p.issue.as_ref().map(|_| "issue.reopened"),
+        ("deployment_status", "created") => deployment(p),
+        ("create", _) if p.ref_type == "tag" => Some("tag.created"),
         ("code_scanning_alert", "created" | "reopened" | "reopened_by_user") => {
-            let alert: CodeScanningAlert = read(alert?)?;
-            let rule = &alert.rule;
-            let summary = if rule.description.is_empty() {
-                &rule.id
-            } else {
-                &rule.description
-            };
-            Some((
-                "security.alert",
-                format!("GH C#{}: {summary}", alert.number),
-            ))
+            read::<CodeScanningAlert>(alert?).map(|_| "security.alert")
         }
         // The payload names the kind of secret, never the secret.
         ("secret_scanning_alert", "created" | "reopened" | "publicly_leaked") => {
-            let alert: SecretScanningAlert = read(alert?)?;
-            Some((
-                "security.alert",
-                format!("GH S#{}: {}", alert.number, alert.secret_type_display_name),
-            ))
+            read::<SecretScanningAlert>(alert?).map(|_| "security.alert")
         }
         _ => None,
     }
 }
 
 /// A finished workflow run that failed, timed out or succeeded.
-fn workflow_run(run: &WorkflowRun, filters: &Filters<'_>) -> Option<(&'static str, String)> {
+fn workflow_run(run: &WorkflowRun, filters: &Filters<'_>) -> Option<&'static str> {
     if !watched(&run.head_branch, &filters.branches) {
         return None;
     }
-    let (name, verb) = match run.conclusion.as_str() {
-        "failure" => ("ci.failed", "failed"),
-        "timed_out" => ("ci.failed", "timed out"),
-        "success" => ("ci.succeeded", "succeeded"),
-        _ => return None,
-    };
-    Some((
-        name,
-        format!("CI {verb} on {}: {}", run.head_branch, run.name),
-    ))
+    match run.conclusion.as_str() {
+        "failure" | "timed_out" => Some("ci.failed"),
+        "success" => Some("ci.succeeded"),
+        _ => None,
+    }
 }
 
 /// A pull request opened, or one a review was asked on.
-fn pull_request(
-    p: &Payload,
-    pr: &PullRequest,
-    filters: &Filters<'_>,
-) -> Option<(&'static str, String)> {
+fn pull_request(p: &Payload, pr: &PullRequest, filters: &Filters<'_>) -> Option<&'static str> {
     if !watched(&pr.base.r#ref, &filters.branches) {
         return None;
     }
@@ -276,42 +239,41 @@ fn pull_request(
     } else {
         "pr.opened"
     };
-    Some((name, pr_subject(pr)))
+    Some(name)
 }
 
 /// A label added to a pull request, when its label and author are watched.
-fn labeled(p: &Payload, pr: &PullRequest, filters: &Filters<'_>) -> Option<(&'static str, String)> {
+fn labeled(p: &Payload, pr: &PullRequest, filters: &Filters<'_>) -> Option<&'static str> {
     if !watched(&pr.base.r#ref, &filters.branches)
         || !any_or_fold(&filters.labels, &p.label.name)
         || !any_or_fold(&filters.authors, &pr.user.login)
     {
         return None;
     }
-    Some(("pr.labeled", pr_subject(pr)))
+    Some("pr.labeled")
 }
 
 /// Commits pushed to a watched branch.
-fn push(repo: &str, p: &Payload, filters: &Filters<'_>) -> Option<(&'static str, String)> {
+fn push(p: &Payload, filters: &Filters<'_>) -> Option<&'static str> {
     let branch = p.r#ref.strip_prefix("refs/heads/")?;
     if p.commits.is_empty() || !watched(branch, &filters.branches) {
         return None;
     }
-    Some(("push", format!("Push to {branch} in {repo}")))
+    Some("push")
 }
 
 /// A pull request closed: merged, or closed without merging.
-fn closed(pr: &PullRequest, filters: &Filters<'_>) -> Option<(&'static str, String)> {
+fn closed(pr: &PullRequest, filters: &Filters<'_>) -> Option<&'static str> {
     if !filters.pull_request(pr) {
         return None;
     }
-    let name = if pr.merged { "pr.merged" } else { "pr.closed" };
-    Some((name, pr_subject(pr)))
+    Some(if pr.merged { "pr.merged" } else { "pr.closed" })
 }
 
 /// A review that approved or requested changes, or one that only comments
 /// with a summary. A comment review without one is a single line comment:
 /// it comes as `pull_request_review_comment`, its own event.
-fn review(p: &Payload, filters: &Filters<'_>) -> Option<(&'static str, String)> {
+fn review(p: &Payload, filters: &Filters<'_>) -> Option<&'static str> {
     let (pr, review) = (p.pull_request.as_ref()?, p.review.as_ref()?);
     // `review.state` is lowercase in webhooks (the enum of
     // `pull_request_review.dismissed`); the REST API spells it in capitals.
@@ -324,61 +286,44 @@ fn review(p: &Payload, filters: &Filters<'_>) -> Option<(&'static str, String)> 
     if !filters.pull_request(pr) {
         return None;
     }
-    Some((name, pr_subject(pr)))
+    Some(name)
 }
 
 /// A comment on a line of a pull request's diff.
-fn review_comment(p: &Payload, filters: &Filters<'_>) -> Option<(&'static str, String)> {
+fn review_comment(p: &Payload, filters: &Filters<'_>) -> Option<&'static str> {
     let pr = p.pull_request.as_ref()?;
     p.comment?;
     if !filters.pull_request(pr) {
         return None;
     }
-    Some(("pr.commented", pr_subject(pr)))
+    Some("pr.commented")
 }
 
 /// A comment in an issue's or a pull request's conversation: both come as
 /// `issue_comment`, a pull request's with `issue.pull_request`. Its payload
 /// names no branch.
-fn issue_comment(p: &Payload, filters: &Filters<'_>) -> Option<(&'static str, String)> {
+fn issue_comment(p: &Payload, filters: &Filters<'_>) -> Option<&'static str> {
     let issue = p.issue.as_ref()?;
     p.comment?;
     if issue.pull_request.is_none() {
-        return Some(("comment.created", issue_subject(issue)));
+        return Some("comment.created");
     }
     if !any_or_fold(&filters.authors, &issue.user.login) {
         return None;
     }
-    Some((
-        "pr.commented",
-        format!("GH P#{}: {}", issue.number, issue.title),
-    ))
+    Some("pr.commented")
 }
 
 /// A deployment status that succeeded, failed or errored; `pending` and
 /// the rest fire nothing.
-fn deployment(repo: &str, p: &Payload) -> Option<(&'static str, String)> {
-    let (deployment, status) = (p.deployment.as_ref()?, p.deployment_status.as_ref()?);
-    let (name, verb) = match status.state.as_str() {
-        "success" => ("deploy.succeeded", "succeeded"),
-        "failure" => ("deploy.failed", "failed"),
-        "error" => ("deploy.failed", "errored"),
-        _ => return None,
-    };
-    let environment = if status.environment.is_empty() {
-        &deployment.environment
-    } else {
-        &status.environment
-    };
-    Some((name, format!("Deploy {verb} to {environment} in {repo}")))
-}
-
-fn pr_subject(pr: &PullRequest) -> String {
-    format!("GH P#{}: {}", pr.number, pr.title)
-}
-
-fn issue_subject(issue: &Issue) -> String {
-    format!("GH I#{}: {}", issue.number, issue.title)
+fn deployment(p: &Payload) -> Option<&'static str> {
+    // A status without its deployment fires nothing.
+    p.deployment.as_ref()?;
+    match p.deployment_status.as_ref()?.state.as_str() {
+        "success" => Some("deploy.succeeded"),
+        "failure" | "error" => Some("deploy.failed"),
+        _ => None,
+    }
 }
 
 /// `value` as `T`.
@@ -460,6 +405,7 @@ struct Named {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct WorkflowRun {
+    /// Not read: decoded so a wrongly typed value still fires nothing.
     #[serde(deserialize_with = "nullable")]
     name: String,
     #[serde(deserialize_with = "nullable")]
@@ -471,6 +417,8 @@ struct WorkflowRun {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct PullRequest {
+    /// Not read, nor the title: decoded so a wrongly typed value still
+    /// fires nothing.
     #[serde(deserialize_with = "nullable")]
     number: i64,
     #[serde(deserialize_with = "nullable")]
@@ -493,6 +441,8 @@ struct GitRef {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Issue {
+    /// Not read, nor the title: decoded so a wrongly typed value still
+    /// fires nothing.
     #[serde(deserialize_with = "nullable")]
     number: i64,
     #[serde(deserialize_with = "nullable")]
@@ -515,6 +465,7 @@ struct Review {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Deployment {
+    /// Not read: decoded so a wrongly typed value still fires nothing.
     #[serde(deserialize_with = "nullable")]
     environment: String,
 }
@@ -524,10 +475,13 @@ struct Deployment {
 struct DeploymentStatus {
     #[serde(deserialize_with = "nullable")]
     state: String,
+    /// Not read: decoded so a wrongly typed value still fires nothing.
     #[serde(deserialize_with = "nullable")]
     environment: String,
 }
 
+/// A code scanning alert, decoded only to check its shape: one whose fields
+/// are wrongly typed fires nothing.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct CodeScanningAlert {
@@ -546,6 +500,8 @@ struct Rule {
     description: String,
 }
 
+/// A secret scanning alert, decoded only to check its shape, as
+/// [`CodeScanningAlert`].
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct SecretScanningAlert {
@@ -558,11 +514,13 @@ struct SecretScanningAlert {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Release {
+    /// Not read: decoded so a wrongly typed value still fires nothing.
     #[serde(deserialize_with = "nullable")]
     tag_name: String,
 }
 
-/// A Dependabot alert.
+/// A Dependabot alert, decoded only to check its shape, as
+/// [`CodeScanningAlert`].
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Alert {

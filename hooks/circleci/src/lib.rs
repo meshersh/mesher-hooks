@@ -10,10 +10,8 @@
 //! `workflow-completed`, and `job.failed` from `job-completed`
 //! (<https://circleci.com/docs/reference/outbound-webhooks-reference/>).
 //! The event's payload is the webhook exactly as CircleCI sent it, for the
-//! routes' tools and workflows to read; the hook only names the event and
-//! gives it a subject.
-//! Optional inputs narrow them by project and branch. The same `.wasm` runs
-//! on mesher.sh and `AgentRQ`.
+//! routes' tools and workflows to read; the hook only names the event.
+//! Optional inputs narrow them by project and branch.
 
 mod auth;
 mod glob;
@@ -91,55 +89,36 @@ pub fn handle(input: &HandleInput) -> Output {
         "job-completed" => body.job.as_ref().and_then(|job| job_failed(job, &body)),
         _ => None,
     };
-    let Some((name, subject, key)) = event else {
+    let Some((name, key)) = event else {
         return Output::accept(Vec::new());
     };
-    Output::accept(vec![
-        EventOut::new(name, delivery)
-            .subject(&subject)
-            .dedup_key(key),
-    ])
+    Output::accept(vec![EventOut::new(name, delivery).dedup_key(key)])
 }
 
-/// The name, subject and key against duplicates of the event of a workflow
-/// that completed failed, successfully, with an error or canceled.
-fn workflow_completed(body: &Body) -> Option<(&'static str, String, String)> {
+/// The name and key against duplicates of the event of a workflow that
+/// completed failed, successfully, with an error or canceled.
+fn workflow_completed(body: &Body) -> Option<(&'static str, String)> {
     let workflow = &body.workflow;
-    let (name, verb) = match workflow.status.as_str() {
-        "failed" => ("workflow.failed", "failed"),
-        "success" => ("workflow.succeeded", "succeeded"),
-        "error" => ("workflow.errored", "errored"),
-        "canceled" => ("workflow.canceled", "was canceled"),
+    let name = match workflow.status.as_str() {
+        "failed" => "workflow.failed",
+        "success" => "workflow.succeeded",
+        "error" => "workflow.errored",
+        "canceled" => "workflow.canceled",
         _ => return None,
     };
     Some((
         name,
-        format!(
-            "CircleCI {} {} {verb}{}",
-            body.project.name,
-            workflow.name,
-            on(body)
-        ),
         dedup_key(body, "workflow", &workflow.id, &workflow.status),
     ))
 }
 
-/// The name, subject and key against duplicates of the event of a job that
+/// The name and key against duplicates of the event of a job that
 /// completed failed.
-fn job_failed(job: &Job, body: &Body) -> Option<(&'static str, String, String)> {
+fn job_failed(job: &Job, body: &Body) -> Option<(&'static str, String)> {
     if job.status != "failed" {
         return None;
     }
-    Some((
-        "job.failed",
-        format!(
-            "CircleCI {}: {} failed{}",
-            body.project.name,
-            job.name,
-            on(body)
-        ),
-        dedup_key(body, "job", &job.id, &job.status),
-    ))
+    Some(("job.failed", dedup_key(body, "job", &job.id, &job.status)))
 }
 
 /// The event's id, which the docs give to deduplicate requests, else what
@@ -149,21 +128,6 @@ fn dedup_key(body: &Body, what: &str, id: &str, status: &str) -> String {
         format!("{what} {id} {status}")
     } else {
         body.id.clone()
-    }
-}
-
-/// ` on <branch or tag>`, when the pipeline names one.
-fn on(body: &Body) -> String {
-    let pipeline = &body.pipeline;
-    let name = if pipeline.branch().is_empty() {
-        pipeline.tag()
-    } else {
-        pipeline.branch()
-    };
-    if name.is_empty() {
-        String::new()
-    } else {
-        format!(" on {name}")
     }
 }
 

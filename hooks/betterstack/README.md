@@ -58,8 +58,7 @@ the registration's token in a custom header and the hook reads only what its bod
 | `Acknowledged` | `incident.acknowledged` |
 | `Resolved` | `incident.resolved` |
 
-The event's payload is the body the template rendered, as Better Stack sent it, and its subject is
-the incident's name.
+The event's payload is the body the template rendered, as Better Stack sent it.
 
 `$STATUS` takes the values of an incident's `status` in the
 [Incidents API](https://betterstack.com/docs/uptime/api/list-all-incidents/); anything else

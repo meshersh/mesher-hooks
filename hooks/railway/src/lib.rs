@@ -34,8 +34,7 @@
 //! Every other type (the other deployment statuses, `Automation.reported`)
 //! is accepted and writes nothing. The event's payload is the webhook
 //! exactly as Railway sent it, for the routes' tools and workflows to read;
-//! the hook only names the event and gives it a subject (what happened, to
-//! which service and environment, in which project). Railway retries a
+//! the hook only names the event. Railway retries a
 //! failed delivery up to 3 times; the dedup key is the event, its
 //! deployment (else service, else project), its `timestamp` and, for an
 //! alert or automation, a digest of its `details`, so a retry writes nothing
@@ -62,44 +61,37 @@ use serde_json::Value;
 use std::fmt::Write as _;
 
 /// What the hook writes: the folded Railway `type` (letters and digits,
-/// lower case), the event's name, its description, and what the subject
-/// says happened.
-const EVENTS: [(&str, &str, &str, &str); 6] = [
+/// lower case), the event's name and its description.
+const EVENTS: [(&str, &str, &str); 6] = [
     (
         "deploymentfailed",
         "deploy.failed",
         "A deployment failed: its build or deploy errored",
-        "deployment failed",
     ),
     (
         "deploymentcrashed",
         "deploy.crashed",
         "A running deployment crashed",
-        "deployment crashed",
     ),
     (
         "deploymentoomkilled",
         "deploy.oom_killed",
         "A deployment was killed for running out of memory",
-        "deployment out of memory",
     ),
     (
         "volumealerttriggered",
         "volume.alert_triggered",
         "A volume is approaching capacity",
-        "volume alert",
     ),
     (
         "monitortriggered",
         "monitor.triggered",
         "A resource usage monitor crossed its threshold",
-        "monitor triggered",
     ),
     (
         "automationfailed",
         "automation.failed",
         "An automation run failed",
-        "automation failed",
     ),
 ];
 
@@ -140,7 +132,7 @@ pub fn manifest() -> Manifest {
         );
     EVENTS
         .iter()
-        .fold(manifest, |manifest, (_, name, description, _)| {
+        .fold(manifest, |manifest, (_, name, description)| {
             manifest.event(*name, *description)
         })
 }
@@ -164,7 +156,7 @@ pub fn handle(input: &HandleInput) -> Output {
         return Output::reject("the body is not JSON");
     };
     let kind = fold(&text(&body, &["type"]));
-    let Some((_, name, _, what)) = EVENTS.iter().find(|(folded, ..)| *folded == kind) else {
+    let Some((_, name, _)) = EVENTS.iter().find(|(folded, ..)| *folded == kind) else {
         // Another type, or a body that names none.
         return Output::accept(Vec::new());
     };
@@ -174,8 +166,8 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    let (subject, key) = notice.event(name, what);
-    let event = EventOut::new(*name, body).subject(&subject);
+    let key = notice.key(name);
+    let event = EventOut::new(*name, body);
     Output::accept(vec![match key {
         Some(key) => event.dedup_key(key),
         None => event,
@@ -222,15 +214,6 @@ impl Named {
         }
     }
 
-    /// The name, else the id.
-    fn called(&self) -> &str {
-        if self.name.is_empty() {
-            &self.id
-        } else {
-            &self.name
-        }
-    }
-
     /// Whether `wanted` (names or ids) takes it; none takes every one.
     fn picked(&self, wanted: &[&str]) -> bool {
         wanted.is_empty()
@@ -264,30 +247,15 @@ impl<'a> Notice<'a> {
         }
     }
 
-    /// The subject and dedup key of the event `name`, saying `what`
-    /// happened; no key when the body names neither what it is about nor
-    /// when.
-    fn event(&self, name: &str, what: &str) -> (String, Option<String>) {
+    /// The dedup key of the event `name`; none when the body names neither
+    /// what it is about nor when.
+    fn key(&self, name: &str) -> Option<String> {
         let deploy = name.starts_with("deploy.");
         // A deployment's `details.id` is its id when `resource` names none.
         let deployment = match (self.deployment.as_str(), self.details) {
             ("", Some(details)) if deploy => text(details, &["id"]),
             _ => self.deployment.clone(),
         };
-        let place = match (self.service.called(), self.environment.called()) {
-            ("", "") => String::new(),
-            (service, "") => service.to_owned(),
-            ("", env) => env.to_owned(),
-            (service, env) => format!("{service} ({env})"),
-        };
-        let mut subject = format!("Railway: {what}");
-        if !place.is_empty() {
-            subject.extend([" for ", place.as_str()]);
-        }
-        let project = self.project.called();
-        if !project.is_empty() {
-            subject.extend([" in ", project]);
-        }
         let about = [
             deployment.as_str(),
             &self.service.id,
@@ -296,7 +264,7 @@ impl<'a> Notice<'a> {
         ]
         .into_iter()
         .find(|id| !id.is_empty());
-        let key = about.filter(|_| !self.timestamp.is_empty()).map(|about| {
+        about.filter(|_| !self.timestamp.is_empty()).map(|about| {
             let mut key = format!("{name}/{about}/{}", self.timestamp);
             // Two alerts of one resource at one time (a CPU and a RAM
             // monitor, two automations) differ only in `details`: its
@@ -309,8 +277,7 @@ impl<'a> Notice<'a> {
                 let _ = write!(key, "/{:016x}", digest(&details.to_string()));
             }
             key
-        });
-        (subject, key)
+        })
     }
 }
 
