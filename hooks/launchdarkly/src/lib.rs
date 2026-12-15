@@ -16,9 +16,8 @@
 //! off, its targeting changed, and an approval requested for a change to
 //! it. Each event's payload is the entry exactly as LaunchDarkly sent it,
 //! for the routes' tools and workflows to read; the hook only names the
-//! event and gives it a subject naming the flag and environment from the
-//! entry's resource. An entry with several flag changes writes an event for
-//! each, each with the whole entry. Any other change (an environment, a
+//! event. An entry with several flag changes writes an event for each, each
+//! with the whole entry. Any other change (an environment, a
 //! member, a flag's name or tags, ...) is accepted and writes nothing.
 //!
 //! An entry names the actions it records in `accesses`; the event comes
@@ -26,8 +25,7 @@
 //! on or off is read from the entry's `currentVersion` (the flag, whose
 //! `environments.<key>.on` says), else from its `titleVerb` ("turned on the
 //! flag"), else it is `flag.toggled`. Creating or deleting a flag affects
-//! every environment of its project, so those events name no environment
-//! and count once per flag. The dedup key is the entry's `_id` with the
+//! every environment of its project, so those events count once per flag. The dedup key is the entry's `_id` with the
 //! event and the resource, so a retried delivery fires once.
 //!
 //! LaunchDarkly's documentation:
@@ -125,7 +123,7 @@ pub fn handle(input: &HandleInput) -> Output {
     let Ok(entry) = Entry::deserialize(&body) else {
         return Output::ignore("the body is not a LaunchDarkly change history entry");
     };
-    // The name, subject and key of each event.
+    // The name and key of each event.
     let mut found = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
     for access in &entry.accesses {
@@ -136,38 +134,33 @@ pub fn handle(input: &HandleInput) -> Output {
             continue;
         };
         // Creating or deleting a flag affects every environment of its
-        // project (the role actions docs): one event per flag, naming no
-        // environment, however many environments the entry lists.
-        let (resource, specifier) = if kind.project_wide {
-            let specifier = format!("proj/{}:flag/{}", resource.project, resource.flag);
-            let resource = FlagResource {
-                environment: "",
-                ..resource
-            };
-            (resource, specifier)
+        // project (the role actions docs): one event per flag, however many
+        // environments the entry lists.
+        let specifier = if kind.project_wide {
+            format!("proj/{}:flag/{}", resource.project, resource.flag)
         } else {
-            (resource, access.resource.clone())
+            access.resource.clone()
         };
         if seen.insert((kind.name, specifier.clone())) {
-            found.push(entry.event(kind, &resource, &specifier));
+            found.push((kind.name, entry.key(kind, &specifier)));
         }
     }
     // Each event's payload is the whole entry: a copy for each but the
     // last, which takes it.
     let mut events = Vec::with_capacity(found.len());
     let last = found.pop();
-    for (name, subject, key) in found {
-        events.push(event(name, body.clone(), &subject, key));
+    for (name, key) in found {
+        events.push(event(name, body.clone(), key));
     }
-    if let Some((name, subject, key)) = last {
-        events.push(event(name, body, &subject, key));
+    if let Some((name, key)) = last {
+        events.push(event(name, body, key));
     }
     Output::accept(events)
 }
 
-/// The event `name` with `payload`, `subject` and, if any, `key`.
-fn event(name: &str, payload: Value, subject: &str, key: Option<String>) -> EventOut {
-    let event = EventOut::new(name, payload).subject(subject);
+/// The event `name` with `payload` and, if any, `key`.
+fn event(name: &str, payload: Value, key: Option<String>) -> EventOut {
+    let event = EventOut::new(name, payload);
     match key {
         Some(key) => event.dedup_key(key),
         None => event,
@@ -182,7 +175,9 @@ struct Entry {
     #[serde(rename = "_id")]
     id: String,
     accesses: Vec<Access>,
+    /// Not read: decoded so a kind of the wrong type still refuses the body.
     kind: String,
+    /// Not read: decoded so a name of the wrong type still refuses the body.
     name: String,
     title_verb: String,
 }
@@ -227,37 +222,31 @@ impl<'a> FlagResource<'a> {
     }
 }
 
-/// An event the hook writes: its name and what happened, in words.
+/// An event the hook writes: its name and whether it covers the flag in
+/// every environment.
 #[derive(Debug, Clone, Copy)]
 struct Kind {
     name: &'static str,
-    verb: &'static str,
     project_wide: bool,
 }
 
 impl Entry {
     /// The event `action` on the flag `resource` makes, if any.
     fn kind_of(&self, body: &Value, action: &str, resource: &FlagResource<'_>) -> Option<Kind> {
-        let (name, verb) = match action {
-            "createFlag" => ("flag.created", "created"),
-            "deleteFlag" => ("flag.deleted", "deleted"),
+        let name = match action {
+            "createFlag" => "flag.created",
+            "deleteFlag" => "flag.deleted",
             "updateOn" => match self.turned_on(body, resource.environment) {
-                Some(true) => ("flag.turned_on", "turned on"),
-                Some(false) => ("flag.turned_off", "turned off"),
-                None => ("flag.toggled", "turned on or off"),
+                Some(true) => "flag.turned_on",
+                Some(false) => "flag.turned_off",
+                None => "flag.toggled",
             },
-            "createApprovalRequest" => ("approval.requested", "has an approval request"),
-            action if TARGETING.contains(&action) => {
-                ("flag.targeting_changed", "targeting changed")
-            }
+            "createApprovalRequest" => "approval.requested",
+            action if TARGETING.contains(&action) => "flag.targeting_changed",
             _ => return None,
         };
         let project_wide = matches!(action, "createFlag" | "deleteFlag");
-        Some(Kind {
-            name,
-            verb,
-            project_wide,
-        })
+        Some(Kind { name, project_wide })
     }
 
     /// Whether the flag is now on in `environment`: from the entry's
@@ -276,28 +265,12 @@ impl Entry {
         })
     }
 
-    /// The name, subject and dedup key (none when it would be too long for
-    /// the host) of the event `kind` for the flag `resource` (as `specifier`
-    /// writes it).
-    fn event(
-        &self,
-        kind: Kind,
-        resource: &FlagResource<'_>,
-        specifier: &str,
-    ) -> (&'static str, String, Option<String>) {
-        // `name` is the name of the entry's resource: a flag's only when
-        // its `kind` is `flag`.
-        let flag = match self.name.trim() {
-            name if self.kind == "flag" && !name.is_empty() => name,
-            _ => resource.flag,
-        };
-        let mut subject = format!("LaunchDarkly flag {flag} {}", kind.verb);
-        if !resource.environment.is_empty() {
-            subject.extend([" in ", resource.environment]);
-        }
+    /// The dedup key of the event `kind` for the flag `specifier` names.
+    ///
+    /// None when it would be too long for the host.
+    fn key(&self, kind: Kind, specifier: &str) -> Option<String> {
         let key = [self.id.as_str(), kind.name, specifier].join("/");
-        let key = (key.len() <= MAX_DEDUP_KEY).then_some(key);
-        (kind.name, subject, key)
+        (key.len() <= MAX_DEDUP_KEY).then_some(key)
     }
 }
 

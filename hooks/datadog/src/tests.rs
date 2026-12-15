@@ -89,6 +89,8 @@ fn send(changes: &[(&str, &str)], inputs: &Value) -> Output {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert_eq!(event.subject, "");
+    assert_eq!(event.faq, []);
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -123,7 +125,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "datadog", "version": "2.0.0", "icon": null,
+            "abiVersion": 1, "name": "datadog", "version": "3.0.0", "icon": null,
             "description": "Monitor alerts: triggered, warning, recovered, no data. Checks the X-Hook-Token custom header.",
             "inputs": [
                 {"name": "token", "label": "Token: the webhook's custom headers are {\"X-Hook-Token\": \"<token>\"}", "type": "string", "secret": true, "required": true},
@@ -206,7 +208,7 @@ fn a_triggered_monitor() {
         EventOut {
             name: "monitor.triggered".into(),
             dedup_key: "1234567".into(),
-            subject: "Datadog: [Triggered on {host:ip-012345}] Host is Down".into(),
+            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
             faq: Vec::new(),
         }
@@ -215,21 +217,17 @@ fn a_triggered_monitor() {
 
 #[test]
 fn each_transition_has_its_event() {
-    for (transition, name, verb) in [
-        ("Triggered", "monitor.triggered", "triggered"),
-        ("Re-Triggered", "monitor.triggered", "triggered"),
-        ("Warn", "monitor.warning", "went to warning"),
-        ("Re-Warn", "monitor.warning", "went to warning"),
-        ("Recovered", "monitor.recovered", "recovered"),
-        ("No Data", "monitor.no_data", "has no data"),
-        ("Re-No Data", "monitor.no_data", "has no data"),
+    for (transition, name) in [
+        ("Triggered", "monitor.triggered"),
+        ("Re-Triggered", "monitor.triggered"),
+        ("Warn", "monitor.warning"),
+        ("Re-Warn", "monitor.warning"),
+        ("Recovered", "monitor.recovered"),
+        ("No Data", "monitor.no_data"),
+        ("Re-No Data", "monitor.no_data"),
     ] {
-        let event = one(send(
-            &[("$ALERT_TRANSITION", transition), ("$ALERT_TITLE", "")],
-            &json!({}),
-        ));
+        let event = one(send(&[("$ALERT_TRANSITION", transition)], &json!({})));
         assert_eq!(event.name, name, "{transition}");
-        assert_eq!(event.subject, format!("Datadog monitor 1234 {verb}"));
     }
 }
 
@@ -252,7 +250,7 @@ fn a_bare_body_is_named_by_its_transition() {
         EventOut {
             name: "monitor.recovered".into(),
             dedup_key: String::new(),
-            subject: "A Datadog monitor recovered".into(),
+            subject: String::new(),
             payload: body,
             faq: Vec::new(),
         }
@@ -269,16 +267,7 @@ fn numbers_are_read_as_text_and_other_values_as_empty() {
     let event = one(handle(&delivery(Some(TOKEN), body.to_string(), &json!({}))));
     assert_eq!(event.name, "monitor.warning");
     assert_eq!(event.dedup_key, "1234567");
-    assert_eq!(event.subject, "Datadog monitor 1234 went to warning");
     assert_eq!(event.payload, body);
-}
-
-#[test]
-fn a_long_title_makes_a_short_subject() {
-    let title = "word ".repeat(40);
-    let event = one(send(&[("$ALERT_TITLE", &title)], &json!({})));
-    assert_eq!(event.subject.chars().count(), 76);
-    assert!(event.subject.ends_with('…'));
 }
 
 #[test]

@@ -63,6 +63,8 @@ fn events(output: Output) -> Vec<EventOut> {
     assert!(output.accept, "{output:?}");
     assert_eq!(output.reason, "");
     for event in &output.events {
+        assert_eq!(event.subject, "");
+        assert_eq!(event.faq, []);
         assert!(
             manifest().events.iter().any(|e| e.name == event.name),
             "{} is not in the manifest",
@@ -130,14 +132,14 @@ fn the_docs_example_writes_an_event_per_alert() {
             EventOut {
                 name: "alert.firing".into(),
                 dedup_key: "c6eadffa33fcdf37/firing/2021-10-12T09:51:03.157076+02:00".into(),
-                subject: "Grafana: High memory usage is firing".into(),
+                subject: String::new(),
                 payload: with_alert(FIRING, 0),
                 faq: Vec::new(),
             },
             EventOut {
                 name: "alert.firing".into(),
                 dedup_key: "bc97ff14869b13e3/firing/2021-10-12T09:56:03.157076+02:00".into(),
-                subject: "Grafana: High CPU usage is firing".into(),
+                subject: String::new(),
                 payload: with_alert(FIRING, 1),
                 faq: Vec::new(),
             },
@@ -146,11 +148,10 @@ fn the_docs_example_writes_an_event_per_alert() {
 }
 
 #[test]
-fn a_resolved_alert() {
+fn a_resolved_alert_writes_alert_resolved() {
     let body = FIRING.replace("\"firing\"", "\"resolved\"");
     let [memory, _] = <[EventOut; 2]>::try_from(events(send(&body, &json!({})))).unwrap();
     assert_eq!(memory.name, "alert.resolved");
-    assert_eq!(memory.subject, "Grafana: High memory usage was resolved");
     assert_eq!(
         memory.dedup_key,
         "c6eadffa33fcdf37/resolved/2021-10-12T09:51:03.157076+02:00"
@@ -160,19 +161,17 @@ fn a_resolved_alert() {
 
 #[test]
 fn a_bare_alert_is_named_by_its_status() {
-    for labels in [json!({"team": 1}), json!({"alertname": ""})] {
-        let body = notification(&json!([{"status": "firing", "labels": labels}]));
-        assert_eq!(
-            events(send(&body, &json!({}))),
-            [EventOut {
-                name: "alert.firing".into(),
-                dedup_key: String::new(),
-                subject: "Grafana alert is firing".into(),
-                payload: serde_json::from_str(&body).unwrap(),
-                faq: Vec::new(),
-            }]
-        );
-    }
+    let body = notification(&json!([{"status": "firing", "labels": {"team": 1}}]));
+    assert_eq!(
+        events(send(&body, &json!({}))),
+        [EventOut {
+            name: "alert.firing".into(),
+            dedup_key: String::new(),
+            subject: String::new(),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
+        }]
+    );
 }
 
 #[test]
@@ -188,26 +187,22 @@ fn other_statuses_and_shapes_write_nothing() {
 
 #[test]
 fn labels_narrow_the_alerts() {
-    let names = |labels: Value| {
+    let keys = |labels: Value| {
         events(send(FIRING, &json!({ "labels": labels })))
             .into_iter()
-            .map(|event| event.subject)
+            .map(|event| event.dedup_key)
             .collect::<Vec<_>>()
     };
-    let both = [
-        "Grafana: High memory usage is firing",
-        "Grafana: High CPU usage is firing",
-    ];
-    assert_eq!(names(json!([])), both);
-    assert_eq!(names(json!(["team=blue"])), both);
-    assert_eq!(names(json!(["zone"])), both);
-    assert_eq!(names(json!(["", " = x"])), both);
-    assert_eq!(
-        names(json!([" zone = eu-1 ", "team=blue"])),
-        ["Grafana: High CPU usage is firing"]
-    );
-    assert_eq!(names(json!(["team=red"])), Vec::<String>::new());
-    assert_eq!(names(json!(["severity"])), Vec::<String>::new());
+    let memory = "c6eadffa33fcdf37/firing/2021-10-12T09:51:03.157076+02:00";
+    let cpu = "bc97ff14869b13e3/firing/2021-10-12T09:56:03.157076+02:00";
+    let both = [memory, cpu];
+    assert_eq!(keys(json!([])), both);
+    assert_eq!(keys(json!(["team=blue"])), both);
+    assert_eq!(keys(json!(["zone"])), both);
+    assert_eq!(keys(json!(["", " = x"])), both);
+    assert_eq!(keys(json!([" zone = eu-1 ", "team=blue"])), [cpu]);
+    assert_eq!(keys(json!(["team=red"])), Vec::<String>::new());
+    assert_eq!(keys(json!(["severity"])), Vec::<String>::new());
 }
 
 #[test]

@@ -8,8 +8,7 @@
 //! incident opened, moved to another milestone or resolved, or a Signals
 //! alert opened or resolved. The event's payload is the webhook exactly as
 //! FireHydrant sent it, for the routes' tools and workflows to read; the
-//! hook only names the event and gives it a subject. A registration may
-//! watch some incident
+//! hook only names the event. A registration may watch some incident
 //! severities only; anything else (change events, an alert acknowledged or
 //! ignored) is accepted and writes nothing.
 //!
@@ -101,19 +100,16 @@ pub fn handle(input: &HandleInput) -> Output {
         // A change event, or anything else.
         _ => None,
     };
-    let Some(Picked { name, subject, key }) = picked else {
+    let Some(Picked { name, key }) = picked else {
         return Output::accept(Vec::new());
     };
-    Output::accept(vec![
-        EventOut::new(name, body).subject(&subject).dedup_key(key),
-    ])
+    Output::accept(vec![EventOut::new(name, body).dedup_key(key)])
 }
 
-/// The event a delivery stands for: its name, subject and dedup key.
+/// The event a delivery stands for: its name and dedup key.
 #[derive(Debug)]
 struct Picked {
     name: String,
-    subject: String,
     key: String,
 }
 
@@ -131,23 +127,15 @@ fn incident(d: &Incident, severities: &[&str]) -> Option<Picked> {
     {
         return None;
     }
-    let (name, verb, key) = if OPENING_MILESTONES.contains(&milestone) {
-        ("incident.opened", "opened".to_owned(), "opened")
+    let (name, key) = if OPENING_MILESTONES.contains(&milestone) {
+        ("incident.opened", "opened")
     } else if milestone == "resolved" {
-        ("incident.resolved", "resolved".to_owned(), "resolved")
+        ("incident.resolved", "resolved")
     } else {
-        (
-            "incident.milestone_changed",
-            format!("moved to {milestone}"),
-            milestone,
-        )
+        ("incident.milestone_changed", milestone)
     };
-    let which = d
-        .number
-        .map_or_else(|| d.id.clone(), |number| format!("#{number}"));
     Some(Picked {
         name: name.to_owned(),
-        subject: titled(&words(&["FireHydrant", &which, &verb]), &d.name),
         key: format!("incident/{}/{key}", d.id),
     })
 }
@@ -163,28 +151,8 @@ fn alert(a: &Alert) -> Option<Picked> {
     }
     Some(Picked {
         name: format!("alert.{verb}"),
-        subject: titled(&words(&["FireHydrant alert", verb]), &a.summary),
         key: format!("alert/{}/{verb}", a.id),
     })
-}
-
-/// The words that are not empty, separated by spaces.
-fn words(words: &[&str]) -> String {
-    words
-        .iter()
-        .filter(|word| !word.is_empty())
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// `head`, then `: ` and `title` when there is one.
-fn titled(head: &str, title: &str) -> String {
-    if title.is_empty() {
-        head.to_owned()
-    } else {
-        format!("{head}: {title}")
-    }
 }
 
 #[cfg(test)]

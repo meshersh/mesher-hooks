@@ -1,7 +1,7 @@
 [package]
 name = "mesher-hook-cloudflare"
 description = "The Cloudflare webhook hook: checks cf-webhook-auth and writes health check, origin error rate, load balancer and tunnel health, Pages and Cloudflare incident events, each with the notification as Cloudflare sent it."
-version = "2.0.0"
+version = "3.0.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

@@ -14,9 +14,8 @@
 //! It writes one event for a trigger that fired or resolved, and for an SLO
 //! burn alert that fired or recovered. The event's payload is the body the
 //! alert type's template rendered, as Honeycomb sent it, for the routes'
-//! tools and workflows to read; the hook only names the event and gives it a
-//! subject. Its dedup key is
-//! [`DELIVERY_HEADER`], which stays the same across Honeycomb's retries. A
+//! tools and workflows to read; the hook only names the event. Its dedup key
+//! is [`DELIVERY_HEADER`], which stays the same across Honeycomb's retries. A
 //! registration may watch some trigger or SLO names, or datasets, only;
 //! anything else is accepted and writes nothing.
 //!
@@ -143,7 +142,7 @@ pub fn handle(input: &HandleInput) -> Output {
         return Output::reject("the body is not JSON: give the webhook the hook's payloads");
     };
     let alert = Alert::read(&body);
-    let Some((name, verb)) = alert.event_name() else {
+    let Some(name) = alert.event_name() else {
         return Output::accept(Vec::new());
     };
     let names = input.input_strs("names");
@@ -167,11 +166,7 @@ pub fn handle(input: &HandleInput) -> Output {
     } else {
         delivery.to_owned()
     };
-    Output::accept(vec![
-        EventOut::new(name, body)
-            .subject(&alert.subject(verb))
-            .dedup_key(key),
-    ])
+    Output::accept(vec![EventOut::new(name, body).dedup_key(key)])
 }
 
 /// The field `name` of `body` as text: a string trimmed, a number written
@@ -192,7 +187,6 @@ struct Alert {
     datasets: Vec<String>,
     status: String,
     instance_id: String,
-    is_test: bool,
 }
 
 impl Alert {
@@ -210,37 +204,18 @@ impl Alert {
                 .collect(),
             status: text(body, "status"),
             instance_id: text(body, "instance_id"),
-            is_test: body.get("is_test").and_then(Value::as_bool) == Some(true),
         }
     }
 
-    /// The event and its verb, if the alert is one of interest.
-    fn event_name(&self) -> Option<(&'static str, &'static str)> {
+    /// The event, if the alert is one of interest.
+    fn event_name(&self) -> Option<&'static str> {
         match (self.kind.as_str(), self.status.as_str()) {
-            ("trigger", "TRIGGERED") => Some(("trigger.fired", "fired")),
-            ("trigger", "OK") => Some(("trigger.resolved", "resolved")),
-            ("slo_budget_rate" | "slo_exhaustion_time", "TRIGGERED") => {
-                Some(("slo.burning", "is burning its error budget"))
-            }
-            ("slo_budget_rate" | "slo_exhaustion_time", "OK") => {
-                Some(("slo.recovered", "recovered"))
-            }
+            ("trigger", "TRIGGERED") => Some("trigger.fired"),
+            ("trigger", "OK") => Some("trigger.resolved"),
+            ("slo_budget_rate" | "slo_exhaustion_time", "TRIGGERED") => Some("slo.burning"),
+            ("slo_budget_rate" | "slo_exhaustion_time", "OK") => Some("slo.recovered"),
             _ => None,
         }
-    }
-
-    /// The subject of the event: the alert `verb`.
-    fn subject(&self, verb: &str) -> String {
-        let test = if self.is_test { "Test: " } else { "" };
-        if !self.name.is_empty() {
-            return format!("{test}Honeycomb: {} {verb}", self.name);
-        }
-        let what = match self.kind.as_str() {
-            "trigger" => "trigger",
-            "slo_budget_rate" => "SLO (budget rate burn alert)",
-            _ => "SLO (exhaustion time burn alert)",
-        };
-        format!("{test}Honeycomb {what} {verb}")
     }
 }
 

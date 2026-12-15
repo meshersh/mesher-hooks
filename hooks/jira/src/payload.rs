@@ -13,7 +13,8 @@ use gojson::{Decoder, Fields, Slice, Strings};
 pub(crate) struct Person {
     /// The account id, which names one person for good.
     pub(crate) account_id: String,
-    /// The name shown, which anybody can change.
+    /// The name shown, which anybody can change. Not read: decoded so a
+    /// name of the wrong type still refuses the body, as Go's did.
     pub(crate) display_name: String,
 }
 
@@ -68,7 +69,8 @@ impl Fields for Issue {
 /// An issue's fields.
 #[derive(Debug, Default)]
 pub(crate) struct IssueFields {
-    /// Its title.
+    /// Its title. Not read: decoded so a title of the wrong type still
+    /// refuses the body, as Go's did.
     pub(crate) summary: String,
     /// Its project.
     pub(crate) project: Option<Project>,

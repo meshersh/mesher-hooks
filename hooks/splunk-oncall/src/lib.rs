@@ -15,8 +15,8 @@
 //! It writes one event: an incident triggered, was acknowledged or
 //! resolved. The event's payload is the body the template rendered, as
 //! Splunk On-Call sent it, for the routes' tools and workflows to read; the
-//! hook only names the event and gives it a subject. A registration may
-//! watch some routing keys (teams) only.
+//! hook only names the event. A registration may watch some routing keys
+//! (teams) only.
 //!
 //! Splunk On-Call's documentation:
 //! - <https://help.splunk.com/en/splunk-observability-cloud/splunk-on-call/introduction-to-splunk-on-call/custom-outbound-webhooks-in-splunk-on-call>:
@@ -142,29 +142,12 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    let subject = subject(event, &body);
     let key = dedup_key(event, &body);
-    let mut out = EventOut::new(event, body).subject(&subject);
+    let mut out = EventOut::new(event, body);
     if let Some(key) = key {
         out = out.dedup_key(key);
     }
     Output::accept(vec![out])
-}
-
-/// The subject of the event `name` of a filled-in [`TEMPLATE`].
-fn subject(name: &str, body: &Value) -> String {
-    let display = match field(body, "entity_display_name") {
-        "" => field(body, "entity_id"),
-        display => display,
-    };
-    match (name, field(body, "ack_author")) {
-        ("incident.triggered", _) => format!("Splunk On-Call incident triggered: {display}"),
-        ("incident.acknowledged", "") => format!("Splunk On-Call incident acknowledged: {display}"),
-        ("incident.acknowledged", by) => {
-            format!("Splunk On-Call incident acknowledged by {by}: {display}")
-        }
-        _ => format!("Splunk On-Call incident resolved: {display}"),
-    }
 }
 
 /// The dedup key of the event `name` of a filled-in [`TEMPLATE`], if it can

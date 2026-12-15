@@ -12,7 +12,7 @@
 //! It writes one event for an alert created, acknowledged, closed or
 //! escalated. The event's payload is the alert action exactly as Opsgenie
 //! sent it, for the routes' tools and workflows to read; the hook only names
-//! the event and gives it a subject. Any other action (a note, a tag, a
+//! the event. Any other action (a note, a tag, a
 //! custom action, ...) is accepted and writes nothing. A registration may
 //! watch alerts with some tags only.
 //!
@@ -81,20 +81,18 @@ pub fn handle(input: &HandleInput) -> Output {
     let Ok(action) = Body::deserialize(&body) else {
         return Output::ignore("the body is not an Opsgenie alert action");
     };
-    let (name, (subject, key)) = match action.action.as_str() {
-        "Create" => ("alert.created", action.event("created")),
-        "Acknowledge" => ("alert.acknowledged", action.event("acknowledged")),
-        "Close" => ("alert.closed", action.event("closed")),
-        "Escalate" => ("alert.escalated", action.escalated()),
+    let (name, key) = match action.action.as_str() {
+        "Create" => ("alert.created", action.key()),
+        "Acknowledge" => ("alert.acknowledged", action.key()),
+        "Close" => ("alert.closed", action.key()),
+        "Escalate" => ("alert.escalated", action.escalation_key()),
         _ => return Output::accept(Vec::new()),
     };
     // An escalation names no tags.
     if name != "alert.escalated" && !tagged(&input.input_strs("tags"), &action.alert.tags) {
         return Output::accept(Vec::new());
     }
-    Output::accept(vec![
-        EventOut::new(name, body).subject(&subject).dedup_key(key),
-    ])
+    Output::accept(vec![EventOut::new(name, body).dedup_key(key)])
 }
 
 /// Whether one of `tags` is in `list`; an empty list takes every alert.
@@ -119,7 +117,7 @@ struct Body {
     repeat_count: Value,
 }
 
-/// The alert's fields the hook reads.
+/// The alert's fields the hook decodes.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Alert {
@@ -148,41 +146,20 @@ fn text(value: &Value) -> String {
 }
 
 impl Body {
-    /// "Opsgenie alert #23", or by its id when the action gives no tiny id.
-    fn name(&self) -> String {
+    /// The dedup key of an alert created, acknowledged or closed.
+    fn key(&self) -> String {
         let alert = &self.alert;
-        if !alert.tiny_id.is_empty() {
-            format!("Opsgenie alert #{}", alert.tiny_id)
-        } else if !alert.id.is_empty() {
-            format!("Opsgenie alert {}", alert.id)
-        } else {
-            "An Opsgenie alert".to_owned()
-        }
-    }
-
-    /// The subject and dedup key of an alert that was `verb`.
-    fn event(&self, verb: &str) -> (String, String) {
-        let alert = &self.alert;
-        let mut subject = format!("{} {verb}", self.name());
-        if !alert.message.trim().is_empty() {
-            subject.extend([": ", alert.message.trim()]);
-        }
         let mut key = [alert.id.as_str(), &self.action].join("/");
         let updated = text(&alert.updated_at);
         if !updated.is_empty() {
             key.extend(["/", &updated]);
         }
-        (subject, key)
+        key
     }
 
-    /// The subject and dedup key of an escalation: its body names only the
-    /// alert's id.
-    fn escalated(&self) -> (String, String) {
-        let mut subject = format!("{} escalated", self.name());
-        if !self.escalation_name.is_empty() {
-            subject.extend([" by ", &self.escalation_name]);
-        }
-        let key = [
+    /// The dedup key of an escalation.
+    fn escalation_key(&self) -> String {
+        [
             self.alert.id.as_str(),
             &self.action,
             &self.escalation_id,
@@ -190,8 +167,7 @@ impl Body {
             &text(&self.repeat_count),
             &text(&self.escalation_time),
         ]
-        .join("/");
-        (subject, key)
+        .join("/")
     }
 }
 

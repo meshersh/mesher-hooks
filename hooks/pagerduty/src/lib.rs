@@ -9,7 +9,7 @@
 //! acknowledged, escalated, reassigned, reopened or resolved, or a note
 //! added to one. The event's payload is the webhook exactly as PagerDuty
 //! sent it, for the routes' tools and workflows to read; the hook only names
-//! the event and gives it a subject. The event's `id`, signed with the body,
+//! the event. The event's `id`, signed with the body,
 //! keeps a delivery sent twice from firing twice. A registration may watch
 //! some services only; anything else (the test event `pagey.ping`, any
 //! other event type) is accepted and writes nothing.
@@ -109,12 +109,12 @@ pub fn handle(input: &HandleInput) -> Output {
     let event = &webhook.event;
     let services = input.input_strs("services");
     let picked = match event.kind.strip_prefix("incident.") {
-        Some("annotated") => note(event, &services),
+        Some("annotated") => note(&services),
         Some(verb) if INCIDENT_VERBS.contains(&verb) => incident(verb, event, &services),
         // The test event, another event type, or a service not watched.
         _ => None,
     };
-    let Some((name, subject)) = picked else {
+    let Some(name) = picked else {
         return Output::accept(Vec::new());
     };
     // The event's id is signed with the body; the delivery's id, which
@@ -124,9 +124,7 @@ pub fn handle(input: &HandleInput) -> Output {
     } else {
         &event.id
     };
-    Output::accept(vec![
-        EventOut::new(name, body).subject(&subject).dedup_key(key),
-    ])
+    Output::accept(vec![EventOut::new(name, body).dedup_key(key)])
 }
 
 /// Whether one of the `v1` signatures in `header`, comma-separated as
@@ -148,52 +146,24 @@ fn signed(secret: &[u8], body: &[u8], header: &str) -> bool {
         })
 }
 
-/// The name and subject of an incident's `incident.<verb>`, unless its
-/// service is not watched.
-fn incident(verb: &str, event: &Event, services: &[&str]) -> Option<(String, String)> {
-    let d = &event.data;
-    if !services.is_empty() && !services.contains(&d.service.id.as_str()) {
+/// The name of an incident's `incident.<verb>`, unless its service is not
+/// watched.
+fn incident(verb: &str, event: &Event, services: &[&str]) -> Option<String> {
+    let service = &event.data.service.id;
+    if !services.is_empty() && !services.contains(&service.as_str()) {
         return None;
     }
-    let name = d
-        .number
-        .map_or_else(|| d.id.clone(), |number| format!("#{number}"));
-    Some((
-        format!("incident.{verb}"),
-        titled(&words(&["PagerDuty", &name, verb]), &d.title),
-    ))
+    Some(format!("incident.{verb}"))
 }
 
-/// The name and subject of a note added to an incident. A note's data
-/// names its incident but not the incident's service, so a registration
-/// that watches some services only takes no note.
-fn note(event: &Event, services: &[&str]) -> Option<(String, String)> {
+/// The name of a note added to an incident. A note's data names its
+/// incident but not the incident's service, so a registration that watches
+/// some services only takes no note.
+fn note(services: &[&str]) -> Option<String> {
     if !services.is_empty() {
         return None;
     }
-    Some((
-        "incident.annotated".to_owned(),
-        words(&["PagerDuty note on", event.data.incident.name()]),
-    ))
-}
-
-/// The words that are not empty, separated by spaces.
-fn words(words: &[&str]) -> String {
-    words
-        .iter()
-        .filter(|word| !word.is_empty())
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// `head`, then `: ` and `title` when there is one.
-fn titled(head: &str, title: &str) -> String {
-    if title.is_empty() {
-        head.to_owned()
-    } else {
-        format!("{head}: {title}")
-    }
+    Some("incident.annotated".to_owned())
 }
 
 #[cfg(test)]

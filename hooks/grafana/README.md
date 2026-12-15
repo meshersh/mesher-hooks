@@ -37,7 +37,6 @@ Each alert in the notification's `alerts` writes one event, by its `status`:
 | `resolved` | `alert.resolved` |
 
 The event's payload is the notification as Grafana sent it, with `alerts` cut down to that one
-alert (`[alert]`) and every other field untouched; its subject names the alert (its `alertname`
-label) and its status. Its dedup key is the alert's `fingerprint`, `status`
+alert (`[alert]`) and every other field untouched. Its dedup key is the alert's `fingerprint`, `status`
 and `startsAt`, so a firing alert that Grafana notifies again each repeat interval fires once, and
 fires again only when it starts again. Grafana does not send an id for a notification.

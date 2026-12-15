@@ -84,6 +84,8 @@ fn send(changes: &[(&str, &str)], inputs: &Value) -> Output {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert_eq!(event.subject, "");
+    assert_eq!(event.faq, []);
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -139,7 +141,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "betterstack", "version": "2.0.0", "icon": null,
+            "abiVersion": 1, "name": "betterstack", "version": "3.0.0", "icon": null,
             "description": "Incidents: started, acknowledged, resolved (a monitor or heartbeat down or up). Checks the X-Hook-Token custom header.",
             "inputs": [
                 {"name": "token", "label": "Token: the webhook's custom header X-Hook-Token, with the token as its value", "type": "string", "secret": true, "required": true},
@@ -236,7 +238,7 @@ fn a_started_incident() {
         EventOut {
             name: "incident.started".into(),
             dedup_key: "123456789/started/2020-03-09T17:37:56.662Z".into(),
-            subject: "Better Stack started: uptime homepage".into(),
+            subject: String::new(),
             payload: parsed(&filled(&[])),
             faq: Vec::new(),
         }
@@ -250,7 +252,7 @@ fn an_acknowledged_incident() {
         EventOut {
             name: "incident.acknowledged".into(),
             dedup_key: "123456789/acknowledged/2020-03-09T17:40:00Z".into(),
-            subject: "Better Stack acknowledged: uptime homepage".into(),
+            subject: String::new(),
             payload: parsed(&filled(&ACKNOWLEDGED)),
             faq: Vec::new(),
         }
@@ -264,7 +266,7 @@ fn a_resolved_incident() {
         EventOut {
             name: "incident.resolved".into(),
             dedup_key: "123456789/resolved/2020-03-09T17:55:00Z".into(),
-            subject: "Better Stack resolved: uptime homepage".into(),
+            subject: String::new(),
             payload: parsed(&filled(&RESOLVED)),
             faq: Vec::new(),
         }
@@ -331,7 +333,6 @@ fn numbers_are_read_as_text() {
         event.dedup_key,
         "123456789/started/2020-03-09T17:37:56.662Z"
     );
-    assert_eq!(event.subject, "Better Stack incident 123456789 started");
     assert_eq!(event.payload, parsed(body));
 }
 
@@ -345,17 +346,9 @@ fn a_bare_body_is_named_by_its_status() {
         EventOut {
             name: "incident.acknowledged".into(),
             dedup_key: String::new(),
-            subject: "A Better Stack incident acknowledged".into(),
+            subject: String::new(),
             payload: body,
             faq: Vec::new(),
         }
     );
-}
-
-#[test]
-fn a_long_name_is_cut_in_the_subject() {
-    let name = "a".repeat(100);
-    let event = one(send(&[("$NAME", &name)], &json!({})));
-    let full = format!("Better Stack started: {name}");
-    assert_eq!(event.subject, mesher_hook_sdk::subject(&full));
 }

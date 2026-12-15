@@ -16,7 +16,7 @@
 //! the page lists for them. Its "Submit review events" example
 //! (`mr_submit_review.json`) is the changes requested case.
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -106,7 +106,8 @@ fn accepted(output: Output) -> Vec<EventOut> {
             "{} is not in the manifest",
             event.name
         );
-        assert!(event.subject.chars().count() <= MAX_SUBJECT_LENGTH);
+        assert_eq!(event.subject, "");
+        assert_eq!(event.faq, []);
     }
     output.events
 }
@@ -137,7 +138,7 @@ fn the_manifest() {
     let manifest = manifest();
     assert_eq!(
         (manifest.name.as_str(), manifest.version.as_str()),
-        ("gitlab", "2.0.0")
+        ("gitlab", "3.0.0")
     );
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let token = &manifest.inputs[0];
@@ -286,9 +287,26 @@ fn a_body_that_is_not_json_is_rejected() {
         let input = delivery(kind, "{", &json!({}));
         rejected(&handle(&input), "the body is not JSON as GitLab sends it");
     }
-    // A known event with a field of another type.
-    let input = delivery("Push Hook", r#"{"ref":1}"#, &json!({}));
-    rejected(&handle(&input), "the body is not JSON as GitLab sends it");
+    // A known event with a field of another type, also one the hook does
+    // not use.
+    for (kind, body) in [
+        ("Push Hook", r#"{"ref":1}"#),
+        ("Job Hook", r#"{"build_name":1}"#),
+        ("Merge Request Hook", r#"{"object_attributes":{"title":1}}"#),
+        ("Merge Request Hook", r#"{"object_attributes":{"iid":"1"}}"#),
+        ("Issue Hook", r#"{"object_attributes":{"title":1}}"#),
+        ("Issue Hook", r#"{"object_attributes":{"iid":"1"}}"#),
+        ("Release Hook", r#"{"tag":1}"#),
+        ("Note Hook", r#"{"merge_request":{"title":1}}"#),
+        ("Note Hook", r#"{"merge_request":{"iid":"1"}}"#),
+        ("Note Hook", r#"{"issue":{"title":1}}"#),
+        ("Note Hook", r#"{"issue":{"iid":"1"}}"#),
+        ("Deployment Hook", r#"{"environment":1}"#),
+        ("Vulnerability Hook", r#"{"object_attributes":{"title":1}}"#),
+    ] {
+        let input = delivery(kind, body, &json!({}));
+        rejected(&handle(&input), "the body is not JSON as GitLab sends it");
+    }
 }
 
 #[test]
@@ -324,7 +342,7 @@ fn a_pipeline_that_succeeded() {
         EventOut {
             name: "pipeline.succeeded".into(),
             dedup_key: format!("{ID}/pipeline.succeeded"),
-            subject: "GitLab pipeline succeeded on master: gitlab-org/gitlab-test".into(),
+            subject: String::new(),
             payload: parsed(PIPELINE),
             faq: Vec::new(),
         }
@@ -380,8 +398,7 @@ fn a_job_that_failed() {
         EventOut {
             name: "job.failed".into(),
             dedup_key: format!("{ID}/job.failed"),
-            subject: "GitLab job test failed on gitlab-script-trigger: gitlab-org/gitlab-test"
-                .into(),
+            subject: String::new(),
             payload: parsed(&body),
             faq: Vec::new(),
         }
@@ -414,7 +431,7 @@ fn a_merge_request_opened() {
         EventOut {
             name: "mr.opened".into(),
             dedup_key: format!("{ID}/mr.opened"),
-            subject: "GL !16: Add input validation to booking form".into(),
+            subject: String::new(),
             payload: parsed(MERGE_REQUEST),
             faq: Vec::new(),
         }
@@ -549,7 +566,7 @@ fn an_issue_opened() {
         EventOut {
             name: "issue.opened".into(),
             dedup_key: format!("{ID}/issue.opened"),
-            subject: "GL #23: New API: create/update/delete file".into(),
+            subject: String::new(),
             payload: parsed(ISSUE),
             faq: Vec::new(),
         }
@@ -580,7 +597,7 @@ fn a_release_created() {
         EventOut {
             name: "release.created".into(),
             dedup_key: format!("{ID}/release.created"),
-            subject: "GitLab release v1.1 in gitlab-org/release-webhook-example".into(),
+            subject: String::new(),
             payload: parsed(RELEASE),
             faq: Vec::new(),
         }
@@ -609,7 +626,7 @@ fn a_push() {
         EventOut {
             name: "push".into(),
             dedup_key: format!("{ID}/push"),
-            subject: "Push to master in mike/diaspora".into(),
+            subject: String::new(),
             payload: parsed(PUSH),
             faq: Vec::new(),
         }
@@ -676,10 +693,6 @@ fn a_merge_request_merged_closed_or_approved() {
         let event = one(handle(&delivery("Merge Request Hook", &body, &json!({}))));
         assert_eq!(event.name, name);
         assert_eq!(event.payload, parsed(&body));
-        assert_eq!(
-            event.subject,
-            "GL !16: Add input validation to booking form"
-        );
         assert_eq!(event.dedup_key, format!("{ID}/{name}"));
         // Who acted, the target branch and the project are watched.
         let watched =
@@ -738,7 +751,7 @@ fn an_issue_closed_or_reopened() {
         let body = with(ISSUE, "/object_attributes/action", json!(action));
         let event = one(handle(&delivery("Issue Hook", &body, &json!({}))));
         assert_eq!(event.name, name);
-        assert_eq!(event.subject, "GL #23: New API: create/update/delete file");
+        assert_eq!(event.dedup_key, format!("{ID}/{name}"));
         assert_eq!(event.payload, parsed(&body));
         none(handle(&delivery(
             "Issue Hook",
@@ -757,7 +770,7 @@ fn comments() {
         EventOut {
             name: "pr.commented".into(),
             dedup_key: format!("{ID}/pr.commented"),
-            subject: "GL !1: Tempora et eos debitis quae laborum et.".into(),
+            subject: String::new(),
             payload: parsed(NOTE_MR),
             faq: Vec::new(),
         }
@@ -783,7 +796,7 @@ fn comments() {
         EventOut {
             name: "comment.created".into(),
             dedup_key: format!("{ID}/comment.created"),
-            subject: "GL #17: test".into(),
+            subject: String::new(),
             payload: parsed(NOTE_ISSUE),
             faq: Vec::new(),
         }
@@ -830,7 +843,7 @@ fn deployments() {
         EventOut {
             name: "deploy.succeeded".into(),
             dedup_key: format!("{ID}/deploy.succeeded"),
-            subject: "Deploy succeeded to staging in root/test-deployment-webhooks".into(),
+            subject: String::new(),
             payload: parsed(DEPLOYMENT),
             faq: Vec::new(),
         }
@@ -850,10 +863,7 @@ fn deployments() {
     let failed = with(DEPLOYMENT, "/status", json!("failed"));
     let event = one(handle(&delivery("Deployment Hook", &failed, &json!({}))));
     assert_eq!(event.name, "deploy.failed");
-    assert_eq!(
-        event.subject,
-        "Deploy failed to staging in root/test-deployment-webhooks"
-    );
+    assert_eq!(event.dedup_key, format!("{ID}/deploy.failed"));
     assert_eq!(event.payload, parsed(&failed));
     for status in ["running", "canceled", "blocked", "approved", "rejected"] {
         let body = with(DEPLOYMENT, "/status", json!(status));
@@ -868,7 +878,7 @@ fn tags() {
         EventOut {
             name: "tag.created".into(),
             dedup_key: format!("{ID}/tag.created"),
-            subject: "GitLab tag v1.0.0 in jsmith/example".into(),
+            subject: String::new(),
             payload: parsed(TAG_PUSH),
             faq: Vec::new(),
         }
@@ -913,7 +923,7 @@ fn vulnerabilities() {
         EventOut {
             name: "security.alert".into(),
             dedup_key: "vulnerability https://example.com/flightjs/Flight/-/security/vulnerabilities/1 confirmed".into(),
-            subject: "GitLab vulnerability: REXML DoS vulnerability".into(),
+            subject: String::new(),
             payload: parsed(VULNERABILITY),
             faq: Vec::new(),
         }

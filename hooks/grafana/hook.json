@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "grafana",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Grafana Alerting: an alert firing or resolved. Checks the webhook's HMAC-SHA256 signature.",
   "group": "software",
   "category": "developer-tools",

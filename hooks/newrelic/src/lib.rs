@@ -13,7 +13,7 @@
 //! It writes one event for an issue that is activated, acknowledged or
 //! closed. The event's payload is the body the template rendered, as New
 //! Relic sent it, for the routes' tools and workflows to read; the hook only
-//! names the event and gives it a subject. The template's `current_state` is worked out as the docs' own
+//! names the event. The template's `current_state` is worked out as the docs' own
 //! xMatters template does it: closed when the issue has a close time, else
 //! acknowledged when it has an acknowledge time, else open. The dedup key,
 //! the issue id and that state, keeps the other updates a workflow sends
@@ -116,7 +116,7 @@ pub fn handle(input: &HandleInput) -> Output {
         return Output::reject("the body is not JSON: give the workflow the hook's payload");
     };
     let issue = Issue::read(&body);
-    let Some((name, verb)) = issue.event_name() else {
+    let Some(name) = issue.event_name() else {
         return Output::accept(Vec::new());
     };
     if !any(
@@ -127,12 +127,7 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    let subject = if issue.title.is_empty() {
-        format!("New Relic issue {verb}")
-    } else {
-        format!("New Relic: {} {verb}", issue.title)
-    };
-    let mut event = EventOut::new(name, body).subject(&subject);
+    let mut event = EventOut::new(name, body);
     if !issue.id.is_empty() {
         event = event.dedup_key(format!("{}/{}", issue.id, issue.current_state));
     }
@@ -184,7 +179,6 @@ struct Issue {
     id: String,
     current_state: String,
     state: String,
-    title: String,
     priority: String,
     policies: Vec<String>,
 }
@@ -195,21 +189,18 @@ impl Issue {
             id: text(body, "issue_id"),
             current_state: text(body, "current_state"),
             state: text(body, "state"),
-            title: text(body, "title"),
             priority: text(body, "priority"),
             policies: list(body, "policies"),
         }
     }
 
-    /// The event and its verb, if the issue is in a state of interest: an
-    /// open issue only once it is activated (not while it is `CREATED`).
-    fn event_name(&self) -> Option<(&'static str, &'static str)> {
+    /// The event, if the issue is in a state of interest: an open issue only
+    /// once it is activated (not while it is `CREATED`).
+    fn event_name(&self) -> Option<&'static str> {
         match self.current_state.as_str() {
-            "open" if !self.state.eq_ignore_ascii_case("CREATED") => {
-                Some(("issue.activated", "was activated"))
-            }
-            "acknowledged" => Some(("issue.acknowledged", "was acknowledged")),
-            "closed" => Some(("issue.closed", "was closed")),
+            "open" if !self.state.eq_ignore_ascii_case("CREATED") => Some("issue.activated"),
+            "acknowledged" => Some("issue.acknowledged"),
+            "closed" => Some("issue.closed"),
             _ => None,
         }
     }

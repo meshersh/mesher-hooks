@@ -45,6 +45,8 @@ fn send(body: &str) -> Output {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert_eq!(event.subject, "");
+    assert_eq!(event.faq, []);
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -92,7 +94,7 @@ fn incident(status: &str) -> String {
 fn the_manifest_declares_the_token_and_the_events() {
     let manifest = manifest();
     assert_eq!(manifest.name, "statuspage");
-    assert_eq!(manifest.version, "2.0.0");
+    assert_eq!(manifest.version, "3.0.0");
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let [token] = <[Input; 1]>::try_from(manifest.inputs).unwrap();
     assert!(token.name == "token" && token.secret && token.required);
@@ -139,6 +141,15 @@ fn a_body_that_is_not_a_notification_is_turned_away() {
         &send(r#"{"incident": {"status": 1}}"#),
         "the body is not a Statuspage notification",
     );
+    // A name the hook does not use, still of the wrong type.
+    ignored(
+        &send(r#"{"component": {"name": 1}}"#),
+        "the body is not a Statuspage notification",
+    );
+    ignored(
+        &send(r#"{"incident": {"name": 1}}"#),
+        "the body is not a Statuspage notification",
+    );
     ignored(
         &send(r#"{"page": {"id": "p"}}"#),
         "the body is neither a component nor an incident update",
@@ -153,7 +164,7 @@ fn the_component_example_is_a_recovery() {
         EventOut {
             name: "component.recovered".into(),
             dedup_key: "component_update/k7730b5v92bv".into(),
-            subject: "Statuspage component Some Component is operational again".into(),
+            subject: String::new(),
             payload: parsed(COMPONENT_UPDATE),
             faq: Vec::new(),
         }
@@ -169,11 +180,7 @@ fn a_component_turning_worse_is_degraded() {
         });
         let event = one(send(&body));
         assert_eq!(event.name, "component.degraded");
-        let words = status.replace('_', " ");
-        assert_eq!(
-            event.subject,
-            format!("Statuspage component Some Component is {words}")
-        );
+        assert_eq!(event.dedup_key, "component_update/k7730b5v92bv");
         assert_eq!(event.payload, parsed(&body));
     }
 }
@@ -195,14 +202,14 @@ fn other_component_changes_write_nothing() {
 }
 
 #[test]
-fn a_bare_component_update_is_named_by_its_ids() {
+fn a_bare_component_update_is_keyed_by_its_ids() {
     let body = json!({
         "component_update": { "new_status": "major_outage", "component_id": "c1" },
         "component": { "id": "c2", "name": " " },
     })
     .to_string();
     let event = one(send(&body));
-    assert_eq!(event.subject, "Statuspage component c1 is major outage");
+    assert_eq!(event.name, "component.degraded");
     assert_eq!(event.dedup_key, "component/c1//major_outage");
 
     let body = json!({
@@ -211,7 +218,7 @@ fn a_bare_component_update_is_named_by_its_ids() {
     })
     .to_string();
     let event = one(send(&body));
-    assert_eq!(event.subject, "Statuspage component c2 is partial outage");
+    assert_eq!(event.name, "component.degraded");
     assert_eq!(event.dedup_key, "component/c2/t/partial_outage");
 }
 
@@ -222,9 +229,7 @@ fn the_incident_example_is_an_update() {
         EventOut {
             name: "incident.updated".into(),
             dedup_key: "incident/lbkhbwn21v5q/monitoring/drfcwbnpxnr6".into(),
-            subject: mesher_hook_sdk::subject(
-                "Statuspage incident updated: monitoring: Virginia Is Down"
-            ),
+            subject: String::new(),
             payload: parsed(INCIDENT_UPDATE),
             faq: Vec::new(),
         }
@@ -232,7 +237,10 @@ fn the_incident_example_is_an_update() {
     for status in ["investigating", "identified"] {
         let event = one(send(&incident(status)));
         assert_eq!(event.name, "incident.updated");
-        assert!(event.subject.contains(&format!("updated: {status}")));
+        assert_eq!(
+            event.dedup_key,
+            format!("incident/lbkhbwn21v5q/{status}/drfcwbnpxnr6")
+        );
     }
 }
 
@@ -271,26 +279,13 @@ fn the_newest_update_is_found_in_any_order() {
 
 #[test]
 fn incident_and_maintenance_statuses_choose_the_event() {
-    for (status, name, subject) in [
-        (
-            "resolved",
-            "incident.resolved",
-            "Statuspage incident resolved: Virginia Is Down",
-        ),
-        (
-            "in_progress",
-            "maintenance.started",
-            "Statuspage maintenance started: Virginia Is Down",
-        ),
-        (
-            "completed",
-            "maintenance.completed",
-            "Statuspage maintenance completed: Virginia Is Down",
-        ),
+    for (status, name) in [
+        ("resolved", "incident.resolved"),
+        ("in_progress", "maintenance.started"),
+        ("completed", "maintenance.completed"),
     ] {
         let event = one(send(&incident(status)));
         assert_eq!(event.name, name);
-        assert_eq!(event.subject, subject);
         assert_eq!(
             event.dedup_key,
             format!("incident/lbkhbwn21v5q/{status}/drfcwbnpxnr6")
@@ -335,7 +330,7 @@ fn a_bare_incident_still_makes_an_event() {
         EventOut {
             name: "incident.resolved".into(),
             dedup_key: "incident/i1/resolved/".into(),
-            subject: "Statuspage incident resolved".into(),
+            subject: String::new(),
             payload: parsed(body),
             faq: Vec::new(),
         }

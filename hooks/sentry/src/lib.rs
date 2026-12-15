@@ -12,13 +12,13 @@
 //! a root cause, proposed a fix, opened pull requests, stopped or failed.
 //! The event's payload is the delivery exactly as Sentry sent it, for the
 //! routes' tools and workflows to read; the hook only names the event and
-//! gives it a subject. An issue regressed or escalating writes two events,
+//! gives it a dedup key. An issue regressed or escalating writes two events,
 //! `issue.unresolved` and `issue.regressed` or `issue.escalating`, each with
 //! the whole delivery. `Request-ID` keeps a delivery sent twice from firing
 //! twice. A registration may watch some projects only; anything else is
 //! accepted and writes nothing.
 //!
-//! It began as a port of `AgentRQ`'s Go hook and reads the fields it checks
+//! It began as a port of a Go hook and reads the fields it checks
 //! exactly as Go's `encoding/json` did; the events past the Go hook's
 //! (regressed, escalating, comment edited, activity alerts and Seer) are
 //! this hook's own. Everything they read is in Sentry's docs,
@@ -35,9 +35,6 @@ use serde_json::Value;
 use payload::{Data, Issue, Payload};
 
 mod payload;
-
-/// An event to write: its name and subject.
-type Chosen = (String, String);
 
 /// What the hook is.
 #[must_use]
@@ -120,12 +117,12 @@ pub fn handle(input: &HandleInput) -> Output {
     let projects = projects(input);
     // None for an installation, an action of no interest, or a project not
     // watched.
-    let Some((name, subject)) = to_event(resource, &payload, &projects) else {
+    let Some(name) = to_event(resource, &payload, &projects) else {
         return Output::accept(Vec::new());
     };
     let body = request.body_json();
-    let first = |body| EventOut::new(name, body).subject(&subject).dedup_key(id);
-    let Some((name, subject)) = came_back(resource, &payload, &projects) else {
+    let first = |body| EventOut::new(name, body).dedup_key(id);
+    let Some(name) = came_back(resource, &payload, &projects) else {
         return Output::accept(vec![first(body)]);
     };
     // Without a Request-ID, `/issue.regressed` would be every such event's
@@ -138,7 +135,7 @@ pub fn handle(input: &HandleInput) -> Output {
     // Each carries the whole delivery.
     let events = vec![
         first(body.clone()),
-        EventOut::new(name, body).subject(&subject).dedup_key(key),
+        EventOut::new(name, body).dedup_key(key),
     ];
     Output::accept(events)
 }
@@ -156,7 +153,7 @@ fn projects(input: &HandleInput) -> Vec<&str> {
 }
 
 /// The event the delivery of `resource` stands for, if any.
-fn to_event(resource: &str, p: &Payload, projects: &[&str]) -> Option<Chosen> {
+fn to_event(resource: &str, p: &Payload, projects: &[&str]) -> Option<String> {
     let d = &p.data;
     if resource == "issue"
         && let Some(issue) = &d.issue
@@ -170,7 +167,7 @@ fn to_event(resource: &str, p: &Payload, projects: &[&str]) -> Option<Chosen> {
         if !watched(projects, &[e.project()]) {
             return None;
         }
-        return Some(("error.created".into(), format!("Sentry error: {}", e.title)));
+        return Some("error.created".into());
     }
     if resource == "event_alert"
         && p.action == "triggered"
@@ -179,11 +176,7 @@ fn to_event(resource: &str, p: &Payload, projects: &[&str]) -> Option<Chosen> {
         if !watched(projects, &[e.project()]) {
             return None;
         }
-        let rule = &d.triggered_rule;
-        return Some((
-            "alert.triggered".into(),
-            format!("Sentry alert {rule}: {}", e.title),
-        ));
+        return Some("alert.triggered".into());
     }
     if resource == "metric_alert"
         && let Some(alert) = &d.metric_alert
@@ -193,24 +186,16 @@ fn to_event(resource: &str, p: &Payload, projects: &[&str]) -> Option<Chosen> {
         if !watched(projects, rule.projects.as_slice()) {
             return None;
         }
-        return Some((
-            format!("metric_alert.{}", p.action),
-            format!("Sentry metric alert {}: {}", p.action, rule.name),
-        ));
+        return Some(format!("metric_alert.{}", p.action));
     }
     if resource == "comment"
         && matches!(p.action.as_str(), "created" | "updated")
         && d.comment.is_some()
     {
-        let slug = &d.project_slug;
-        if !watched(projects, &[slug.as_str()]) {
+        if !watched(projects, &[d.project_slug.as_str()]) {
             return None;
         }
-        let edited = if p.action == "created" { "" } else { " edited" };
-        return Some((
-            format!("comment.{}", p.action),
-            format!("Sentry comment{edited} on {slug} issue {}", d.issue_id),
-        ));
+        return Some(format!("comment.{}", p.action));
     }
     if resource == "activity_alert" && p.action == "triggered" {
         return activity_event(d, projects);
@@ -225,7 +210,7 @@ fn to_event(resource: &str, p: &Payload, projects: &[&str]) -> Option<Chosen> {
 
 /// The second event of an issue unresolved because it regressed or is
 /// escalating, which the docs tell apart by its `substatus`.
-fn came_back(resource: &str, p: &Payload, projects: &[&str]) -> Option<Chosen> {
+fn came_back(resource: &str, p: &Payload, projects: &[&str]) -> Option<String> {
     let issue = p.data.issue.as_ref()?;
     let substatus = issue.substatus.as_str();
     if resource != "issue"
@@ -235,48 +220,36 @@ fn came_back(resource: &str, p: &Payload, projects: &[&str]) -> Option<Chosen> {
     {
         return None;
     }
-    Some((
-        format!("issue.{substatus}"),
-        format!("Sentry {} {substatus}: {}", issue.short_id, issue.title),
-    ))
+    Some(format!("issue.{substatus}"))
 }
 
 /// The event of an alert on issue activity, such as a Seer step done.
-fn activity_event(d: &Data, projects: &[&str]) -> Option<Chosen> {
-    let (issue, activity) = (d.issue.as_ref()?, d.activity.as_ref()?);
-    if !watched(projects, &[issue.project.slug.as_str()]) {
+fn activity_event(d: &Data, projects: &[&str]) -> Option<String> {
+    let issue = d.issue.as_ref()?;
+    if d.activity.is_none() || !watched(projects, &[issue.project.slug.as_str()]) {
         return None;
     }
-    Some((
-        "activity_alert.triggered".into(),
-        format!(
-            "Sentry {} {}: {}",
-            issue.short_id, activity.kind, issue.title
-        ),
-    ))
+    Some("activity_alert.triggered".into())
 }
 
-/// The event of a Seer run's `action`, if it is one of interest. Its
-/// payload names the issue by id only, and no project.
-fn seer_event(action: &str, d: &Data) -> Option<Chosen> {
-    let head = match action {
-        "root_cause_completed" if d.root_cause.is_some() => "found the root cause of",
-        "solution_completed" if d.solution.is_some() => "proposed a fix for",
-        "pr_created" => "opened pull requests for",
-        "stopped" if d.stop.is_some() => "stopped early on",
-        "errored" => "failed on",
-        // Started, coding done (whole diffs), ready for review, iterations,
-        // or a step without what it found.
-        _ => return None,
+/// The event of a Seer run's `action`, if it is one of interest.
+///
+/// Its payload names the issue by id only, and no project.
+fn seer_event(action: &str, d: &Data) -> Option<String> {
+    let found = match action {
+        "root_cause_completed" => d.root_cause.is_some(),
+        "solution_completed" => d.solution.is_some(),
+        "stopped" => d.stop.is_some(),
+        "pr_created" | "errored" => true,
+        // Started, coding done (whole diffs), ready for review, iterations.
+        _ => false,
     };
-    Some((
-        format!("seer.{action}"),
-        format!("Sentry Seer {head} issue {}", d.group_id),
-    ))
+    // A step without what it found: nothing.
+    found.then(|| format!("seer.{action}"))
 }
 
 /// The event of an issue's `action`, if it is one of interest.
-fn issue_event(action: &str, issue: &Issue, projects: &[&str]) -> Option<Chosen> {
+fn issue_event(action: &str, issue: &Issue, projects: &[&str]) -> Option<String> {
     if !watched(projects, &[issue.project.slug.as_str()]) {
         return None;
     }
@@ -292,10 +265,7 @@ fn issue_event(action: &str, issue: &Issue, projects: &[&str]) -> Option<Chosen>
     ) {
         return None;
     }
-    Some((
-        format!("issue.{action}"),
-        format!("Sentry {}: {}", issue.short_id, issue.title),
-    ))
+    Some(format!("issue.{action}"))
 }
 
 /// Whether one of `projects` is in `list`; an empty list watches every

@@ -12,7 +12,7 @@
 //! (`sha256=7d38cd…c5f6`, 40 hex digits) is not a SHA-256, so the vector
 //! below is `openssl dgst -sha256 -hmac s3cret` of `ping.json`.
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex, subject};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -115,8 +115,8 @@ fn with_issues(new: Vec<Value>, removed: Vec<Value>) -> String {
     })
 }
 
-/// The events of an accepted request, each one the manifest declares with
-/// a subject a host takes.
+/// The events of an accepted request, each one the manifest declares, with
+/// no subject and a key a host takes.
 fn events(output: Output) -> Vec<EventOut> {
     assert!(output.accept, "{output:?}: want accepted");
     let manifest = manifest();
@@ -126,7 +126,10 @@ fn events(output: Output) -> Vec<EventOut> {
             "{} is not in the manifest",
             event.name
         );
-        assert!(!event.subject.is_empty() && event.subject.chars().count() <= MAX_SUBJECT_LENGTH);
+        assert!(
+            event.subject.is_empty() && event.faq.is_empty(),
+            "{event:?}"
+        );
         assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     }
     output.events
@@ -142,9 +145,9 @@ fn none(output: Output) {
     assert_eq!(events(output), []);
 }
 
-/// The subjects of `events`, in order.
-fn subjects(events: &[EventOut]) -> Vec<&str> {
-    events.iter().map(|event| event.subject.as_str()).collect()
+/// The names of `events`, in order.
+fn names(events: &[EventOut]) -> Vec<&str> {
+    events.iter().map(|event| event.name.as_str()).collect()
 }
 
 #[test]
@@ -218,7 +221,7 @@ fn the_docs_snapshot_writes_one_issue_found() {
         EventOut {
             name: "issues.found".into(),
             dedup_key: format!("{PROJECT_ID} 2019-02-05T08:54:07.704Z issues.found"),
-            subject: "Snyk: 1 new issue in snyk/goof".into(),
+            subject: String::new(),
             payload: serde_json::from_str(SNAPSHOT).unwrap(),
             faq: Vec::new(),
         }
@@ -227,7 +230,7 @@ fn the_docs_snapshot_writes_one_issue_found() {
 
 // Both events of one test carry the whole body.
 #[test]
-fn counts_new_and_removed_issues_apart() {
+fn writes_new_and_removed_issues_apart() {
     let body = with_issues(
         vec![
             issue("medium", "a", false),
@@ -240,14 +243,14 @@ fn counts_new_and_removed_issues_apart() {
     let sent: Value = serde_json::from_str(&body).unwrap();
     let [found, removed] = <[EventOut; 2]>::try_from(events).unwrap();
     assert_eq!(found.name, "issues.found");
-    // The ignored one is left out.
-    assert_eq!(found.subject, "Snyk: 2 new issues in snyk/goof");
+    assert!(found.dedup_key.ends_with(" issues.found"));
     assert_eq!(found.payload, sent);
     assert_eq!(removed.name, "issues.removed");
-    assert_eq!(removed.subject, "Snyk: 2 removed issues in snyk/goof");
     assert!(removed.dedup_key.ends_with(" issues.removed"));
     assert_eq!(removed.payload, sent);
-    assert_eq!(removed.faq, []);
+    // An ignored issue alone writes nothing.
+    let ignored = with_issues(vec![issue("critical", "f", true)], Vec::new());
+    none(snapshot(&ignored, &[]));
 }
 
 #[test]
@@ -260,17 +263,12 @@ fn keeps_issues_at_or_above_the_minimum_severity() {
         ],
         vec![issue("low", "d", false)],
     );
+    // The removed low issue is below high.
     let event = one(snapshot(&body, &[("minSeverity", json!(" High "))]));
-    assert_eq!(event.subject, "Snyk: 1 new issue in snyk/goof");
+    assert_eq!(event.name, "issues.found");
     // Empty is low: every issue, an undocumented severity as low.
     let events = events(snapshot(&body, &[("minSeverity", json!(""))]));
-    assert_eq!(
-        subjects(&events),
-        [
-            "Snyk: 3 new issues in snyk/goof",
-            "Snyk: 1 removed issue in snyk/goof"
-        ]
-    );
+    assert_eq!(names(&events), ["issues.found", "issues.removed"]);
     // Only removed issues: one event, with the body.
     let removed = with_issues(Vec::new(), vec![issue("low", "d", false)]);
     let event = one(snapshot(&removed, &[]));
@@ -391,15 +389,4 @@ fn ignores_a_body_of_another_shape_and_rejects_one_not_json() {
         r#"{"project": null, "newIssues": null, "removedIssues": null}"#,
         &[],
     ));
-}
-
-#[test]
-fn cuts_a_long_project_name_in_the_subject() {
-    let name = "my-org/".repeat(20);
-    let body = edit(SNAPSHOT, |body| body["project"]["name"] = json!(name));
-    let event = one(snapshot(&body, &[]));
-    assert_eq!(
-        event.subject,
-        subject(&format!("Snyk: 1 new issue in {name}"))
-    );
 }

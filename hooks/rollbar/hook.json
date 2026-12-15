@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "rollbar",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Items new, reactivated, reopened, resolved or at a high rate, and deploys. Checks the auth token in the URL.",
   "group": "software",
   "category": "developer-tools",

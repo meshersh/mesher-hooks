@@ -29,7 +29,8 @@ pub(crate) struct Event {
 }
 
 /// An event's `data`: an incident (`data.type` `incident`) or a note
-/// (`incident_note`), whose fields do not overlap but for `id`.
+/// (`incident_note`), whose fields do not overlap but for `id`. The hook
+/// reads only an incident's service.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Data {
@@ -54,17 +55,6 @@ pub(crate) struct Reference {
     pub(crate) id: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) summary: String,
-}
-
-impl Reference {
-    /// What it is called (`summary`), else its id.
-    pub(crate) fn name(&self) -> &str {
-        if self.summary.is_empty() {
-            &self.id
-        } else {
-            &self.summary
-        }
-    }
 }
 
 /// A value, or its default when it is `null`.

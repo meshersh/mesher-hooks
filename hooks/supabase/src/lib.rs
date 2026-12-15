@@ -18,10 +18,10 @@
 //!
 //! It writes one event for these. The event's payload is the delivery exactly
 //! as Supabase sent it (the envelope with its `payload`), for the routes'
-//! tools and workflows to read; the hook only names the event, gives it a
-//! subject and the body's `id` (the same across Supabase's retries, its
-//! documented deduplication key) as the dedup key. A test event (`is_test`)
-//! is written too, with "Test: " before its subject.
+//! tools and workflows to read; the hook only names the event and gives it
+//! the body's `id` (the same across Supabase's retries, its documented
+//! deduplication key) as the dedup key. A test event (`is_test` true in its
+//! payload) is written as any other.
 //! `project.recovered` is a status change straight from one of [`UNHEALTHY`]
 //! to `ACTIVE_HEALTHY`: a delivery names only the status before, so a
 //! recovery through another status (a retried restore goes `RESTORE_FAILED`,
@@ -119,7 +119,7 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    let Some((name, subject)) = delivery.event() else {
+    let Some(name) = delivery.event() else {
         return Output::accept(Vec::new());
     };
     let id = if delivery.id.is_empty() {
@@ -131,9 +131,7 @@ pub fn handle(input: &HandleInput) -> Output {
     } else {
         delivery.id
     };
-    Output::accept(vec![
-        EventOut::new(name, body).subject(&subject).dedup_key(id),
-    ])
+    Output::accept(vec![EventOut::new(name, body).dedup_key(id)])
 }
 
 /// The field at `path` in `value` as text: a string trimmed, a number or a
@@ -152,7 +150,6 @@ struct Delivery<'a> {
     id: String,
     kind: String,
     project: String,
-    test: bool,
     payload: &'a Value,
 }
 
@@ -163,7 +160,6 @@ impl<'a> Delivery<'a> {
             id: text(body, &["id"]),
             kind: text(body, &["type"]),
             project: text(payload, &["project_ref"]),
-            test: payload.get("is_test").and_then(Value::as_bool) == Some(true),
             payload,
         }
     }
@@ -173,58 +169,27 @@ impl<'a> Delivery<'a> {
         text(self.payload, path)
     }
 
-    /// The name and subject of the event this delivery writes, if any.
-    fn event(&self) -> Option<(&'static str, String)> {
-        let project = if self.project.is_empty() {
-            "of the organization".to_owned()
-        } else {
-            self.project.clone()
-        };
-        let reason = self.field(&["reason"]);
+    /// The name of the event this delivery writes, if any.
+    fn event(&self) -> Option<&'static str> {
         let previous = self.field(&["previous_status"]);
         let current = self.field(&["current_status"]);
-        let branch = self.field(&["branch", "name"]);
-        let (name, what) = match self.kind.as_str() {
-            "v1.project.paused" if reason.is_empty() => {
-                ("project.paused", format!("project {project} paused"))
+        let name = match self.kind.as_str() {
+            "v1.project.paused" => "project.paused",
+            "v1.project.restored" => "project.restored",
+            "v1.project.status.changed" if UNHEALTHY.contains(&current.as_str()) => {
+                "project.unhealthy"
             }
-            "v1.project.paused" => (
-                "project.paused",
-                format!("project {project} paused ({reason})"),
-            ),
-            "v1.project.restored" => ("project.restored", format!("project {project} restored")),
-            "v1.project.status.changed" if UNHEALTHY.contains(&current.as_str()) => (
-                "project.unhealthy",
-                format!("project {project} is {current}"),
-            ),
             "v1.project.status.changed"
                 if current == HEALTHY && UNHEALTHY.contains(&previous.as_str()) =>
             {
-                (
-                    "project.recovered",
-                    format!("project {project} recovered from {previous}"),
-                )
+                "project.recovered"
             }
-            "v1.project.branch.created" => (
-                "branch.created",
-                format!("branch {branch} created in {project}"),
-            ),
-            "v1.project.branch.removed" => (
-                "branch.removed",
-                format!("branch {branch} removed from {project}"),
-            ),
-            "v1.project.secrets.leaked" | "v1.organization.secrets.leaked" => (
-                "secret.leaked",
-                format!(
-                    "secret {} ({}) leaked and revoked",
-                    self.field(&["secret", "token_name"]),
-                    self.field(&["secret", "token_prefix"]),
-                ),
-            ),
+            "v1.project.branch.created" => "branch.created",
+            "v1.project.branch.removed" => "branch.removed",
+            "v1.project.secrets.leaked" | "v1.organization.secrets.leaked" => "secret.leaked",
             _ => return None,
         };
-        let test = if self.test { "Test: " } else { "" };
-        Some((name, format!("{test}Supabase: {what}")))
+        Some(name)
     }
 }
 

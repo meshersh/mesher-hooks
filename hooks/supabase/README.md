@@ -62,7 +62,7 @@ API.
    ```
 
 3. To check it, send a test event (`POST .../webhooks/endpoints/ENDPOINT_ID/test`): it is written
-   with a subject starting `Test:`.
+   with `is_test` true in its payload.
 
 | Event type | Event |
 | --- | --- |

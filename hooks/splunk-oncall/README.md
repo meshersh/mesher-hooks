@@ -58,9 +58,8 @@ documents; `${{STATE.ALERT_COUNT}}` is the outgoing webhook docs' own example.
 | `Incident-Acknowledged` | `&event=incident.acknowledged` | `incident.acknowledged` (with who acknowledged it, `ack_author`) |
 | `Incident-Resolved` | `&event=incident.resolved` | `incident.resolved` |
 
-The event's payload is the body the template rendered, as Splunk On-Call sent it, and its subject
-names the entity (and, when acknowledged, who did it). A request without one of these `event`s is
-refused. A variable Splunk On-Call leaves unfilled (a field the incident does not have) stays as
+The event's payload is the body the template rendered, as Splunk On-Call sent it. A request without
+one of these `event`s is refused. A variable Splunk On-Call leaves unfilled (a field the incident does not have) stays as
 written in the payload, and the hook reads it as empty. The entity id and the time the alert was
 received keep a delivery sent twice from firing twice (without that time, the event has no key).
 A body without an `entity_id`, which Splunk On-Call fills in every alert, is not this payload and is

@@ -49,6 +49,10 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
+    assert!(
+        event.subject.is_empty() && event.faq.is_empty(),
+        "{event:?}"
+    );
     event
 }
 
@@ -81,7 +85,7 @@ fn changed(body: &str, change: impl FnOnce(&mut Value)) -> String {
 fn the_manifest_declares_the_inputs_and_the_event() {
     let manifest = manifest();
     assert_eq!(manifest.name, "docker-hub");
-    assert_eq!(manifest.version, "2.0.0");
+    assert_eq!(manifest.version, "3.0.0");
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let [token, tags] = <[Input; 2]>::try_from(manifest.inputs).unwrap();
     assert!(token.name == "token" && token.secret && token.required);
@@ -115,6 +119,10 @@ fn a_body_that_is_not_a_push_is_turned_away() {
         &send(r#"{"push_data": 1}"#, &json!({})),
         "the body is not a Docker Hub push",
     );
+    ignored(
+        &send(r#"{"push_data": {"pusher": 1}}"#, &json!({})),
+        "the body is not a Docker Hub push",
+    );
     ignored(&send("{}", &json!({})), "the body has no push_data");
 }
 
@@ -127,7 +135,7 @@ fn the_docs_example_is_a_push() {
         EventOut {
             name: "image.pushed".into(),
             dedup_key: "svendowideit/testhook/latest/1417566161".into(),
-            subject: "Docker Hub: svendowideit/testhook:latest pushed by trustedbuilder".into(),
+            subject: String::new(),
             payload: serde_json::from_str(PUSH).unwrap(),
             faq: Vec::new(),
         }
@@ -152,16 +160,12 @@ fn only_watched_tags_fire() {
 }
 
 #[test]
-fn a_bare_push_says_what_it_can() {
+fn a_bare_push_is_keyed_by_what_it_has() {
     let public = changed(PUSH, |v| {
         v["repository"] = json!({ "namespace": "acme", "name": "api", "is_private": false });
         v["push_data"]["pushed_at"] = json!("soon");
     });
     let event = one(send(&public, &json!({})));
-    assert_eq!(
-        event.subject,
-        "Docker Hub: acme/api:latest pushed by trustedbuilder"
-    );
     assert_eq!(
         event.payload,
         serde_json::from_str::<Value>(&public).unwrap()
@@ -171,22 +175,17 @@ fn a_bare_push_says_what_it_can() {
     let bare =
         json!({ "repository": { "name": "api" }, "push_data": { "tag": "v1", "pushed_at": null } });
     let event = one(send(&bare.to_string(), &json!({})));
-    assert_eq!(event.subject, "Docker Hub: api:v1 pushed");
     assert_eq!(event.payload, bare);
     // No push time: no key, or two pushes of api:v1 would share one.
     assert_eq!(event.dedup_key, "");
 
-    let event = one(send(r#"{"push_data": {"tag": "v2"}}"#, &json!({})));
-    assert_eq!(event.subject, "Docker Hub: tag v2 pushed");
-
     let event = one(send(
-        r#"{"push_data": {}, "repository": {"repo_name": "a/b"}}"#,
+        r#"{"push_data": {"tag": "v2", "pushed_at": 5}, "repository": {"repo_name": "a/b"}}"#,
         &json!({}),
     ));
-    assert_eq!(event.subject, "Docker Hub: a/b pushed");
+    assert_eq!(event.dedup_key, "a/b/v2/5");
 
     let event = one(send(r#"{"push_data": {}}"#, &json!({})));
-    assert_eq!(event.subject, "Docker Hub: an image pushed");
     assert_eq!(event.dedup_key, "");
 }
 

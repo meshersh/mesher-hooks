@@ -15,15 +15,13 @@
 //! the others.
 //! Each event's payload is the delivery's body exactly as GitLab sent it,
 //! for the routes' tools and workflows to read; the hook only names the
-//! event and gives it a subject. A merge request update that both asks for
-//! changes or a review and adds a label writes an event for each, each with
-//! the whole body. A failed pipeline is one `pipeline.failed`, its failed
+//! event. A merge request update that both asks for changes or a review and
+//! adds a label writes an event for each, each with the whole body. A failed pipeline is one `pipeline.failed`, its failed
 //! jobs in its `builds`; `job.failed` comes from a job's own delivery.
 //! Optional inputs narrow them by project, branch, label and user;
 //! `webhook-id` (or, before GitLab 19.0, `Idempotency-Key`) keeps a delivery
 //! GitLab retries from firing twice.
-//! Anything else is accepted and writes nothing. The same `.wasm` runs on
-//! mesher.sh and `AgentRQ`.
+//! Anything else is accepted and writes nothing.
 //!
 //! What it reads, and only that, is in GitLab's documentation:
 //! - <https://docs.gitlab.com/user/project/integrations/webhooks/>: the
@@ -173,7 +171,7 @@ pub fn handle(input: &HandleInput) -> Output {
         } else {
             body.clone()
         };
-        let event = EventOut::new(found.name, payload).subject(&found.subject);
+        let event = EventOut::new(found.name, payload);
         let key = format!("{delivery}/{}", found.name);
         events.push(match found.key {
             Some(key) => event.dedup_key(key),
@@ -191,18 +189,13 @@ const NOT_JSON: &str = "the body is not JSON as GitLab sends it";
 #[derive(Debug)]
 struct Found {
     name: &'static str,
-    subject: String,
     /// Its own dedup key, in place of the delivery's.
     key: Option<String>,
 }
 
 impl Found {
-    fn new(name: &'static str, subject: String) -> Self {
-        Self {
-            name,
-            subject,
-            key: None,
-        }
+    fn new(name: &'static str) -> Self {
+        Self { name, key: None }
     }
 }
 
@@ -260,19 +253,15 @@ fn read<'a, T: Deserialize<'a>>(body: &'a Value) -> Option<T> {
 /// A pipeline that failed or succeeded.
 fn pipeline(p: &Pipeline, filters: &Filters<'_>) -> Option<Found> {
     let a = &p.object_attributes;
-    let (name, verb) = match a.status.as_str() {
-        "failed" => ("pipeline.failed", "failed"),
-        "success" => ("pipeline.succeeded", "succeeded"),
+    let name = match a.status.as_str() {
+        "failed" => "pipeline.failed",
+        "success" => "pipeline.succeeded",
         _ => return None,
     };
     if !filters.watch(&p.project, Some(&p.user.username)) || !filters.branch(&a.r#ref, a.tag) {
         return None;
     }
-    let repo = &p.project.path_with_namespace;
-    Some(Found::new(
-        name,
-        format!("GitLab pipeline {verb} on {}: {repo}", a.r#ref),
-    ))
+    Some(Found::new(name))
 }
 
 /// A job that failed and was not allowed to: one allowed to fail does not
@@ -285,13 +274,7 @@ fn job(j: &Job, filters: &Filters<'_>) -> Option<Found> {
     {
         return None;
     }
-    Some(Found::new(
-        "job.failed",
-        format!(
-            "GitLab job {} failed on {}: {}",
-            j.build_name, j.r#ref, j.project.path_with_namespace
-        ),
-    ))
+    Some(Found::new("job.failed"))
 }
 
 /// A merge request opened, merged, closed or approved, or one changes or a
@@ -303,26 +286,25 @@ fn merge_request(m: &MergeRequest, filters: &Filters<'_>) -> Vec<Found> {
     {
         return Vec::new();
     }
-    let event = |name| Found::new(name, format!("GL !{}: {}", a.iid, a.title));
     match a.action.as_str() {
-        "open" => vec![event("mr.opened")],
-        "merge" => vec![event("pr.merged")],
-        "close" => vec![event("pr.closed")],
+        "open" => vec![Found::new("mr.opened")],
+        "merge" => vec![Found::new("pr.merged")],
+        "close" => vec![Found::new("pr.closed")],
         // `approval` is one user's; `approved` (every required approval
         // given) follows it and would say the same twice.
-        "approval" => vec![event("pr.approved")],
+        "approval" => vec![Found::new("pr.approved")],
         "update" => {
             let mut events = Vec::new();
             let reviewers = &m.changes.reviewers;
             if changes_requested(reviewers) {
-                events.push(event("pr.changes_requested"));
+                events.push(Found::new("pr.changes_requested"));
             }
             if reviewers.current.iter().any(|r| {
                 !r.username.is_empty()
                     && (r.re_requested
                         || !reviewers.previous.iter().any(|p| p.username == r.username))
             }) {
-                events.push(event("mr.review_requested"));
+                events.push(Found::new("mr.review_requested"));
             }
             let labels = &m.changes.labels;
             let added: Vec<&str> = labels
@@ -335,7 +317,7 @@ fn merge_request(m: &MergeRequest, filters: &Filters<'_>) -> Vec<Found> {
                 && (filters.labels.is_empty()
                     || added.iter().any(|title| filters.labels.contains(title)))
             {
-                events.push(event("mr.labeled"));
+                events.push(Found::new("mr.labeled"));
             }
             events
         }
@@ -369,7 +351,7 @@ fn issue(i: &Issue, filters: &Filters<'_>) -> Option<Found> {
     if i.object_kind != "issue" || !filters.watch(&i.project, Some(&i.user.username)) {
         return None;
     }
-    Some(Found::new(name, format!("GL #{}: {}", a.iid, a.title)))
+    Some(Found::new(name))
 }
 
 /// A release created. Its payload names no user.
@@ -377,13 +359,7 @@ fn release(r: &Release, filters: &Filters<'_>) -> Option<Found> {
     if r.action != "create" || !filters.watch(&r.project, None) {
         return None;
     }
-    Some(Found::new(
-        "release.created",
-        format!(
-            "GitLab release {} in {}",
-            r.tag, r.project.path_with_namespace
-        ),
-    ))
+    Some(Found::new("release.created"))
 }
 
 /// Commits pushed to a watched branch.
@@ -395,10 +371,7 @@ fn push(p: &Push, filters: &Filters<'_>) -> Option<Found> {
     {
         return None;
     }
-    Some(Found::new(
-        "push",
-        format!("Push to {branch} in {}", p.project.path_with_namespace),
-    ))
+    Some(Found::new("push"))
 }
 
 /// A comment created on a merge request or an issue; comments on commits
@@ -417,18 +390,9 @@ fn note(n: &Note, filters: &Filters<'_>) -> Option<Found> {
             if !filters.branch(&m.target_branch, false) {
                 return None;
             }
-            Some(Found::new(
-                "pr.commented",
-                format!("GL !{}: {}", m.iid, m.title),
-            ))
+            Some(Found::new("pr.commented"))
         }
-        "Issue" => {
-            let i = n.issue.as_ref()?;
-            Some(Found::new(
-                "comment.created",
-                format!("GL #{}: {}", i.iid, i.title),
-            ))
-        }
+        "Issue" if n.issue.is_some() => Some(Found::new("comment.created")),
         _ => None,
     }
 }
@@ -436,36 +400,27 @@ fn note(n: &Note, filters: &Filters<'_>) -> Option<Found> {
 /// A deployment that succeeded or failed; one running, canceled, blocked,
 /// approved or rejected fires nothing. Its payload names no branch.
 fn deployment(d: &Deployment, filters: &Filters<'_>) -> Option<Found> {
-    let (name, verb) = match d.status.as_str() {
-        "success" => ("deploy.succeeded", "succeeded"),
-        "failed" => ("deploy.failed", "failed"),
+    let name = match d.status.as_str() {
+        "success" => "deploy.succeeded",
+        "failed" => "deploy.failed",
         _ => return None,
     };
     if !filters.watch(&d.project, Some(&d.user.username)) {
         return None;
     }
-    Some(Found::new(
-        name,
-        format!(
-            "Deploy {verb} to {} in {}",
-            d.environment, d.project.path_with_namespace
-        ),
-    ))
+    Some(Found::new(name))
 }
 
 /// A tag pushed; one deleted fires nothing.
 fn tag(t: &TagPush, filters: &Filters<'_>) -> Option<Found> {
-    let tag = t.r#ref.strip_prefix("refs/tags/")?;
-    if is_zero(&t.after)
+    if !t.r#ref.starts_with("refs/tags/")
+        || is_zero(&t.after)
         || !is_zero(&t.before)
         || !filters.watch(&t.project, Some(&t.user_username))
     {
         return None;
     }
-    Some(Found::new(
-        "tag.created",
-        format!("GitLab tag {tag} in {}", t.project.path_with_namespace),
-    ))
+    Some(Found::new("tag.created"))
 }
 
 /// A vulnerability detected or confirmed; dismissed and resolved ones need
@@ -484,7 +439,6 @@ fn vulnerability(v: &Vulnerability, filters: &Filters<'_>) -> Option<Found> {
     let key = format!("vulnerability {} {}", a.url, a.state);
     Some(Found {
         name: "security.alert",
-        subject: format!("GitLab vulnerability: {}", a.title),
         // Too long a key gives way to the delivery's.
         key: Some(key).filter(|key| key.len() <= MAX_DEDUP_KEY),
     })

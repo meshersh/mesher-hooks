@@ -83,6 +83,9 @@ fn events(output: Output) -> Vec<EventOut> {
             "{} is not in the manifest",
             event.name
         );
+        // Only the name, the body and the key.
+        assert_eq!(event.subject, "");
+        assert_eq!(event.faq, []);
     }
     output.events
 }
@@ -102,8 +105,6 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.reason, reason);
     assert_eq!(output.events, []);
 }
-
-const ERROR_TITLE: &str = "NoMethodError: Unable to connect to database.";
 
 #[test]
 fn declares_its_inputs_and_events() {
@@ -160,7 +161,7 @@ fn a_new_error_is_a_created_issue() {
         EventOut {
             name: "issue.created".into(),
             dedup_key: "firstException/56b9ca7f17025f8756f69054/staging/issue.created".into(),
-            subject: mesher_hook_sdk::subject(&format!("New BugSnag error: {ERROR_TITLE}")),
+            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
             faq: Vec::new(),
         }
@@ -177,13 +178,6 @@ fn an_error_reopened_automatically_is_unresolved_and_regressed() {
     let sent: Value = serde_json::from_str(&body).unwrap();
     for event in &events {
         assert_eq!(event.payload, sent);
-        assert_eq!(
-            event.subject,
-            mesher_hook_sdk::subject(&format!(
-                "BugSnag error reopened automatically: {ERROR_TITLE}"
-            ))
-        );
-        assert_eq!(event.faq, []);
     }
     assert_eq!(
         events[0].dedup_key,
@@ -194,11 +188,11 @@ fn an_error_reopened_automatically_is_unresolved_and_regressed() {
 
 #[test]
 fn a_collaborators_state_change_is_its_event() {
-    for (state, name, what) in [
-        ("fixed", "issue.resolved", "BugSnag error marked fixed"),
-        ("reopened", "issue.unresolved", "BugSnag error reopened"),
-        ("snoozed", "issue.archived", "BugSnag error snoozed"),
-        ("ignored", "issue.archived", "BugSnag error ignored"),
+    for (state, name) in [
+        ("fixed", "issue.resolved"),
+        ("reopened", "issue.unresolved"),
+        ("snoozed", "issue.archived"),
+        ("ignored", "issue.archived"),
     ] {
         let body = error_body("errorStateManualChange", state);
         let event = one(delivered(&body));
@@ -208,7 +202,7 @@ fn a_collaborators_state_change_is_its_event() {
             EventOut {
                 name: name.into(),
                 dedup_key: String::new(),
-                subject: mesher_hook_sdk::subject(&format!("{what}: {ERROR_TITLE}")),
+                subject: String::new(),
                 payload: serde_json::from_str(&body).unwrap(),
                 faq: Vec::new(),
             }
@@ -226,20 +220,14 @@ fn frequent_errors_milestones_and_comments() {
     let event = one(delivered(&error_body("errorEventFrequency", "")));
     assert_eq!(event.name, "issue.spiking");
     assert_eq!(
-        event.subject,
-        mesher_hook_sdk::subject(&format!(
-            "BugSnag error occurring frequently: {ERROR_TITLE}"
-        ))
-    );
-    assert_eq!(
         event.dedup_key,
         "errorEventFrequency/56b9ca7f17025f8756f69054/56b9ca7f17025f8756f69054/issue.spiking"
     );
     let event = one(delivered(&error_body("powerTen", "")));
     assert_eq!(event.name, "issue.milestone");
     assert_eq!(
-        event.subject,
-        mesher_hook_sdk::subject(&format!("BugSnag error milestone: {ERROR_TITLE}"))
+        event.dedup_key,
+        "powerTen/56b9ca7f17025f8756f69054/56b9ca7f17025f8756f69054/issue.milestone"
     );
     let body = error_body("comment", "");
     let event = one(delivered(&body));
@@ -249,28 +237,10 @@ fn frequent_errors_milestones_and_comments() {
         EventOut {
             name: "comment.created".into(),
             dedup_key: String::new(),
-            subject: mesher_hook_sdk::subject(&format!("New BugSnag comment: {ERROR_TITLE}")),
+            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
             faq: Vec::new(),
         }
-    );
-}
-
-#[test]
-fn names_an_error_by_its_class_or_message() {
-    let titled = |class: Value, message: Value| {
-        let mut body: Value = serde_json::from_str(&error_body("firstException", "")).unwrap();
-        body["error"]["exceptionClass"] = class;
-        body["error"]["message"] = message;
-        one(delivered(&body.to_string())).subject
-    };
-    assert_eq!(
-        titled(json!("Boom"), json!(null)),
-        "New BugSnag error: Boom"
-    );
-    assert_eq!(
-        titled(json!(null), json!("It broke")),
-        "New BugSnag error: It broke"
     );
 }
 
@@ -286,7 +256,7 @@ fn a_project_spike() {
         EventOut {
             name: "project.spiking".into(),
             dedup_key: String::new(),
-            subject: "BugSnag project My Test Project is spiking".into(),
+            subject: String::new(),
             payload: serde_json::from_str(&sent).unwrap(),
             faq: Vec::new(),
         }
@@ -313,7 +283,7 @@ fn a_new_release() {
         EventOut {
             name: "release.created".into(),
             dedup_key: "release/5a8ef30ed1befa487890a0fc/release.created".into(),
-            subject: "BugSnag release 1.2.3 to staging".into(),
+            subject: String::new(),
             payload: serde_json::from_str(&sent).unwrap(),
             faq: Vec::new(),
         }
@@ -322,7 +292,7 @@ fn a_new_release() {
         &json!({"trigger": {"type": "release"}, "release": {"id": "r", "version": "2"}})
             .to_string(),
     ));
-    assert_eq!(event.subject, "BugSnag release 2");
+    assert_eq!(event.dedup_key, "release/r/release.created");
 }
 
 #[test]

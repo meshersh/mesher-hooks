@@ -47,10 +47,13 @@ fn send(body: &str, inputs: &Value) -> Output {
     handle(&delivery(Some(TOKEN), body, inputs))
 }
 
-/// The single event of an accepted request, which the manifest must declare.
+/// The single event of an accepted request, which the manifest must declare
+/// and which has no subject or FAQ.
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert!(event.subject.is_empty(), "{event:?}");
+    assert!(event.faq.is_empty(), "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -91,7 +94,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "opsgenie", "version": "2.0.0", "icon": null,
+            "abiVersion": 1, "name": "opsgenie", "version": "3.0.0", "icon": null,
             "description": "Alerts: created, acknowledged, closed, escalated. Checks the X-Hook-Token custom header.",
             "inputs": [
                 {"name": "token", "label": "Token: the integration's custom header X-Hook-Token, with the token as its value", "type": "string", "secret": true, "required": true},
@@ -151,7 +154,7 @@ fn writes_alert_created_from_the_docs_example() {
         EventOut {
             name: "alert.created".into(),
             dedup_key: "052652ac-5d1c-464a-812a-7dd18bbfba8c/Create/1420452193166002000".into(),
-            subject: "Opsgenie alert #23 created: test alert".into(),
+            subject: String::new(),
             payload: serde_json::from_str(CREATE).unwrap(),
             faq: Vec::new(),
         }
@@ -162,7 +165,6 @@ fn writes_alert_created_from_the_docs_example() {
 fn writes_alert_acknowledged_and_closed_from_the_docs_examples() {
     let event = one(send(ACKNOWLEDGE, &json!({})));
     assert_eq!(event.name, "alert.acknowledged");
-    assert_eq!(event.subject, "Opsgenie alert #23 acknowledged: test alert");
     assert_eq!(
         event.dedup_key,
         "052652ac-5d1c-464a-812a-7dd18bbfba8c/Acknowledge/1420452224764002246"
@@ -170,7 +172,6 @@ fn writes_alert_acknowledged_and_closed_from_the_docs_examples() {
 
     let event = one(send(CLOSE, &json!({})));
     assert_eq!(event.name, "alert.closed");
-    assert_eq!(event.subject, "Opsgenie alert #23 closed: test alert");
     assert_eq!(
         event.dedup_key,
         "052652ac-5d1c-464a-812a-7dd18bbfba8c/Close/1420452374669001603"
@@ -178,7 +179,7 @@ fn writes_alert_acknowledged_and_closed_from_the_docs_examples() {
 }
 
 #[test]
-fn names_the_alert_by_its_id_or_not_at_all_when_fields_are_missing() {
+fn keys_an_action_with_missing_fields_by_what_it_has() {
     let body = changed(CLOSE, |v| {
         v["alert"]["tinyId"] = json!("");
         v["alert"]["message"] = json!("  ");
@@ -186,26 +187,12 @@ fn names_the_alert_by_its_id_or_not_at_all_when_fields_are_missing() {
     });
     let event = one(send(&body, &json!({})));
     assert_eq!(
-        event.subject,
-        "Opsgenie alert 052652ac-5d1c-464a-812a-7dd18bbfba8c closed"
-    );
-    assert_eq!(
         event.dedup_key,
         "052652ac-5d1c-464a-812a-7dd18bbfba8c/Close/later"
     );
 
     let event = one(send(r#"{"action": "Close"}"#, &json!({})));
-    assert_eq!(event.subject, "An Opsgenie alert closed");
     assert_eq!(event.dedup_key, "/Close");
-}
-
-#[test]
-fn cuts_a_long_subject() {
-    let message = "disk ".repeat(40);
-    let body = changed(CREATE, |v| v["alert"]["message"] = json!(message));
-    let event = one(send(&body, &json!({})));
-    let full = format!("Opsgenie alert #23 created: {}", message.trim());
-    assert_eq!(event.subject, mesher_hook_sdk::subject(&full));
 }
 
 #[test]
@@ -218,8 +205,7 @@ fn writes_alert_escalated_from_the_docs_example() {
             dedup_key: "7ba97e3a-d328-4b5e-8f9a-39e945a3869a/Escalate/51859f57-7fad-467b-ad79-59acbc69cb6a/\
                         64818849-71d6-40ce-87c6-ed5e588702fd/0/0"
                 .into(),
-            subject: "Opsgenie alert 7ba97e3a-d328-4b5e-8f9a-39e945a3869a escalated by test_esc"
-                .into(),
+            subject: String::new(),
             payload: serde_json::from_str(ESCALATE).unwrap(),
             faq: Vec::new(),
         }
@@ -229,7 +215,6 @@ fn writes_alert_escalated_from_the_docs_example() {
 #[test]
 fn writes_an_escalation_with_missing_fields() {
     let event = one(send(r#"{"action": "Escalate"}"#, &json!({})));
-    assert_eq!(event.subject, "An Opsgenie alert escalated");
     assert_eq!(event.dedup_key, "/Escalate////");
 }
 

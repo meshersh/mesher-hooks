@@ -1,16 +1,16 @@
 # mesher hooks
 
-Webhook hooks for [mesher.sh](https://mesher.sh) and [AgentRQ](https://agentrq.com): each checks a
-request from an outside service and turns it into events, each event carrying the request's body
-**as the service sent it**, for the tools and workflows its routes call to read and decide on. A hook
-writes no text of its own and no `faq`: it checks the request, picks the event, applies the
-registration's filters and gives the event a `subject` and a key against duplicates. A body holding
+Webhook hooks for [mesher.sh](https://mesher.sh): each checks a request from an outside service and
+turns it into events. An event is its name, the request's body **as the service sent it**, for the
+workflows its routes start to read and decide on, and a key against duplicates (mesher starts nothing
+for an event whose key it has seen). A hook writes nothing else of its own (no subject, no text): it
+checks the request, picks the event, applies the registration's filters and gives the key. A body holding
 several items that are events of their own (the alerts of an Alertmanager or Grafana notification,
 the changes of a Bitbucket push, the notifications of an HCP Terraform run) makes one event per
 item, each with the whole body but that list cut down to its one item.
 
 A hook is a WASI preview1 command (`wasm32-wasip1`) the host runs in a sandbox: no files, no
-network, no environment, 32 MiB of memory and 250 ms per request. The same `.wasm` runs on both hosts.
+network, no environment, 32 MiB of memory and 250 ms per request.
 
 | Hook | Checks | Writes |
 | --- | --- | --- |
@@ -54,9 +54,7 @@ network, no environment, 32 MiB of memory and 250 ms per request. The same `.was
 | [`statuspage`](hooks/statuspage) | `token` query parameter of the webhook subscriber's URL (Statuspage does not sign webhooks, nor send custom headers: the token is only as private as that URL) | `incident.updated`, `incident.resolved`, `maintenance.started`, `maintenance.completed`, `component.degraded`, `component.recovered` |
 | [`vercel`](hooks/vercel) | `x-vercel-signature` (HMAC-SHA1) | `deployment.failed`, `deployment.succeeded`, `deployment.ready`, `deployment.canceled`, `deployment.promoted`; narrowed by project and target |
 
-`github`, `jira` and `sentry` are Rust ports of AgentRQ's built-in Go hooks, event for event, and
-all three have since grown events of their own (for `jira` and `sentry` the ones in parentheses, and Sentry's
-activity alerts, edited comments and Seer runs); the others are new. `github`, `gitlab` and
+`github`, `gitlab` and
 `bitbucket` name the same happening the same way (`pr.merged`, `pr.approved`, `issue.closed`,
 `tag.created`, ...; a GitLab merge request is a pull request there), so a route written for one
 works on the others. Across the other hooks, `comment.created` is a comment on an issue (Linear,
@@ -74,11 +72,11 @@ embeds `hooks/generic`. All are built on
 ## Use
 
 Each hook is [released](https://github.com/meshersh/mesher-hooks/releases) on its own, as the tag
-`<name>-v<version>` with `<name>.wasm` and `<name>.wasm.sha256`. Upload one as a hook in mesher.sh or
-AgentRQ, then register it with its inputs (its secret first). [`mesher-hooks.json`](mesher-hooks.json)
+`<name>-v<version>` with `<name>.wasm` and `<name>.wasm.sha256`. Upload one as a hook in mesher.sh,
+then register it with its inputs (its secret first). [`mesher-hooks.json`](mesher-hooks.json)
 lists every hook's `hook.json` for the hooks catalog, but `generic`'s: every mesher.sh already has
 it built in, so a catalog row would offer a name a mesher always holds (`NOT_LISTED` in
-[`crates/hook-file`](crates/hook-file)). It is still released, for AgentRQ and uploads.
+[`crates/hook-file`](crates/hook-file)). It is still released, for uploads.
 
 For `gitlab`, give the GitLab webhook (project or group **Settings > Webhooks**) the hook's URL,
 select **Generate signing token** and paste that `whsec_…` token as the hook's `token` (or, on a

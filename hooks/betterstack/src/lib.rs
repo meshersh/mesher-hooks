@@ -21,7 +21,7 @@
 //! `status` in the Incidents API: `Started`, `Acknowledged`, `Resolved`.
 //! The event's payload is the body the template rendered, as Better Stack
 //! sent it, for the routes' tools and workflows to read; the hook only names
-//! the event and gives it a subject. The incident's id, status and the time
+//! the event. The incident's id, status and the time
 //! of that status keep a request sent twice from firing twice.
 //! A comment (`$COMMENT_ID` is set) and any other status are accepted and
 //! write nothing. A registration may watch some monitors only, by the
@@ -121,8 +121,7 @@ pub fn handle(input: &HandleInput) -> Output {
         return Output::accept(Vec::new());
     }
     let verb = stage.word();
-    let subject = incident.subject(verb);
-    let mut event = EventOut::new(format!("incident.{verb}"), body).subject(&subject);
+    let mut event = EventOut::new(format!("incident.{verb}"), body);
     if !incident.id.is_empty() {
         let at = match stage {
             Stage::Started => &incident.started_at,
@@ -164,7 +163,6 @@ impl Stage {
 #[derive(Debug, Default)]
 struct Incident {
     id: String,
-    name: String,
     status: String,
     monitor_id: String,
     started_at: String,
@@ -182,24 +180,12 @@ impl Incident {
         };
         Self {
             id: field("incident_id"),
-            name: field("name"),
             status: field("status"),
             monitor_id: field("monitor_id"),
             started_at: field("started_at"),
             acknowledged_at: field("acknowledged_at"),
             resolved_at: field("resolved_at"),
             comment_id: field("comment_id"),
-        }
-    }
-
-    /// The subject of the event: the incident `verb`.
-    fn subject(&self, verb: &str) -> String {
-        if !self.name.is_empty() {
-            format!("Better Stack {verb}: {}", self.name)
-        } else if self.id.is_empty() {
-            format!("A Better Stack incident {verb}")
-        } else {
-            format!("Better Stack incident {} {verb}", self.id)
         }
     }
 }

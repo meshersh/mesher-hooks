@@ -255,7 +255,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mesher-hook-alertmanager"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -264,7 +264,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-azure-devops"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "base64",
  "hook-file",
@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-betterstack"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -284,7 +284,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-bitbucket"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-bugsnag"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -303,7 +303,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-buildkite"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -313,7 +313,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-checkly"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-circleci"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -332,7 +332,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-cloudflare"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-datadog"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -350,7 +350,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-docker-hub"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-firehydrant"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -370,7 +370,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-generic"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -379,7 +379,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-github"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -389,7 +389,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-gitlab"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "base64",
  "hmac",
@@ -402,7 +402,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-grafana"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -411,7 +411,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-hcp-terraform"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hmac",
  "hook-file",
@@ -423,7 +423,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-heroku"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "base64",
  "hmac",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-honeycomb"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -445,7 +445,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-incident-io"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "base64",
  "hmac",
@@ -458,7 +458,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-jira"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "gojson",
  "hook-file",
@@ -468,7 +468,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-launchdarkly"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-linear"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -488,7 +488,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-netlify"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64",
  "hmac",
@@ -500,7 +500,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-newrelic"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -509,7 +509,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-opsgenie"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-pagerduty"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -529,7 +529,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-railway"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -538,7 +538,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-render"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "base64",
  "hmac",
@@ -551,7 +551,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-rollbar"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -560,7 +560,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-rootly"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -583,7 +583,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-sentry"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "gojson",
  "hook-file",
@@ -593,7 +593,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-snyk"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -603,7 +603,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-sonarqube-cloud"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -612,7 +612,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-splunk-oncall"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -621,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-statuspage"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -631,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-stripe"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -640,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-supabase"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "base64",
  "hmac",
@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-vercel"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hmac",
  "hook-file",

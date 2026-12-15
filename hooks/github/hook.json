@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "github",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "CI runs, pull requests and reviews, issues, comments, deployments, releases, tags, pushes and security alerts. Checks X-Hub-Signature-256.",
   "group": "software",
   "category": "developer-tools",
@@ -140,8 +140,8 @@
     },
     {
       "name": "repositories",
-      "label": "Repositories, as globs such as agentrq/* (empty is all)",
-      "placeholder": "agentrq/agentrq",
+      "label": "Repositories, as globs such as meshersh/* (empty is all)",
+      "placeholder": "meshersh/mesher",
       "type": "array",
       "items": "string"
     },

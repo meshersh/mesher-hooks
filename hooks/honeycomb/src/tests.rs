@@ -52,6 +52,8 @@ fn send(body: impl AsRef<[u8]>, inputs: &Value) -> Output {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert_eq!(event.subject, "");
+    assert_eq!(event.faq, []);
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -142,7 +144,7 @@ fn a_trigger_that_fired() {
         EventOut {
             name: "trigger.fired".into(),
             dedup_key: DELIVERY.into(),
-            subject: "Test: Honeycomb: Deflector Shield Overload fired".into(),
+            subject: String::new(),
             payload: serde_json::from_str(TRIGGER).unwrap(),
             faq: Vec::new(),
         }
@@ -154,10 +156,6 @@ fn a_trigger_that_resolved() {
     let body = changed(TRIGGER, &json!({"status": "OK", "is_test": false}));
     let event = one(send(&body, &json!({})));
     assert_eq!(event.name, "trigger.resolved");
-    assert_eq!(
-        event.subject,
-        "Honeycomb: Deflector Shield Overload resolved"
-    );
     assert_eq!(event.payload, serde_json::from_str::<Value>(&body).unwrap());
 }
 
@@ -168,7 +166,7 @@ fn slo_burn_alerts() {
         EventOut {
             name: "slo.burning".into(),
             dedup_key: DELIVERY.into(),
-            subject: "Test: Honeycomb: Diagnostics Check Errors is burning its error budget".into(),
+            subject: String::new(),
             payload: serde_json::from_str(BUDGET_RATE).unwrap(),
             faq: Vec::new(),
         }
@@ -178,7 +176,7 @@ fn slo_burn_alerts() {
         EventOut {
             name: "slo.burning".into(),
             dedup_key: DELIVERY.into(),
-            subject: "Test: Honeycomb: Diagnostics Check Errors is burning its error budget".into(),
+            subject: String::new(),
             payload: serde_json::from_str(EXHAUSTION_TIME).unwrap(),
             faq: Vec::new(),
         }
@@ -188,27 +186,17 @@ fn slo_burn_alerts() {
         &json!({}),
     ));
     assert_eq!(event.name, "slo.recovered");
-    assert_eq!(
-        event.subject,
-        "Test: Honeycomb: Diagnostics Check Errors recovered"
-    );
 }
 
 #[test]
-fn an_alert_without_a_name_is_named_by_its_kind() {
-    for (kind, subject) in [
-        ("trigger", "Honeycomb trigger fired"),
-        (
-            "slo_budget_rate",
-            "Honeycomb SLO (budget rate burn alert) is burning its error budget",
-        ),
-        (
-            "slo_exhaustion_time",
-            "Honeycomb SLO (exhaustion time burn alert) is burning its error budget",
-        ),
+fn a_bare_alert_is_named_by_its_kind_and_status() {
+    for (kind, name) in [
+        ("trigger", "trigger.fired"),
+        ("slo_budget_rate", "slo.burning"),
+        ("slo_exhaustion_time", "slo.burning"),
     ] {
         let body = json!({"kind": kind, "status": "TRIGGERED"}).to_string();
-        assert_eq!(one(send(body, &json!({}))).subject, subject);
+        assert_eq!(one(send(body, &json!({}))).name, name);
     }
 }
 
@@ -230,7 +218,7 @@ fn without_a_delivery_id_the_firing_is_the_key() {
         EventOut {
             name: "trigger.resolved".into(),
             dedup_key: String::new(),
-            subject: "Honeycomb trigger resolved".into(),
+            subject: String::new(),
             payload: body,
             faq: Vec::new(),
         }

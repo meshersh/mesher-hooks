@@ -13,14 +13,14 @@
 //! or completed, and a health assessment that found drift, failed checks or
 //! failed. The event's payload is the notification exactly as HCP Terraform
 //! sent it, for the routes' tools and workflows to read; the hook only names
-//! the event and gives it a subject. A run notification's body carries a
+//! the event. A run notification's body carries a
 //! list, `notifications`, and the hook writes one event per item of
 //! interest: its payload is the whole body with `notifications` cut down to
 //! that one item, every other field as sent. The
 //! verification request (`trigger` `verification`) and other notifications
 //! are accepted and write nothing. Optional inputs narrow them by
-//! organization and workspace. The same `.wasm` runs on mesher.sh and
-//! `AgentRQ`; Terraform Enterprise sends the same notifications.
+//! organization and workspace. Terraform Enterprise sends the same
+//! notifications.
 
 mod glob;
 mod payload;
@@ -105,11 +105,7 @@ pub fn handle(input: &HandleInput) -> Output {
     };
     let events = if body.trigger_scope == "assessment" {
         assessment(&body.trigger, &body.details, &filters)
-            .map(|(name, subject, key)| {
-                EventOut::new(name, delivery)
-                    .subject(&subject)
-                    .dedup_key(key)
-            })
+            .map(|(name, key)| EventOut::new(name, delivery).dedup_key(key))
             .into_iter()
             .collect()
     } else if filters.watch(&body.organization_name, &body.workspace_name) {
@@ -125,14 +121,10 @@ pub fn handle(input: &HandleInput) -> Output {
             .iter()
             .zip(items)
             .filter_map(|(notification, item)| {
-                let (name, subject, key) = run(&body, notification)?;
+                let (name, key) = run(&body, notification)?;
                 let mut payload = delivery.clone();
                 payload["notifications"] = Value::Array(vec![item]);
-                Some(
-                    EventOut::new(name, payload)
-                        .subject(&subject)
-                        .dedup_key(key),
-                )
+                Some(EventOut::new(name, payload).dedup_key(key))
             })
             .take(MAX_EVENTS)
             .collect()
@@ -184,51 +176,49 @@ impl Filters<'_> {
     }
 }
 
-/// The name, subject and key against duplicates of one run notification's
-/// event, chosen by the configured trigger that fired (`trigger_type`), else
-/// by the run's state (`trigger`).
-fn run(body: &Body, notification: &RunNotification) -> Option<(&'static str, String, String)> {
+/// The name and key against duplicates of one run notification's event,
+/// chosen by the configured trigger that fired (`trigger_type`), else by the
+/// run's state (`trigger`).
+fn run(body: &Body, notification: &RunNotification) -> Option<(&'static str, String)> {
     let key = if notification.trigger_type.is_empty() {
         &notification.trigger
     } else {
         &notification.trigger_type
     };
-    let (name, verb) = match key.as_str() {
-        "run:errored" if notification.run_status == "canceled" => ("run.canceled", "was canceled"),
-        "run:errored" | "run:run_errored" => ("run.errored", "errored"),
-        "run:run_canceled" => ("run.canceled", "was canceled"),
+    let name = match key.as_str() {
+        "run:errored" if notification.run_status == "canceled" => "run.canceled",
+        "run:errored" | "run:run_errored" => "run.errored",
+        "run:run_canceled" => "run.canceled",
         "run:needs_attention" | "run:pending_apply_approval" | "run:policy_override_required" => {
-            ("run.needs_attention", "needs attention")
+            "run.needs_attention"
         }
-        "run:completed" => ("run.completed", "completed"),
+        "run:completed" => "run.completed",
         _ => return None,
     };
     Some((
         name,
-        format!("HCP Terraform {}: run {verb}", body.workspace_name),
         format!("run/{}/{key}/{}", body.run_id, notification.run_updated_at),
     ))
 }
 
-/// The name, subject and key against duplicates of a health assessment
+/// The name and key against duplicates of a health assessment
 /// notification's event.
 fn assessment(
     trigger: &str,
     details: &Details,
     filters: &Filters,
-) -> Option<(&'static str, String, String)> {
+) -> Option<(&'static str, String)> {
     if !filters.watch(&details.organization_name, &details.workspace_name) {
         return None;
     }
-    let (name, verb) = match trigger {
-        "assessment:drifted" => ("assessment.drifted", "drift detected"),
-        "assessment:check_failure" => ("assessment.check_failed", "checks failed"),
-        "assessment:failed" => ("assessment.failed", "health assessment failed"),
+    let name = match trigger {
+        "assessment:drifted" => "assessment.drifted",
+        "assessment:check_failure" => "assessment.check_failed",
+        "assessment:failed" => "assessment.failed",
         _ => return None,
     };
     Some((
         name,
-        format!("HCP Terraform {}: {verb}", details.workspace_name),
         format!("assessment/{}/{trigger}", details.new_assessment_result.id),
     ))
 }

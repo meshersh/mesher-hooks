@@ -58,6 +58,8 @@ fn changed(fixture: &str, change: impl FnOnce(&mut Value)) -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert_eq!(event.subject, "");
+    assert_eq!(event.faq, []);
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -87,7 +89,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "sonarqube-cloud", "version": "2.0.0", "icon": null,
+            "abiVersion": 1, "name": "sonarqube-cloud", "version": "3.0.0", "icon": null,
             "description": "Quality gates: failed, passed; analyses that failed. Checks the X-Sonar-Webhook-HMAC-SHA256 of a SonarQube Cloud webhook.",
             "inputs": [
                 {"name": "secret", "label": "Secret: the same value as the webhook's Secret", "type": "string", "secret": true, "required": true},
@@ -174,7 +176,7 @@ fn a_failed_quality_gate() {
         EventOut {
             name: "quality_gate.failed".into(),
             dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
-            subject: "SonarQube Cloud quality gate failed: My Project".into(),
+            subject: String::new(),
             payload: parsed(FAILED),
             faq: Vec::new(),
         }
@@ -188,7 +190,7 @@ fn a_passed_quality_gate_from_the_docs_example() {
         EventOut {
             name: "quality_gate.passed".into(),
             dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
-            subject: "SonarQube Cloud quality gate passed: My Project".into(),
+            subject: String::new(),
             payload: parsed(DOCS),
             faq: Vec::new(),
         }
@@ -221,7 +223,7 @@ fn a_failed_background_task_is_a_failed_analysis() {
         EventOut {
             name: "analysis.failed".into(),
             dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
-            subject: "SonarQube Cloud analysis failed: My Project".into(),
+            subject: String::new(),
             payload: parsed(&body),
             faq: Vec::new(),
         }
@@ -268,28 +270,13 @@ fn watches_some_projects_only() {
 }
 
 #[test]
-fn the_subject_names_the_project_by_name_else_key() {
-    let body = changed(FAILED, |body| body["project"] = json!({"key": "myProject"}));
-    assert_eq!(
-        one(send(&body, &json!({}))).subject,
-        "SonarQube Cloud quality gate failed: myProject"
-    );
-    let body = changed(DOCS, |body| body["project"] = json!({"name": "My Project"}));
-    assert_eq!(
-        one(send(&body, &json!({}))).subject,
-        "SonarQube Cloud quality gate passed: My Project"
-    );
+fn the_key_is_the_task_id_as_written() {
     // No project at all; a number as the task id.
     let body = changed(DOCS, |body| {
         body.as_object_mut().unwrap().remove("project");
         body["taskId"] = json!(42);
     });
-    let event = one(send(&body, &json!({})));
-    assert_eq!(
-        event.subject,
-        "SonarQube Cloud quality gate passed: a project"
-    );
-    assert_eq!(event.dedup_key, "42");
+    assert_eq!(one(send(&body, &json!({}))).dedup_key, "42");
     // A boolean as the task id.
     let body = changed(DOCS, |body| body["taskId"] = json!(true));
     assert_eq!(one(send(&body, &json!({}))).dedup_key, "true");

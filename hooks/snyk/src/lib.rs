@@ -15,9 +15,9 @@
 //! longer found, at or above a severity; `ping/v0` is taken and writes
 //! nothing. Each event's payload is the whole body exactly as Snyk sent it
 //! (both events of one test carry the same body), for the routes' tools and
-//! workflows to read; the hook only names the event and gives it a subject
-//! counting the issues. Optional inputs narrow them by organization and
-//! project. The same `.wasm` runs on mesher.sh and `AgentRQ`.
+//! workflows to read; the hook only names the event and gives it a dedup
+//! key (the project, the snapshot's time and the event's name). Optional
+//! inputs narrow them by organization and project.
 
 mod glob;
 mod payload;
@@ -134,40 +134,26 @@ pub fn handle(input: &HandleInput) -> Output {
         minimum,
     );
     let removed = kept(snapshot.removed_issues.iter(), minimum);
-    let fired: Vec<(&str, String, String)> = [
-        ("issues.found", "new", found),
-        ("issues.removed", "removed", removed),
-    ]
-    .into_iter()
-    .filter(|&(_, _, count)| count > 0)
-    .map(|(name, what, count)| {
-        let noun = if count == 1 { "issue" } else { "issues" };
-        (
-            name,
-            format!("Snyk: {count} {what} {noun} in {}", project.name),
-            format!("{} {tested} {name}", project.id),
-        )
-    })
-    .collect();
+    let fired: Vec<&str> = [("issues.found", found), ("issues.removed", removed)]
+        .into_iter()
+        .filter_map(|(name, fires)| fires.then_some(name))
+        .collect();
     // Each event carries the whole body: a copy for all but the last.
-    let Some(((name, subject, key), rest)) = fired.split_last() else {
+    let Some((name, rest)) = fired.split_last() else {
         return Output::accept(Vec::new());
     };
-    let event = |name: &str, subject: &str, key: &str, payload: Value| {
-        EventOut::new(name, payload).subject(subject).dedup_key(key)
+    let event = |name: &str, payload: Value| {
+        EventOut::new(name, payload).dedup_key(format!("{} {tested} {name}", project.id))
     };
-    let mut events: Vec<EventOut> = rest
-        .iter()
-        .map(|(name, subject, key)| event(name, subject, key, body.clone()))
-        .collect();
-    events.push(event(name, subject, key, body));
+    let mut events: Vec<EventOut> = rest.iter().map(|name| event(name, body.clone())).collect();
+    events.push(event(name, body));
     Output::accept(events)
 }
 
-/// How many of `issues` are at or above `minimum`. A severity Snyk does
+/// Whether one of `issues` is at or above `minimum`. A severity Snyk does
 /// not document counts as `low`.
-fn kept<'a>(issues: impl Iterator<Item = &'a Issue>, minimum: usize) -> usize {
-    issues.filter(|issue| rank(issue) >= minimum).count()
+fn kept<'a>(mut issues: impl Iterator<Item = &'a Issue>, minimum: usize) -> bool {
+    issues.any(|issue| rank(issue) >= minimum)
 }
 
 /// Where `severity` is in [`SEVERITIES`], ignoring case.

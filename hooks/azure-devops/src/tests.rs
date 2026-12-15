@@ -10,7 +10,7 @@
 //! created and Work item updated. The Basic credentials vector is
 //! `printf 'fabrikam:s3cret' | base64`.
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -85,7 +85,10 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
-    assert!(!event.subject.is_empty() && event.subject.chars().count() <= MAX_SUBJECT_LENGTH);
+    assert!(
+        event.subject.is_empty() && event.faq.is_empty(),
+        "{event:?}"
+    );
     assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     event
 }
@@ -220,7 +223,7 @@ fn a_build_that_succeeded() {
         EventOut {
             name: "build.succeeded".into(),
             dedup_key: "build/2727068/succeeded".into(),
-            subject: "Azure DevOps MainRepo (1) 20241202.1 succeeded".into(),
+            subject: String::new(),
             payload: sent(BUILD),
             faq: Vec::new(),
         }
@@ -229,21 +232,13 @@ fn a_build_that_succeeded() {
 
 #[test]
 fn a_build_that_failed_or_partially_succeeded() {
-    for (result, name, verb) in [
-        ("failed", "build.failed", "failed"),
-        (
-            "partiallySucceeded",
-            "build.partially_succeeded",
-            "partially succeeded",
-        ),
+    for (result, name) in [
+        ("failed", "build.failed"),
+        ("partiallySucceeded", "build.partially_succeeded"),
     ] {
         let body = edit(BUILD, |v| v["resource"]["result"] = json!(result));
         let event = one(handle(&delivery(&body, &[])));
         assert_eq!(event.name, name);
-        assert_eq!(
-            event.subject,
-            format!("Azure DevOps MainRepo (1) 20241202.1 {verb}")
-        );
         assert_eq!(event.dedup_key, format!("build/2727068/{result}"));
     }
     for result in ["canceled", "none", ""] {
@@ -257,10 +252,6 @@ fn a_minimal_build() {
     // Resource details to send: the short sample, no repository.
     let event = one(handle(&delivery(BUILD_MINIMAL, &[])));
     assert_eq!(event.name, "build.succeeded");
-    assert_eq!(
-        event.subject,
-        "Azure DevOps FabrikamFiber CI 20241202.1 succeeded"
-    );
     assert_eq!(event.payload, sent(BUILD_MINIMAL));
     // No repository: the repository filter does not narrow it.
     one(handle(&delivery(
@@ -301,17 +292,10 @@ fn a_stage_that_failed() {
         EventOut {
             name: "stage.failed".into(),
             dedup_key: "stage/2/c2c2c2c2-dddd-eeee-ffff-a3a3a3a3a3a3/failed".into(),
-            subject: "Azure DevOps TEST-CI run 2: stage __default failed".into(),
+            subject: String::new(),
             payload: sent(&body),
             faq: Vec::new(),
         }
-    );
-    let named = edit(&body, |v| {
-        v["resource"]["stage"]["displayName"] = json!("Deploy");
-    });
-    assert_eq!(
-        one(handle(&delivery(&named, &[]))).subject,
-        "Azure DevOps TEST-CI run 2: stage Deploy failed"
     );
 }
 
@@ -333,7 +317,7 @@ fn a_pull_request_created() {
         EventOut {
             name: "pr.created".into(),
             dedup_key: "pr/b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2/1/created".into(),
-            subject: "Azure DevOps Fabrikam PR 1 created: my first pull request".into(),
+            subject: String::new(),
             payload: sent(PR),
             faq: Vec::new(),
         }
@@ -350,7 +334,7 @@ fn a_pull_request_comment() {
             dedup_key:
                 "pr/c2c2c2c2-dddd-eeee-ffff-a3a3a3a3a3a3/1/comment/2/2024-06-17T16:58:33.123889Z"
                     .into(),
-            subject: "Azure DevOps Fabrikam PR 1 comment: my first pull request".into(),
+            subject: String::new(),
             payload: sent(COMMENT),
             faq: Vec::new(),
         }
@@ -380,7 +364,7 @@ fn a_work_item_created() {
         EventOut {
             name: "workitem.created".into(),
             dedup_key: "workitem/5/created".into(),
-            subject: "Azure DevOps Bug 5: Some great new idea!".into(),
+            subject: String::new(),
             payload: sent(WORK_ITEM),
             faq: Vec::new(),
         }
@@ -392,16 +376,25 @@ fn a_work_item_created() {
 }
 
 #[test]
-fn work_item_fields_as_text() {
-    let body = edit(WORK_ITEM, |v| {
-        let fields = &mut v["resource"]["fields"];
-        fields["System.WorkItemType"] = json!(2);
-        fields["System.Title"] = json!({"text": "not text"});
+fn a_work_item_project_is_read_as_text() {
+    // A number is its digits.
+    let number = edit(WORK_ITEM, |v| {
+        v["resource"]["fields"]["System.TeamProject"] = json!(2);
     });
-    assert_eq!(
-        one(handle(&delivery(&body, &[]))).subject,
-        "Azure DevOps 2 5:"
-    );
+    one(handle(&delivery(&number, &[("projects", json!(["2"]))])));
+    none(&handle(&delivery(
+        &number,
+        &[("projects", json!(["other"]))],
+    )));
+    // Neither a string nor a number: no project, so not narrowed.
+    let object = edit(WORK_ITEM, |v| {
+        v["resource"]["fields"]["System.TeamProject"] = json!({"name": "other"});
+    });
+    let event = one(handle(&delivery(
+        &object,
+        &[("projects", json!(["fabrikam"]))],
+    )));
+    assert_eq!(event.dedup_key, "workitem/5/created");
 }
 
 #[test]

@@ -14,7 +14,7 @@
 //! one; `fixtures/spec.json` names the webhook and sets the values the tests
 //! read.
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -67,6 +67,10 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
+    assert!(
+        event.subject.is_empty() && event.faq.is_empty(),
+        "{event:?}"
+    );
     event
 }
 
@@ -82,13 +86,12 @@ fn sent(body: &str) -> Value {
     serde_json::from_str(body).unwrap()
 }
 
-/// The event `name` with the subject `subject` and `body` as its payload,
-/// keyed by the delivery.
-fn event(name: &str, subject: &str, body: &str) -> EventOut {
+/// The event `name` with `body` as its payload, keyed by the delivery.
+fn event(name: &str, body: &str) -> EventOut {
     EventOut {
         name: name.into(),
         dedup_key: "d-1".into(),
-        subject: subject.into(),
+        subject: String::new(),
         payload: sent(body),
         faq: Vec::new(),
     }
@@ -101,11 +104,11 @@ fn workflow_run(branch: &str, conclusion: &str) -> String {
 }
 
 #[test]
-fn the_manifest_is_agentrqs() {
+fn the_manifest_declares_its_inputs_and_events() {
     let manifest = manifest();
     assert_eq!(
         (manifest.name.as_str(), manifest.version.as_str()),
-        ("github", "2.0.0")
+        ("github", "3.0.0")
     );
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let secret = &manifest.inputs[0];
@@ -164,7 +167,7 @@ fn workflow_runs() {
     let body = workflow_run("main", "failure");
     assert_eq!(
         one(handle(&delivery("workflow_run", &body, &[]))),
-        event("ci.failed", "CI failed on main: test", &body)
+        event("ci.failed", &body)
     );
 
     let event = one(handle(&delivery(
@@ -173,7 +176,6 @@ fn workflow_runs() {
         &[],
     )));
     assert_eq!(event.name, "ci.failed");
-    assert_eq!(event.subject, "CI timed out on main: test");
     let event = one(handle(&delivery(
         "workflow_run",
         &workflow_run("main", "success"),
@@ -234,23 +236,15 @@ fn pull_requests() {
     let body = pull_request("opened", "");
     assert_eq!(
         one(handle(&delivery("pull_request", &body, &[]))),
-        event("pr.opened", "GH P#7: Add hooks", &body)
+        event("pr.opened", &body)
     );
 
     let reviewer = r#","requested_reviewer":{"login":"bob"}"#;
     let body = pull_request("review_requested", reviewer);
     assert_eq!(
         one(handle(&delivery("pull_request", &body, &[]))),
-        event("pr.review_requested", "GH P#7: Add hooks", &body)
+        event("pr.review_requested", &body)
     );
-
-    let long = pull_request("opened", "").replacen("Add hooks", &"x".repeat(100), 1);
-    let subject = one(handle(&delivery("pull_request", &long, &[]))).subject;
-    assert!(
-        subject.starts_with("GH P#7: xxx") && subject.ends_with('…'),
-        "{subject}"
-    );
-    assert_eq!(subject.chars().count(), MAX_SUBJECT_LENGTH);
 
     none(&handle(&delivery(
         "pull_request",
@@ -295,11 +289,7 @@ fn pull_request_labels() {
             &["mustafaturan"],
             &[],
         )),
-        event(
-            "pr.labeled",
-            "GH P#7: Add hooks",
-            &body("code-review", "mustafaturan")
-        )
+        event("pr.labeled", &body("code-review", "mustafaturan"))
     );
     one(labeled(
         "Code-Review",
@@ -332,13 +322,13 @@ fn issues_and_releases() {
     let body = r#"{"action":"opened","repository":{"full_name":"o/r"},"issue":{"number":3,"title":"Bug","html_url":"https://github.com/o/r/issues/3","user":{"login":"ada"}}}"#;
     assert_eq!(
         one(handle(&delivery("issues", body, &[]))),
-        event("issue.opened", "GH I#3: Bug", body)
+        event("issue.opened", body)
     );
 
     let body = r#"{"action":"published","repository":{"full_name":"o/r"},"release":{"tag_name":"v1.0.0","name":"One","html_url":"https://github.com/o/r/releases/tag/v1.0.0"}}"#;
     assert_eq!(
         one(handle(&delivery("release", body, &[]))),
-        event("release.published", "GitHub release v1.0.0", body)
+        event("release.published", body)
     );
 
     none(&handle(&delivery(
@@ -367,7 +357,7 @@ fn pushes() {
     );
     assert_eq!(
         one(handle(&delivery("push", &body, &[]))),
-        event("push", "Push to main in o/r", &body)
+        event("push", &body)
     );
     let commit = r#"[{"id":"a","message":"m"}]"#;
     none(&handle(&delivery(
@@ -410,11 +400,7 @@ fn dependabot_alerts() {
     );
     assert_eq!(
         one(handle(&delivery("dependabot_alert", &body, &[]))),
-        event(
-            "dependabot.alert",
-            "GH D#4: Prototype pollution in lodash",
-            &body
-        )
+        event("dependabot.alert", &body)
     );
 
     for action in ["auto_reopened", "reopened", "reintroduced"] {
@@ -453,7 +439,7 @@ fn dependabot_alerts() {
 fn null_reads_as_go_reads_it_and_a_wrong_type_is_no_json() {
     let body = r#"{"action":"opened","repository":null,"issue":{"number":null,"title":null,"html_url":"u","user":null}}"#;
     let event = one(handle(&delivery("issues", body, &[])));
-    assert_eq!(event.subject, "GH I#0:");
+    assert_eq!(event.name, "issue.opened");
     assert_eq!(event.payload, sent(body));
     let output = handle(&delivery(
         "issues",
@@ -505,14 +491,13 @@ fn narrowed(kind: &str, body: &str, name: &str, value: Value) -> Output {
 
 #[test]
 fn pull_requests_merged_and_closed() {
-    const SUBJECT: &str = "GH P#1347: Amazing new feature";
     assert_eq!(
         one(handle(&delivery("pull_request", PR_MERGED, &[]))),
-        event("pr.merged", SUBJECT, PR_MERGED)
+        event("pr.merged", PR_MERGED)
     );
     assert_eq!(
         one(handle(&delivery("pull_request", PR_CLOSED, &[]))),
-        event("pr.closed", SUBJECT, PR_CLOSED)
+        event("pr.closed", PR_CLOSED)
     );
 
     // Branch, author and repository filters.
@@ -550,14 +535,13 @@ fn pull_requests_merged_and_closed() {
 
 #[test]
 fn reviews() {
-    const SUBJECT: &str = "GH P#1347: Amazing new feature";
     assert_eq!(
         one(handle(&delivery(
             "pull_request_review",
             REVIEW_APPROVED,
             &[],
         ))),
-        event("pr.approved", SUBJECT, REVIEW_APPROVED)
+        event("pr.approved", REVIEW_APPROVED)
     );
     assert_eq!(
         one(handle(&delivery(
@@ -565,7 +549,7 @@ fn reviews() {
             REVIEW_CHANGES,
             &[],
         ))),
-        event("pr.changes_requested", SUBJECT, REVIEW_CHANGES)
+        event("pr.changes_requested", REVIEW_CHANGES)
     );
     // The REST API's spelling reads the same.
     let upper = with(REVIEW_CHANGES, "review.state", json!("CHANGES_REQUESTED"));
@@ -580,7 +564,7 @@ fn reviews() {
     let commented = with(REVIEW_APPROVED, "review.state", json!("commented"));
     assert_eq!(
         one(handle(&delivery("pull_request_review", &commented, &[]))),
-        event("pr.commented", SUBJECT, &commented)
+        event("pr.commented", &commented)
     );
     for body in [json!(" \n "), json!(null)] {
         let bare = with(&commented, "review.body", body);
@@ -608,14 +592,13 @@ fn reviews() {
 
 #[test]
 fn comments() {
-    const SUBJECT: &str = "GH P#1347: Amazing new feature";
     assert_eq!(
         one(handle(&delivery(
             "pull_request_review_comment",
             REVIEW_COMMENT,
             &[],
         ))),
-        event("pr.commented", SUBJECT, REVIEW_COMMENT)
+        event("pr.commented", REVIEW_COMMENT)
     );
     none(&handle(&delivery(
         "pull_request_review_comment",
@@ -637,7 +620,7 @@ fn comments() {
 
     assert_eq!(
         one(handle(&delivery("issue_comment", PR_COMMENT, &[]))),
-        event("pr.commented", SUBJECT, PR_COMMENT)
+        event("pr.commented", PR_COMMENT)
     );
     // Its payload names no branch: it passes the branch filter.
     one(handle(&delivery("issue_comment", PR_COMMENT, &["dev"])));
@@ -650,7 +633,7 @@ fn comments() {
 
     assert_eq!(
         one(handle(&delivery("issue_comment", ISSUE_COMMENT, &[]))),
-        event("comment.created", "GH I#1347: Found a bug", ISSUE_COMMENT)
+        event("comment.created", ISSUE_COMMENT)
     );
     // Authors are pull request authors only.
     one(narrowed(
@@ -675,11 +658,11 @@ fn comments() {
 fn issues_closed_and_reopened() {
     assert_eq!(
         one(handle(&delivery("issues", ISSUE_CLOSED, &[]))),
-        event("issue.closed", "GH I#1347: Found a bug", ISSUE_CLOSED)
+        event("issue.closed", ISSUE_CLOSED)
     );
     assert_eq!(
         one(handle(&delivery("issues", ISSUE_REOPENED, &[]))),
-        event("issue.reopened", "GH I#1347: Found a bug", ISSUE_REOPENED)
+        event("issue.reopened", ISSUE_REOPENED)
     );
     none(&handle(&delivery(
         "issues",
@@ -698,11 +681,7 @@ fn issues_closed_and_reopened() {
 fn deployments() {
     assert_eq!(
         one(handle(&delivery("deployment_status", DEPLOY_SUCCESS, &[]))),
-        event(
-            "deploy.succeeded",
-            "Deploy succeeded to production in octocat/Hello-World",
-            DEPLOY_SUCCESS
-        )
+        event("deploy.succeeded", DEPLOY_SUCCESS)
     );
     // Deployments name no branch to watch: they pass the branch filter.
     one(handle(&delivery(
@@ -711,24 +690,21 @@ fn deployments() {
         &["dev"],
     )));
 
-    let event = one(handle(&delivery("deployment_status", DEPLOY_FAILURE, &[])));
-    assert_eq!(event.name, "deploy.failed");
-    assert_eq!(
-        event.subject,
-        "Deploy failed to production in octocat/Hello-World"
-    );
+    let failed = one(handle(&delivery("deployment_status", DEPLOY_FAILURE, &[])));
+    assert_eq!(failed.name, "deploy.failed");
     let errored = with(DEPLOY_FAILURE, "deployment_status.state", json!("error"));
-    let event = one(handle(&delivery("deployment_status", &errored, &[])));
-    assert_eq!(event.name, "deploy.failed");
-    assert_eq!(
-        event.subject,
-        "Deploy errored to production in octocat/Hello-World"
-    );
+    let errored = one(handle(&delivery("deployment_status", &errored, &[])));
+    assert_eq!(errored.name, "deploy.failed");
 
-    // A bare status: the deployment's environment.
+    // A bare status, with its deployment.
     let bare = r#"{"action":"created","repository":{"full_name":"o/r"},"deployment":{"environment":"qa","ref":"main","sha":"abc"},"deployment_status":{"state":"success"}}"#;
-    let event = one(handle(&delivery("deployment_status", bare, &[])));
-    assert_eq!(event.subject, "Deploy succeeded to qa in o/r");
+    assert_eq!(
+        one(handle(&delivery("deployment_status", bare, &[]))),
+        event("deploy.succeeded", bare)
+    );
+    // A status without its deployment fires nothing.
+    let alone = r#"{"action":"created","repository":{"full_name":"o/r"},"deployment_status":{"state":"success"}}"#;
+    none(&handle(&delivery("deployment_status", alone, &[])));
 
     for state in ["pending", "queued", "in_progress", "inactive"] {
         let body = with(DEPLOY_SUCCESS, "deployment_status.state", json!(state));
@@ -745,11 +721,7 @@ fn deployments() {
 fn tags() {
     assert_eq!(
         one(handle(&delivery("create", CREATE_TAG, &[]))),
-        event(
-            "tag.created",
-            "GitHub tag v1.2.0 in octocat/Hello-World",
-            CREATE_TAG
-        )
+        event("tag.created", CREATE_TAG)
     );
     // A tag is no branch: it passes the branch filter.
     one(handle(&delivery("create", CREATE_TAG, &["main"])));
@@ -761,17 +733,13 @@ fn tags() {
 fn security_alerts() {
     assert_eq!(
         one(handle(&delivery("code_scanning_alert", CODE_SCANNING, &[]))),
-        event(
-            "security.alert",
-            "GH C#42: Arbitrary file write during zip extraction",
-            CODE_SCANNING
-        )
+        event("security.alert", CODE_SCANNING)
     );
-    // A rule with no description: its id.
+    // A bare alert: a rule with no description.
     let bare = r#"{"action":"reopened_by_user","repository":{"full_name":"o/r"},"ref":"","alert":{"number":1,"html_url":"u","rule":{"id":"r1","severity":"warning"},"tool":{"name":"t"}}}"#;
     assert_eq!(
         one(handle(&delivery("code_scanning_alert", bare, &[]))),
-        event("security.alert", "GH C#1: r1", bare)
+        event("security.alert", bare)
     );
     for action in ["fixed", "closed_by_user", "appeared_in_branch"] {
         let body = with(CODE_SCANNING, "action", json!(action));
@@ -784,15 +752,11 @@ fn security_alerts() {
             SECRET_SCANNING,
             &[],
         ))),
-        event(
-            "security.alert",
-            "GH S#42: GitHub Personal Access Token",
-            SECRET_SCANNING
-        )
+        event("security.alert", SECRET_SCANNING)
     );
     let leaked = with(SECRET_SCANNING, "action", json!("publicly_leaked"));
     let event = one(handle(&delivery("secret_scanning_alert", &leaked, &[])));
-    assert_eq!(event.subject, "GH S#42: GitHub Personal Access Token");
+    assert_eq!(event.name, "security.alert");
     assert_eq!(event.payload, sent(&leaked));
     for action in ["resolved", "validated", "assigned"] {
         let body = with(SECRET_SCANNING, "action", json!(action));

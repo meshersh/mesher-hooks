@@ -16,9 +16,8 @@
 //! canceled task; a quality gate `WARN`, or `NONE` for a project without
 //! one) is accepted and writes nothing. The event's payload is the webhook
 //! call's body exactly as SonarQube Cloud sent it, for the routes' tools and
-//! workflows to read; the hook only names the event and gives it a subject
-//! (the project's name, else its key). The background task's `taskId` keeps a
-//! retried call from firing twice, as the docs say; a call for an issue
+//! workflows to read; the hook only names the event. The background task's
+//! `taskId` keeps a retried call from firing twice, as the docs say; a call for an issue
 //! update has none, so it has no key. A registration may watch some
 //! projects only, by key.
 //!
@@ -131,18 +130,15 @@ struct Call {
     /// The background task's status.
     status: String,
     key: String,
-    name: String,
     gate_status: String,
 }
 
 impl Call {
     fn read(body: &Value) -> Self {
-        let project = body.get("project");
         Self {
             task_id: text(body.get("taskId")),
             status: text(body.get("status")),
-            key: text(project.and_then(|p| p.get("key"))),
-            name: text(project.and_then(|p| p.get("name"))),
+            key: text(body.get("project").and_then(|p| p.get("key"))),
             gate_status: text(body.get("qualityGate").and_then(|g| g.get("status"))),
         }
     }
@@ -163,18 +159,12 @@ impl Call {
 
     /// The event of the call, of `kind`, with `body` as its payload.
     fn event(self, kind: Kind, body: Value) -> EventOut {
-        let project = match (self.name.is_empty(), self.key.is_empty()) {
-            (false, _) => self.name,
-            (true, false) => self.key,
-            (true, true) => "a project".to_owned(),
+        let name = match kind {
+            Kind::GateFailed => "quality_gate.failed",
+            Kind::GatePassed => "quality_gate.passed",
+            Kind::AnalysisFailed => "analysis.failed",
         };
-        let (name, what) = match kind {
-            Kind::GateFailed => ("quality_gate.failed", "quality gate failed"),
-            Kind::GatePassed => ("quality_gate.passed", "quality gate passed"),
-            Kind::AnalysisFailed => ("analysis.failed", "analysis failed"),
-        };
-        let event =
-            EventOut::new(name, body).subject(&format!("SonarQube Cloud {what}: {project}"));
+        let event = EventOut::new(name, body);
         if self.task_id.is_empty() {
             event
         } else {

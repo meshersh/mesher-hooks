@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "sonarqube-cloud",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Quality gates: failed, passed; analyses that failed. Checks the X-Sonar-Webhook-HMAC-SHA256 of a SonarQube Cloud webhook.",
   "group": "software",
   "category": "developer-tools",

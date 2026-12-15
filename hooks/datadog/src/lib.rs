@@ -13,7 +13,7 @@
 //! It writes one event for a monitor that triggered, went to warning,
 //! recovered or has no data. The event's payload is the body the template
 //! rendered, as Datadog sent it, for the routes' tools and workflows to read;
-//! the hook only names the event and gives it a subject. The event's `$ID` keeps a delivery Datadog sends twice from firing twice.
+//! the hook only names the event. The event's `$ID` keeps a delivery Datadog sends twice from firing twice.
 //! A registration may watch some monitor priorities or tags only; anything
 //! else (a renotification, say) is accepted and writes nothing.
 //!
@@ -99,7 +99,7 @@ pub fn handle(input: &HandleInput) -> Output {
         return Output::reject("the body is not JSON: give the webhook the hook's payload");
     };
     let notification = Notification::read(&body);
-    let Some((name, verb)) = transition(&notification.transition) else {
+    let Some(name) = transition(&notification.transition) else {
         // A renotification, or what the template does not write.
         return Output::accept(Vec::new());
     };
@@ -108,24 +108,18 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    let subject = notification.subject(verb);
-    Output::accept(vec![
-        EventOut::new(name, body)
-            .subject(&subject)
-            .dedup_key(notification.id),
-    ])
+    Output::accept(vec![EventOut::new(name, body).dedup_key(notification.id)])
 }
 
-/// The event and its verb for a `$ALERT_TRANSITION`, if it is one of
-/// interest. The docs give these values as examples: `Recovered`,
+/// The event for a `$ALERT_TRANSITION`, if it is one of interest. The docs give these values as examples: `Recovered`,
 /// `Triggered`/`Re-Triggered`, `No Data`/`Re-No Data`, `Warn`/`Re-Warn`,
 /// `Renotify`.
-fn transition(transition: &str) -> Option<(&'static str, &'static str)> {
+fn transition(transition: &str) -> Option<&'static str> {
     match transition.strip_prefix("Re-").unwrap_or(transition) {
-        "Triggered" => Some(("monitor.triggered", "triggered")),
-        "Warn" => Some(("monitor.warning", "went to warning")),
-        "Recovered" => Some(("monitor.recovered", "recovered")),
-        "No Data" => Some(("monitor.no_data", "has no data")),
+        "Triggered" => Some("monitor.triggered"),
+        "Warn" => Some("monitor.warning"),
+        "Recovered" => Some("monitor.recovered"),
+        "No Data" => Some("monitor.no_data"),
         _ => None,
     }
 }
@@ -150,10 +144,8 @@ fn tagged(list: &[&str], tags: &str) -> bool {
 #[derive(Debug, Default)]
 struct Notification {
     id: String,
-    alert_id: String,
     transition: String,
     priority: String,
-    title: String,
     tags: String,
 }
 
@@ -166,22 +158,9 @@ impl Notification {
         };
         Self {
             id: field("id"),
-            alert_id: field("alert_id"),
             transition: field("transition"),
             priority: field("priority"),
-            title: field("title"),
             tags: field("tags"),
-        }
-    }
-
-    /// The subject of the event: the monitor `verb`.
-    fn subject(&self, verb: &str) -> String {
-        if !self.title.is_empty() {
-            format!("Datadog: {}", self.title)
-        } else if self.alert_id.is_empty() {
-            format!("A Datadog monitor {verb}")
-        } else {
-            format!("Datadog monitor {} {verb}", self.alert_id)
         }
     }
 }

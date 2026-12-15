@@ -75,6 +75,9 @@ fn events(output: Output) -> Vec<EventOut> {
             "{} is not in the manifest",
             event.name
         );
+        // Only the name, the body and the key.
+        assert_eq!(event.subject, "");
+        assert_eq!(event.faq, []);
     }
     output.events
 }
@@ -137,7 +140,7 @@ fn the_docs_new_item_is_a_created_issue() {
         EventOut {
             name: "issue.created".into(),
             dedup_key: "new_item/272716944/issue.created".into(),
-            subject: "New Rollbar item: testing aobg98wrwe".into(),
+            subject: String::new(),
             payload: serde_json::from_str(DOCS_NEW_ITEM).unwrap(),
             faq: Vec::new(),
         }
@@ -157,9 +160,7 @@ fn the_docs_high_occurrence_rate_is_a_spiking_issue() {
         EventOut {
             name: "issue.spiking".into(),
             dedup_key: "item_velocity/272716944/481777744/100/300/issue.spiking".into(),
-            subject: mesher_hook_sdk::subject(
-                "Rollbar item at a high occurrence rate: testing aobg98wrwe"
-            ),
+            subject: String::new(),
             payload: serde_json::from_str(DOCS_ITEM_VELOCITY).unwrap(),
             faq: Vec::new(),
         }
@@ -174,7 +175,7 @@ fn the_docs_10_nth_occurrence_is_a_milestone() {
         EventOut {
             name: "issue.milestone".into(),
             dedup_key: "exp_repeat_item/272716944/10/issue.milestone".into(),
-            subject: "Rollbar item reached 10 occurrences: testing aobg98wrwe".into(),
+            subject: String::new(),
             payload: serde_json::from_str(DOCS_EXP_REPEAT_ITEM).unwrap(),
             faq: Vec::new(),
         }
@@ -195,9 +196,7 @@ fn the_docs_deploy_is_reported() {
         EventOut {
             name: "deploy.reported".into(),
             dedup_key: "deploy/187585".into(),
-            subject: mesher_hook_sdk::subject(
-                "Rollbar deploy to production: e4b9b7db860b2e5ac799f8c06b9498b71ab270bb"
-            ),
+            subject: String::new(),
             payload: serde_json::from_str(DOCS_DEPLOY).unwrap(),
             faq: Vec::new(),
         }
@@ -210,7 +209,7 @@ fn a_deploy_without_an_environment_is_still_reported() {
         &json!({"event_name": "deploy", "data": {"deploy": {"id": 7, "revision": "abc"}}})
             .to_string(),
     ));
-    assert_eq!(event.subject, "Rollbar deploy reported: abc");
+    assert_eq!(event.name, "deploy.reported");
     assert_eq!(event.dedup_key, "deploy/7");
 }
 
@@ -226,12 +225,7 @@ fn a_reactivated_item_is_unresolved_and_regressed() {
     // Each carries the whole notification.
     let sent: Value = serde_json::from_str(&body).unwrap();
     for event in &events {
-        assert_eq!(
-            event.subject,
-            "Rollbar item reactivated: testing aobg98wrwe"
-        );
         assert_eq!(event.payload, sent);
-        assert_eq!(event.faq, []);
     }
     assert_eq!(
         events[0].dedup_key,
@@ -250,7 +244,6 @@ fn a_reopened_item_is_unresolved() {
     });
     let event = one(delivered(&body));
     assert_eq!(event.name, "issue.unresolved");
-    assert_eq!(event.subject, "Rollbar item reopened: testing aobg98wrwe");
     assert_eq!(
         event.dedup_key,
         "reopened_item/272716944/1382655421/1382655500//481761639/issue.unresolved"
@@ -269,7 +262,6 @@ fn an_item_resolved_twice_is_two_events() {
     };
     let first = resolved(1_382_656_142);
     assert_eq!(first.name, "issue.resolved");
-    assert_eq!(first.subject, "Rollbar item resolved: testing aobg98wrwe");
     assert_eq!(
         first.dedup_key,
         "resolved_item/272716944/1382655421/1382656142//481761639/issue.resolved"
@@ -281,7 +273,7 @@ fn an_item_resolved_twice_is_two_events() {
 fn an_item_without_a_counter_or_ids_still_writes() {
     let body = json!({"event_name": "new_item", "data": {"item": {"title": "Boom", "id": null}}});
     let event = one(delivered(&body.to_string()));
-    assert_eq!(event.subject, "New Rollbar item: Boom");
+    assert_eq!(event.name, "issue.created");
     assert_eq!(event.dedup_key, "new_item//issue.created");
     assert_eq!(event.payload, body);
 }

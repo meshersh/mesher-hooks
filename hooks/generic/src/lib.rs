@@ -68,9 +68,6 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         event = event.dedup_key(key);
     }
-    if let Some(kind) = request.header("content-type") {
-        event = event.faq("What content type was the body?", kind);
-    }
     Output::accept(vec![event])
 }
 

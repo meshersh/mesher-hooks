@@ -16,7 +16,7 @@
 //! (`ALERT_RECOVERY`, `ALERT_DEGRADED_RECOVERY`), and an SSL certificate
 //! about to expire (`ALERT_SSL`). The event's payload is the body the
 //! template rendered, as Checkly sent it, for the routes' tools and
-//! workflows to read; the hook only names the event and gives it a subject.
+//! workflows to read; the hook only names the event.
 //! The documented notification key, `CHECK_RESULT_ID`, `ALERT_TYPE` and
 //! `REMINDER_SEQUENCE`, keeps a retried request from firing twice. A
 //! reminder (`IS_REMINDER` `true`) writes nothing unless the registration
@@ -158,8 +158,7 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    let (name, subject) = alert.event(kind);
-    let mut event = EventOut::new(name, body).subject(&subject);
+    let mut event = EventOut::new(kind.event_name(), body);
     if !alert.result_id.is_empty() {
         // The documented key of one notification: retries resend it.
         event = event.dedup_key(format!(
@@ -179,7 +178,7 @@ fn watched<S: AsRef<str>>(list: &[&str], values: &[S]) -> bool {
 }
 
 /// An alert of interest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 enum Kind {
     Failed,
     Degraded,
@@ -198,6 +197,16 @@ impl Kind {
             _ => None,
         }
     }
+
+    /// The name of the event of this kind.
+    fn event_name(self) -> &'static str {
+        match self {
+            Self::Failed => "check.failed",
+            Self::Degraded => "check.degraded",
+            Self::Recovered => "check.recovered",
+            Self::Certificate => "certificate.expiring",
+        }
+    }
 }
 
 /// What [`TEMPLATE`] writes. A field missing, or neither a string, a
@@ -212,8 +221,6 @@ struct Alert {
     result_id: String,
     is_reminder: String,
     reminder_sequence: String,
-    ssl_domain: String,
-    ssl_days_remaining: String,
 }
 
 /// `value` as text: a string trimmed, a number or a boolean as written.
@@ -246,38 +253,7 @@ impl Alert {
             result_id: field("resultId"),
             is_reminder: field("isReminder"),
             reminder_sequence: field("reminderSequence"),
-            ssl_domain: field("sslDomain"),
-            ssl_days_remaining: field("sslDaysRemaining"),
         }
-    }
-
-    /// The subject of the event: the certificate's domain for an SSL alert.
-    fn subject(&self, kind: Kind, verb: &str, check: &str) -> String {
-        if kind != Kind::Certificate || self.ssl_domain.is_empty() {
-            return format!("Checkly {verb}: {check}");
-        }
-        let days = if self.ssl_days_remaining.is_empty() {
-            String::new()
-        } else {
-            format!(" in {} days", self.ssl_days_remaining)
-        };
-        format!("Checkly: certificate for {} expires{days}", self.ssl_domain)
-    }
-
-    /// The name and subject of the alert's event, of `kind`.
-    fn event(&self, kind: Kind) -> (&'static str, String) {
-        let check = if self.check.is_empty() {
-            "a check"
-        } else {
-            self.check.as_str()
-        };
-        let (name, verb) = match kind {
-            Kind::Failed => ("check.failed", "failed"),
-            Kind::Degraded => ("check.degraded", "degraded"),
-            Kind::Recovered => ("check.recovered", "recovered"),
-            Kind::Certificate => ("certificate.expiring", "certificate expiring"),
-        };
-        (name, self.subject(kind, verb, check))
     }
 }
 

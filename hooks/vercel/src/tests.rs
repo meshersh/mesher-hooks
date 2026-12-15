@@ -73,6 +73,8 @@ fn deployment(kind: &str, target: &Value) -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert_eq!(event.subject, "", "{event:?}");
+    assert_eq!(event.faq, [], "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -186,7 +188,7 @@ fn a_failed_deployment() {
         EventOut {
             name: "deployment.failed".into(),
             dedup_key: "uev_7Nx0Q8Vh2bT0dVqH3fJ9mUeA".into(),
-            subject: "Vercel my-app production deployment failed".into(),
+            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
             faq: Vec::new(),
         }
@@ -195,27 +197,11 @@ fn a_failed_deployment() {
 
 #[test]
 fn every_deployment_event() {
-    for (kind, name, subject) in [
-        (
-            "deployment.succeeded",
-            "deployment.succeeded",
-            "Vercel my-app staging deployment succeeded",
-        ),
-        (
-            "deployment.ready",
-            "deployment.ready",
-            "Vercel my-app staging deployment is built, checks next",
-        ),
-        (
-            "deployment.canceled",
-            "deployment.canceled",
-            "Vercel my-app staging deployment was canceled",
-        ),
-        (
-            "deployment.promoted",
-            "deployment.promoted",
-            "Vercel my-app staging deployment was promoted",
-        ),
+    for kind in [
+        "deployment.succeeded",
+        "deployment.ready",
+        "deployment.canceled",
+        "deployment.promoted",
     ] {
         let event = one(handle(&delivery(
             deployment(kind, &json!("staging")),
@@ -223,8 +209,8 @@ fn every_deployment_event() {
             &[],
         )));
         assert_eq!(
-            (event.name.as_str(), event.subject.as_str()),
-            (name, subject)
+            (event.name.as_str(), event.dedup_key.as_str()),
+            (kind, "uev_7Nx0Q8Vh2bT0dVqH3fJ9mUeA")
         );
     }
 }
@@ -232,12 +218,10 @@ fn every_deployment_event() {
 #[test]
 fn a_deployment_with_no_target_is_a_preview() {
     for target in [Value::Null, json!(""), json!(7)] {
-        let event = one(handle(&delivery(
-            deployment("deployment.succeeded", &target),
-            &[],
-            &[],
-        )));
-        assert_eq!(event.subject, "Vercel my-app preview deployment succeeded");
+        let body = deployment("deployment.succeeded", &target);
+        let event = one(handle(&delivery(&body, &[], &["preview"])));
+        assert_eq!(event.name, "deployment.succeeded");
+        none(&handle(&delivery(&body, &[], &["production", "staging"])));
     }
 }
 
@@ -249,10 +233,8 @@ fn a_promotion_with_no_target_is_production() {
         serde_json::from_str(&deployment("deployment.promoted", &Value::Null)).unwrap();
     body["payload"].as_object_mut().unwrap().remove("target");
     let event = one(handle(&delivery(body.to_string(), &[], &["production"])));
-    assert_eq!(
-        event.subject,
-        "Vercel my-app production deployment was promoted"
-    );
+    assert_eq!(event.name, "deployment.promoted");
+    none(&handle(&delivery(body.to_string(), &[], &["preview"])));
 }
 
 #[test]
@@ -277,10 +259,8 @@ fn only_watched_projects() {
         &["prj_12HKQaOmR5t5Uy6vdcQsNIiZgHGB"],
         &[],
     )));
-    assert_eq!(
-        event.subject,
-        "Vercel prj_12HKQaOmR5t5Uy6vdcQsNIiZgHGB production deployment failed"
-    );
+    assert_eq!(event.name, "deployment.failed");
+    none(&handle(&delivery(bare.to_string(), &["my-app"], &[])));
 }
 
 #[test]
@@ -294,7 +274,7 @@ fn only_watched_targets() {
 }
 
 #[test]
-fn a_delivery_without_details_says_what_it_can() {
+fn a_delivery_without_details_still_writes_its_event() {
     let body =
         json!({"type": "deployment.canceled", "payload": {"deployment": {"name": "my-app"}}});
     let event = one(handle(&delivery(body.to_string(), &[], &[])));
@@ -303,7 +283,7 @@ fn a_delivery_without_details_says_what_it_can() {
         EventOut {
             name: "deployment.canceled".into(),
             dedup_key: String::new(),
-            subject: "Vercel my-app preview deployment was canceled".into(),
+            subject: String::new(),
             payload: body,
             faq: Vec::new(),
         }
@@ -314,7 +294,10 @@ fn a_delivery_without_details_says_what_it_can() {
         &[],
         &[],
     )));
-    assert_eq!(event.subject, "Vercel preview deployment failed");
+    assert_eq!(
+        (event.name.as_str(), event.dedup_key.as_str()),
+        ("deployment.failed", "")
+    );
 }
 
 #[test]

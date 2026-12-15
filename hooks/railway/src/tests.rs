@@ -50,7 +50,8 @@ fn send(body: &str, inputs: &Value) -> Output {
     handle(&delivery(Some(&format!("Bearer {TOKEN}")), body, inputs))
 }
 
-/// The events of an accepted request, which the manifest must declare.
+/// The events of an accepted request, which the manifest must declare and
+/// which have no subject or FAQ.
 fn events(output: Output) -> Vec<EventOut> {
     assert!(output.accept, "{output:?}");
     assert_eq!(output.reason, "");
@@ -60,6 +61,8 @@ fn events(output: Output) -> Vec<EventOut> {
             "{} is not in the manifest",
             event.name
         );
+        assert!(event.subject.is_empty(), "{event:?}");
+        assert!(event.faq.is_empty(), "{event:?}");
     }
     output.events
 }
@@ -167,9 +170,7 @@ fn writes_the_docs_example_as_a_failed_deployment() {
         EventOut {
             name: "deploy.failed".into(),
             dedup_key: "deploy.failed/<deployment id>/2025-11-21T23:48:42.311Z".into(),
-            subject: mesher_hook_sdk::subject(
-                "Railway: deployment failed for <service name> (<environment name>) in <project name>"
-            ),
+            subject: String::new(),
             payload: serde_json::from_str(DOCS_EXAMPLE).unwrap(),
             faq: Vec::new(),
         }
@@ -184,9 +185,7 @@ fn writes_the_guide_example() {
         EventOut {
             name: "deploy.failed".into(),
             dedup_key: "deploy.failed/.../2025-11-21T23:48:42.311Z".into(),
-            subject: mesher_hook_sdk::subject(
-                "Railway: deployment failed for api (production) in my-project"
-            ),
+            subject: String::new(),
             payload: serde_json::from_str(GUIDE_EXAMPLE).unwrap(),
             faq: Vec::new(),
         }
@@ -240,10 +239,6 @@ fn writes_an_alert_with_its_details() {
     let details = json!({"threshold": 90, "unit": "%"});
     let sent = body("Monitor.triggered", &details);
     let event = one(send(&sent, &json!({})));
-    assert_eq!(
-        event.subject,
-        mesher_hook_sdk::subject("Railway: monitor triggered for api (production) in shop")
-    );
     assert_eq!(event.payload, serde_json::from_str::<Value>(&sent).unwrap());
     // An alert's key ends with the 16 hex digits of its details' digest.
     let (key, digest) = event.dedup_key.rsplit_once('/').unwrap();
@@ -273,7 +268,6 @@ fn a_deployment_without_one_in_resource_is_its_details_id() {
         .to_string(),
         &json!({}),
     ));
-    assert_eq!(event.subject, "Railway: deployment crashed");
     assert_eq!(event.dedup_key, "deploy.crashed/d9/t");
     // An alert's `details.id` is not a deployment.
     let event = one(send(
@@ -291,7 +285,6 @@ fn a_deployment_without_one_in_resource_is_its_details_id() {
         "{}",
         event.dedup_key
     );
-    assert_eq!(event.subject, "Railway: automation failed in p1");
 }
 
 #[test]
@@ -322,30 +315,6 @@ fn keys_on_the_most_specific_resource_and_the_time() {
     // Without an id or a time, retries cannot be told apart: no key.
     assert_eq!(key(json!({}), "t"), "");
     assert_eq!(key(all, ""), "");
-}
-
-#[test]
-fn says_where_with_whatever_names_it_has() {
-    let subject = |resource: Value| {
-        one(send(
-            &json!({"type": "Deployment.failed", "resource": resource}).to_string(),
-            &json!({}),
-        ))
-        .subject
-    };
-    assert_eq!(
-        subject(json!({"service": {"id": "s1"}, "environment": {"name": "staging"}})),
-        "Railway: deployment failed for s1 (staging)"
-    );
-    assert_eq!(
-        subject(json!({"service": {"name": "api"}})),
-        "Railway: deployment failed for api"
-    );
-    assert_eq!(
-        subject(json!({"environment": {"name": "staging"}, "project": {"name": "shop"}})),
-        "Railway: deployment failed for staging in shop"
-    );
-    assert_eq!(subject(json!({"project": 1})), "Railway: deployment failed");
 }
 
 #[test]

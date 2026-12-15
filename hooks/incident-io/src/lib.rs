@@ -9,7 +9,7 @@
 //! created, its status changed, or resolved (moved into a post-incident or
 //! closed status), or a follow-up created. The event's payload is the
 //! webhook exactly as incident.io sent it, for the routes' tools and
-//! workflows to read; the hook only names the event and gives it a subject.
+//! workflows to read; the hook only names the event.
 //! `webhook-id`, the same when Svix sends a message again and signed with
 //! the body, keeps it from firing twice. A registration may watch some
 //! severities or incident types only; anything else is accepted and writes
@@ -118,7 +118,7 @@ pub fn handle(input: &HandleInput) -> Output {
     };
     let picked = match kind.as_str() {
         "public_incident.incident_created_v2" => data(&body, &kind)
-            .map(|incident: Incident| filter.watches(&incident).then(|| created(&incident))),
+            .map(|incident: Incident| filter.watches(&incident).then_some("incident.created")),
         "public_incident.incident_status_updated_v2" => {
             data(&body, &kind).map(|change: StatusChange| {
                 filter
@@ -126,37 +126,28 @@ pub fn handle(input: &HandleInput) -> Output {
                     .then(|| status_changed(&change))
             })
         }
-        "public_incident.follow_up_created_v2" => data(&body, &kind)
-            .map(|follow_up: FollowUp| filter.is_empty().then(|| follow_up_created(&follow_up))),
+        // A follow-up is decoded only to check its shape: it names no
+        // severity or type.
+        "public_incident.follow_up_created_v2" => {
+            data(&body, &kind).map(|_: FollowUp| filter.is_empty().then_some("follow_up.created"))
+        }
         // A private incident or follow-up: its id only.
-        "private_incident.incident_created_v2" => private(&body, &kind).then(|| {
-            filter.is_empty().then(|| {
-                (
-                    "incident.created",
-                    "incident.io private incident created".to_owned(),
-                )
-            })
-        }),
-        "private_incident.follow_up_created_v2" => private(&body, &kind).then(|| {
-            filter.is_empty().then(|| {
-                (
-                    "follow_up.created",
-                    "incident.io follow-up on a private incident".to_owned(),
-                )
-            })
-        }),
+        "private_incident.incident_created_v2" => {
+            private(&body, &kind).then(|| filter.is_empty().then_some("incident.created"))
+        }
+        "private_incident.follow_up_created_v2" => {
+            private(&body, &kind).then(|| filter.is_empty().then_some("follow_up.created"))
+        }
         // The other event types.
         _ => Some(None),
     };
     match picked {
         None => Output::ignore(format!("the body is not an incident.io {kind} webhook")),
         Some(None) => Output::accept(Vec::new()),
-        Some(Some((name, subject))) => {
+        Some(Some(name)) => {
             let key = request.header("webhook-id").unwrap_or_default();
             Output::accept(vec![
-                EventOut::new(name, Value::Object(body))
-                    .subject(&subject)
-                    .dedup_key(key),
+                EventOut::new(name, Value::Object(body)).dedup_key(key),
             ])
         }
     }
@@ -196,67 +187,15 @@ impl Filter<'_> {
     }
 }
 
-/// The name and subject of an incident created.
-fn created(incident: &Incident) -> (&'static str, String) {
-    ("incident.created", subject(incident, "created"))
-}
-
-/// The name and subject of an incident's status changed:
+/// The name of an incident's status changed:
 /// `incident.resolved` when it moved into a post-incident or closed status
 /// from any other, else `incident.status_changed`.
-fn status_changed(change: &StatusChange) -> (&'static str, String) {
+fn status_changed(change: &StatusChange) -> &'static str {
     let (from, to) = (&change.previous_status, &change.new_status);
-    let resolved =
-        RESOLVED.contains(&to.category.as_str()) && !RESOLVED.contains(&from.category.as_str());
-    let (name, verb) = if resolved {
-        ("incident.resolved", "resolved")
+    if RESOLVED.contains(&to.category.as_str()) && !RESOLVED.contains(&from.category.as_str()) {
+        "incident.resolved"
     } else {
-        ("incident.status_changed", "status changed")
-    };
-    (name, subject(&change.incident, verb))
-}
-
-/// The name and subject of a follow-up created.
-fn follow_up_created(follow_up: &FollowUp) -> (&'static str, String) {
-    (
-        "follow_up.created",
-        titled("incident.io follow-up", &follow_up.title),
-    )
-}
-
-/// An incident's subject.
-fn subject(incident: &Incident, verb: &str) -> String {
-    titled(
-        &words(&["incident.io", reference(incident), verb]),
-        &incident.name,
-    )
-}
-
-/// What an incident is called across incident.io (`INC-123`), else its id.
-fn reference(incident: &Incident) -> &str {
-    if incident.reference.is_empty() {
-        &incident.id
-    } else {
-        &incident.reference
-    }
-}
-
-/// The words that are not empty, separated by spaces.
-fn words(words: &[&str]) -> String {
-    words
-        .iter()
-        .filter(|word| !word.is_empty())
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// `head`, then `: ` and `title` when there is one.
-fn titled(head: &str, title: &str) -> String {
-    if title.is_empty() {
-        head.to_owned()
-    } else {
-        format!("{head}: {title}")
+        "incident.status_changed"
     }
 }
 

@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "supabase",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "Projects paused, restored, unhealthy and recovered, preview branches created and removed, leaked secrets. Checks webhook-signature (Standard Webhooks).",
   "group": "software",
   "category": "developer-tools",
@@ -71,7 +71,7 @@
         ]
       },
       {
-        "text": "To check it, send a test event: `POST` to the endpoint's `/test` path (`.../webhooks/endpoints/ENDPOINT_ID/test`). It arrives with a subject starting `Test:`."
+        "text": "To check it, send a test event: `POST` to the endpoint's `/test` path (`.../webhooks/endpoints/ENDPOINT_ID/test`). It arrives with `is_test` true in its payload."
       }
     ]
   },

@@ -10,7 +10,7 @@
 //! (<https://circleci.com/docs/guides/integration/outbound-webhooks/#validate-outbound-webhooks>):
 //! its table of three and its Python example's.
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -83,7 +83,8 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
-    assert!(!event.subject.is_empty() && event.subject.chars().count() <= MAX_SUBJECT_LENGTH);
+    assert_eq!(event.subject, "", "{event:?}");
+    assert_eq!(event.faq, [], "{event:?}");
     assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     event
 }
@@ -226,7 +227,7 @@ fn a_successful_workflow_writes_workflow_succeeded() {
         EventOut {
             name: "workflow.succeeded".into(),
             dedup_key: "3888f21b-eaa7-38e3-8f3d-75a63bba8895".into(),
-            subject: "CircleCI webhook-service build-test-deploy succeeded on main".into(),
+            subject: String::new(),
             payload: parsed(WORKFLOW),
             faq: Vec::new(),
         }
@@ -241,7 +242,7 @@ fn a_gitlab_workflow_that_failed_writes_workflow_failed() {
         EventOut {
             name: "workflow.failed".into(),
             dedup_key: "cbabbb40-6084-4f91-8311-a326c0f4963a".into(),
-            subject: "CircleCI hello-world build failed on main".into(),
+            subject: String::new(),
             payload: parsed(GITLAB_WORKFLOW),
             faq: Vec::new(),
         }
@@ -265,11 +266,6 @@ fn every_documented_workflow_status_maps_to_its_event() {
             None => none(&output),
         }
     }
-    let body = edit(WORKFLOW, |v| v["workflow"]["status"] = json!("canceled"));
-    assert_eq!(
-        one(handle(&delivery(&body, &[]))).subject,
-        "CircleCI webhook-service build-test-deploy was canceled on main"
-    );
 }
 
 #[test]
@@ -281,7 +277,7 @@ fn a_failed_job_writes_job_failed() {
         EventOut {
             name: "job.failed".into(),
             dedup_key: "8bd71c28-4969-3677-8940-3e3a61c46660".into(),
-            subject: "CircleCI webhook-service: test failed on main".into(),
+            subject: String::new(),
             payload: parsed(&body),
             faq: Vec::new(),
         }
@@ -290,8 +286,8 @@ fn a_failed_job_writes_job_failed() {
     let body = edit(GITLAB_JOB, |v| v["job"]["status"] = json!("failed"));
     let event = one(handle(&delivery(&body, &[])));
     assert_eq!(
-        event.subject,
-        "CircleCI hello-world: say-hello failed on main"
+        (event.name.as_str(), event.dedup_key.as_str()),
+        ("job.failed", "47a497be-4498-4da0-a4e8-2dabd889af0f")
     );
 }
 
@@ -349,33 +345,33 @@ fn branches_narrow_by_branch() {
 }
 
 #[test]
-fn a_tag_pipeline_names_its_tag() {
+fn a_tag_pipeline_is_watched_by_no_branch() {
     let body = edit(WORKFLOW, |v| {
         let vcs = v["pipeline"]["vcs"].as_object_mut().unwrap();
         vcs.remove("branch");
         vcs.insert("tag".into(), json!("v1.2.0"));
     });
-    let event = one(handle(&delivery(&body, &[])));
     assert_eq!(
-        event.subject,
-        "CircleCI webhook-service build-test-deploy succeeded on v1.2.0"
+        one(handle(&delivery(&body, &[]))).name,
+        "workflow.succeeded"
     );
-    // A tag is no branch.
     none(&handle(&delivery(&body, &[("branches", json!(["main"]))])));
+    none(&handle(&delivery(
+        &body,
+        &[("branches", json!(["v1.2.0"]))],
+    )));
 
     let body = edit(GITLAB_WORKFLOW, |v| {
         let git = &mut v["pipeline"]["trigger_parameters"]["git"];
         git["branch"] = json!("");
         git["tag"] = json!("v2");
     });
-    assert_eq!(
-        one(handle(&delivery(&body, &[]))).subject,
-        "CircleCI hello-world build failed on v2"
-    );
+    assert_eq!(one(handle(&delivery(&body, &[]))).name, "workflow.failed");
+    none(&handle(&delivery(&body, &[("branches", json!(["v2"]))])));
 }
 
 #[test]
-fn a_pipeline_without_vcs_says_what_it_knows() {
+fn a_webhook_without_an_id_is_keyed_by_what_completed() {
     let body = edit(WORKFLOW, |v| {
         v["pipeline"]["vcs"] = Value::Null;
         v["id"] = Value::Null;
@@ -384,10 +380,6 @@ fn a_pipeline_without_vcs_says_what_it_knows() {
     let event = one(handle(&delivery(&body, &[])));
     assert_eq!(event.name, "workflow.errored");
     assert_eq!(event.payload, parsed(&body));
-    assert_eq!(
-        event.subject,
-        "CircleCI webhook-service build-test-deploy errored"
-    );
     assert_eq!(
         event.dedup_key,
         "workflow fda08377-fe7e-46b1-8992-3a7aaecac9c3 error"
@@ -405,24 +397,21 @@ fn a_pipeline_without_vcs_says_what_it_knows() {
 
 #[test]
 fn a_body_that_is_not_a_webhook_is_ignored_or_rejected() {
-    let ignored = handle(&delivery(r#"{"type": 1}"#, &[]));
-    assert!(ignored.accept && ignored.events.is_empty());
-    assert_eq!(
-        ignored.reason,
-        "the body is not a CircleCI outbound webhook"
-    );
+    // Every field read, though some only for their type, must be of its
+    // documented type.
+    for body in [
+        r#"{"type": 1}"#,
+        r#"{"workflow": {"name": 1}}"#,
+        r#"{"job": {"name": 1}}"#,
+        r#"{"pipeline": {"vcs": {"tag": 1}}}"#,
+        r#"{"pipeline": {"trigger_parameters": {"git": {"tag": 1}}}}"#,
+    ] {
+        let ignored = handle(&delivery(body, &[]));
+        assert!(ignored.accept && ignored.events.is_empty());
+        assert_eq!(
+            ignored.reason,
+            "the body is not a CircleCI outbound webhook"
+        );
+    }
     rejected(&handle(&delivery("not json", &[])), "the body is not JSON");
-}
-
-#[test]
-fn a_long_subject_is_cut() {
-    let name = "x".repeat(100);
-    let body = edit(WORKFLOW, |v| v["workflow"]["name"] = json!(name));
-    let event = one(handle(&delivery(&body, &[])));
-    assert_eq!(
-        event.subject,
-        mesher_hook_sdk::subject(&format!(
-            "CircleCI webhook-service {name} succeeded on main"
-        ))
-    );
 }

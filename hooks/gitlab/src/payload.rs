@@ -5,7 +5,9 @@
 //! The parts of GitLab's webhook payloads the hook reads, one type per
 //! `X-Gitlab-Event`, as
 //! <https://docs.gitlab.com/user/project/integrations/webhook_events/>
-//! shows them. Every field is optional: missing or `null` is empty.
+//! shows them. Every field is optional: missing or `null` is empty. A field
+//! marked "not read" is still decoded, so a body with one of the wrong type
+//! is still refused.
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer};
@@ -89,6 +91,7 @@ pub(crate) struct Job {
     pub(crate) r#ref: String,
     #[serde(deserialize_with = "nullable")]
     pub(crate) tag: bool,
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) build_name: String,
     #[serde(deserialize_with = "nullable")]
@@ -133,8 +136,10 @@ pub(crate) struct Reviewer {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct MergeRequestAttributes {
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) iid: i64,
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
     #[serde(deserialize_with = "nullable")]
@@ -204,8 +209,10 @@ pub(crate) struct Issue {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct IssueAttributes {
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) iid: i64,
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
     #[serde(deserialize_with = "nullable")]
@@ -218,6 +225,7 @@ pub(crate) struct IssueAttributes {
 pub(crate) struct Release {
     #[serde(deserialize_with = "nullable")]
     pub(crate) action: String,
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) tag: String,
     #[serde(deserialize_with = "nullable")]
@@ -252,8 +260,10 @@ pub(crate) struct NoteAttributes {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct NoteMergeRequest {
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) iid: i64,
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
     #[serde(deserialize_with = "nullable")]
@@ -263,8 +273,10 @@ pub(crate) struct NoteMergeRequest {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct NoteIssue {
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) iid: i64,
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
 }
@@ -275,6 +287,7 @@ pub(crate) struct NoteIssue {
 pub(crate) struct Deployment {
     #[serde(deserialize_with = "nullable")]
     pub(crate) status: String,
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) environment: String,
     #[serde(deserialize_with = "nullable")]
@@ -312,6 +325,7 @@ pub(crate) struct Vulnerability {
 pub(crate) struct VulnerabilityAttributes {
     #[serde(deserialize_with = "nullable")]
     pub(crate) url: String,
+    /// Not read.
     #[serde(deserialize_with = "nullable")]
     pub(crate) title: String,
     #[serde(deserialize_with = "nullable")]

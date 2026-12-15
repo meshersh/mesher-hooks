@@ -22,8 +22,8 @@
 //!
 //! The event's payload is the body exactly as Azure DevOps sent it, for the
 //! routes' tools and workflows to read; the hook only names the event and
-//! gives it a subject and a dedup key. Optional inputs narrow them by project
-//! and repository. The same `.wasm` runs on mesher.sh and `AgentRQ`.
+//! gives it a dedup key. Optional inputs narrow them by project and
+//! repository.
 
 mod auth;
 mod glob;
@@ -117,15 +117,9 @@ pub fn handle(input: &HandleInput) -> Output {
         _ => Ok(None),
     };
     match event {
-        Ok(Some(Chosen {
-            name,
-            subject,
-            dedup_key,
-        })) => Output::accept(vec![
-            EventOut::new(name, body)
-                .subject(&subject)
-                .dedup_key(dedup_key),
-        ]),
+        Ok(Some(Chosen { name, dedup_key })) => {
+            Output::accept(vec![EventOut::new(name, body).dedup_key(dedup_key)])
+        }
         Ok(None) => Output::accept(Vec::new()),
         Err(output) => output,
     }
@@ -138,10 +132,9 @@ fn parse<'a, T: Deserialize<'a>>(resource: &'a Value) -> Result<T, Output> {
     T::deserialize(resource).map_err(|_| Output::ignore(NOT_AN_EVENT))
 }
 
-/// The event a delivery stands for: its name, subject and dedup key.
+/// The event a delivery stands for: its name and dedup key.
 struct Chosen {
     name: &'static str,
-    subject: String,
     dedup_key: String,
 }
 
@@ -164,18 +157,14 @@ fn build_completed(build: &Build, filters: &Filters) -> Option<Chosen> {
     if !filters.watch(&build.project.name, &build.repository.name) {
         return None;
     }
-    let (name, verb) = match build.result.as_str() {
-        "failed" => ("build.failed", "failed"),
-        "partiallySucceeded" => ("build.partially_succeeded", "partially succeeded"),
-        "succeeded" => ("build.succeeded", "succeeded"),
+    let name = match build.result.as_str() {
+        "failed" => "build.failed",
+        "partiallySucceeded" => "build.partially_succeeded",
+        "succeeded" => "build.succeeded",
         _ => return None,
     };
     Some(Chosen {
         name,
-        subject: format!(
-            "Azure DevOps {} {} {verb}",
-            build.definition.name, build.number
-        ),
         dedup_key: format!("build/{}/{}", build.id, build.result),
     })
 }
@@ -187,17 +176,8 @@ fn stage_failed(event: &StageEvent) -> Option<Chosen> {
     if stage.state != "completed" || stage.result != "failed" {
         return None;
     }
-    let name = if stage.display_name.is_empty() {
-        &stage.name
-    } else {
-        &stage.display_name
-    };
     Some(Chosen {
         name: "stage.failed",
-        subject: format!(
-            "Azure DevOps {} run {}: stage {name} failed",
-            event.pipeline.name, event.run.name
-        ),
         dedup_key: format!("stage/{}/{}/failed", event.run.id, stage.id),
     })
 }
@@ -209,7 +189,6 @@ fn pr_created(pr: &PullRequest, filters: &Filters) -> Option<Chosen> {
     }
     Some(Chosen {
         name: "pr.created",
-        subject: pr_subject(pr, "created"),
         dedup_key: format!("pr/{}/{}/created", pr.repository.id, pr.id),
     })
 }
@@ -222,7 +201,6 @@ fn pr_commented(event: &CommentEvent, filters: &Filters) -> Option<Chosen> {
     }
     Some(Chosen {
         name: "pr.commented",
-        subject: pr_subject(pr, "comment"),
         dedup_key: format!(
             "pr/{}/{}/comment/{}/{}",
             pr.repository.id, pr.id, comment.id, comment.last_content_updated_date
@@ -235,13 +213,6 @@ fn watch_pr(pr: &PullRequest, filters: &Filters) -> bool {
     filters.watch(&pr.repository.project.name, &pr.repository.name)
 }
 
-fn pr_subject(pr: &PullRequest, what: &str) -> String {
-    format!(
-        "Azure DevOps {} PR {} {what}: {}",
-        pr.repository.name, pr.id, pr.title
-    )
-}
-
 /// A new work item. It names no repository: that filter does not narrow it.
 fn work_item_created(item: &WorkItem, filters: &Filters) -> Option<Chosen> {
     if !filters.watch(&item.field("System.TeamProject"), "") {
@@ -249,12 +220,6 @@ fn work_item_created(item: &WorkItem, filters: &Filters) -> Option<Chosen> {
     }
     Some(Chosen {
         name: "workitem.created",
-        subject: format!(
-            "Azure DevOps {} {}: {}",
-            item.field("System.WorkItemType"),
-            item.id,
-            item.field("System.Title")
-        ),
         dedup_key: format!("workitem/{}/created", item.id),
     })
 }

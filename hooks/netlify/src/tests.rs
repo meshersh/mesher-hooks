@@ -121,6 +121,8 @@ fn deploy() -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert_eq!(event.subject, "", "{event:?}");
+    assert_eq!(event.faq, [], "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -186,7 +188,7 @@ fn takes_the_docs_example_signed_by_the_docs_node_code() {
         EventOut {
             name: "deploy.succeeded".into(),
             dedup_key: "52465f435803544542000001/deploy.succeeded/2013-09-17T05:13:19Z".into(),
-            subject: "Netlify deploy of synergy succeeded".into(),
+            subject: String::new(),
             payload: serde_json::from_str(DOCS_DEPLOY).unwrap(),
             faq: Vec::new(),
         }
@@ -218,7 +220,7 @@ fn a_failed_deploy() {
         EventOut {
             name: "deploy.failed".into(),
             dedup_key: "52465f435803544542000001/deploy.failed/2013-09-17T05:13:19Z".into(),
-            subject: "Netlify deploy of synergy failed".into(),
+            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
             faq: Vec::new(),
         }
@@ -229,26 +231,48 @@ fn a_failed_deploy() {
 fn locks_and_unlocks_are_events_each_time() {
     let locked = one(handle(&delivery("deploy.locked", &deploy())));
     assert_eq!(
-        locked.subject,
-        "Netlify site synergy was locked to a deploy"
+        (locked.name.as_str(), locked.dedup_key.as_str()),
+        (
+            "deploy.locked",
+            "52465f435803544542000001/deploy.locked/2013-09-17T05:13:19Z"
+        )
     );
     let unlocked = one(handle(&delivery("deploy.unlocked", &deploy())));
-    assert_eq!(unlocked.subject, "Netlify site synergy was unlocked");
+    assert_eq!(
+        (unlocked.name.as_str(), unlocked.dedup_key.as_str()),
+        (
+            "deploy.unlocked",
+            "52465f435803544542000001/deploy.unlocked/2013-09-17T05:13:19Z"
+        )
+    );
     let mut later: Value = serde_json::from_str(&deploy()).unwrap();
     later["updated_at"] = json!("2013-09-18T05:13:19Z");
     let again = one(handle(&delivery("deploy.locked", &later.to_string())));
-    assert_ne!(locked.dedup_key, unlocked.dedup_key);
-    assert_ne!(locked.dedup_key, again.dedup_key);
+    assert_eq!(
+        again.dedup_key,
+        "52465f435803544542000001/deploy.locked/2013-09-18T05:13:19Z"
+    );
 }
 
 #[test]
-fn a_deploy_without_a_name_is_told_by_its_site_id() {
+fn a_deploy_without_a_name_is_watched_by_its_site_id() {
     let body = json!({"id": "d1", "site_id": "0d3a9d2f-ef94-4380-93df-27ee400e2048"}).to_string();
-    let event = one(handle(&delivery("deploy.succeeded", &body)));
+    let token = token(&body);
+    let with = |sites: &[&str]| {
+        handle(&request(
+            &body,
+            &token,
+            Some("deploy.succeeded"),
+            sites,
+            &[],
+        ))
+    };
+    let event = one(with(&["0d3a9d2f-ef94-4380-93df-27ee400e2048"]));
     assert_eq!(
-        event.subject,
-        "Netlify deploy of 0d3a9d2f-ef94-4380-93df-27ee400e2048 succeeded"
+        (event.name.as_str(), event.dedup_key.as_str()),
+        ("deploy.succeeded", "d1/deploy.succeeded/")
     );
+    none(&with(&["synergy"]));
 }
 
 #[test]

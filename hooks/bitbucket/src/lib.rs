@@ -7,7 +7,7 @@
 //! It checks `X-Hub-Signature` (`sha256=` and the hex HMAC-SHA256 of the
 //! body under the webhook's secret) and writes events whose payload is the
 //! body as Bitbucket sent it, for the routes' tools and workflows to read;
-//! the hook only names the event and gives it a subject and a dedup key.
+//! the hook only names the event and gives it a dedup key.
 //! A `repo:push` writes one event per reference it updated (each item of
 //! `push.changes` that fires): that event's payload is the whole body with
 //! `push.changes` cut down to that one item (`[item]`), every other field as
@@ -19,8 +19,7 @@
 //! `pr.merged`, `pr.closed`, `pr.approved`, `issue.opened`, `issue.closed`,
 //! `issue.reopened`, `comment.created` and `tag.created`, named as the GitHub
 //! and GitLab hooks name the same events. Optional inputs narrow them by
-//! repository, branch and author. The same `.wasm` runs on mesher.sh and
-//! `AgentRQ`.
+//! repository, branch and author.
 
 mod glob;
 mod payload;
@@ -155,20 +154,17 @@ pub fn handle(input: &HandleInput) -> Output {
     )
 }
 
-/// The event a delivery stands for: its name, subject and dedup key.
+/// The event a delivery stands for: its name and dedup key.
 #[derive(Debug)]
 struct Chosen {
     name: &'static str,
-    subject: String,
     dedup_key: String,
 }
 
 impl Chosen {
     /// The event, with `payload`.
     fn event(self, payload: Value) -> EventOut {
-        EventOut::new(self.name, payload)
-            .subject(&self.subject)
-            .dedup_key(self.dedup_key)
+        EventOut::new(self.name, payload).dedup_key(self.dedup_key)
     }
 }
 
@@ -188,14 +184,13 @@ impl Filters<'_> {
 
 /// A build status that failed or succeeded.
 fn build(status: &CommitStatus) -> Option<Chosen> {
-    let (name, verb) = match status.state.as_str() {
-        "FAILED" => ("ci.failed", "failed"),
-        "SUCCESSFUL" => ("ci.succeeded", "succeeded"),
+    let name = match status.state.as_str() {
+        "FAILED" => "ci.failed",
+        "SUCCESSFUL" => "ci.succeeded",
         _ => return None,
     };
     Some(Chosen {
         name,
-        subject: format!("CI {verb} on {}: {}", short(status.commit()), status.name),
         // A status is one per commit and key; each change of it has its own
         // `updated_on`.
         dedup_key: format!(
@@ -237,7 +232,6 @@ fn pull_request(
     let key = format!("{kind} {repo}#{} {key}", pr.id);
     Some(Chosen {
         name,
-        subject: format!("BB P#{}: {}", pr.id, pr.title),
         dedup_key: key.trim_end().to_owned(),
     })
 }
@@ -288,7 +282,6 @@ fn pushed(repo: &str, actor: &Account, change: &Change, filters: &Filters<'_>) -
         .map_or_default(|old| old.target.hash.as_str());
     Some(Chosen {
         name: "push",
-        subject: format!("Push to {branch} in {repo}"),
         dedup_key: format!("repo:push {repo} {branch} {old}..{}", new.target.hash),
     })
 }
@@ -303,7 +296,6 @@ fn tagged(repo: &str, actor: &Account, change: &Change, filters: &Filters<'_>) -
     let tag = new.name.as_str();
     Some(Chosen {
         name: "tag.created",
-        subject: format!("Bitbucket tag {tag} in {repo}"),
         dedup_key: format!("repo:push {repo} tag {tag} {}", new.target.hash),
     })
 }
@@ -329,7 +321,6 @@ fn issue(kind: &str, repo: &str, webhook: &Webhook) -> Option<Chosen> {
     let key = format!("{kind} {repo}#{} {key}", issue.id);
     Some(Chosen {
         name,
-        subject: format!("BB I#{}: {}", issue.id, issue.title),
         dedup_key: key.trim_end().to_owned(),
     })
 }
@@ -349,13 +340,6 @@ fn watched<S: AsRef<str>>(name: &str, globs: &[S]) -> bool {
 fn any_or_fold(list: &[&str], value: &str) -> bool {
     let value = value.to_lowercase();
     list.is_empty() || list.iter().any(|item| item.to_lowercase() == value)
-}
-
-/// The first seven characters of a commit hash.
-fn short(hash: &str) -> &str {
-    hash.char_indices()
-        .nth(7)
-        .map_or(hash, |(end, _)| &hash[..end])
 }
 
 #[cfg(test)]

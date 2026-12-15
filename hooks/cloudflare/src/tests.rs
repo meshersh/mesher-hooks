@@ -56,6 +56,10 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
+    assert!(
+        event.subject.is_empty() && event.faq.is_empty(),
+        "{event:?}"
+    );
     event
 }
 
@@ -87,7 +91,7 @@ fn changed(body: &str, changes: &Value) -> String {
 fn declares_its_inputs_and_events() {
     let manifest = manifest();
     assert_eq!(manifest.name, "cloudflare");
-    assert_eq!(manifest.version, "2.0.0");
+    assert_eq!(manifest.version, "3.0.0");
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let inputs: Vec<_> = manifest
         .inputs
@@ -166,8 +170,7 @@ fn a_health_check_status_change() {
                 "health_check_status_notification/000eaa907ed24e78946d3a93adb2ae57/ALERT_STATE_EVENT_START/1136214245/{}",
                 digest("The description of my Cloudflare notification.")
             ),
-            subject: "Cloudflare health check: The description of my Cloudflare notification."
-                .into(),
+            subject: String::new(),
             payload: serde_json::from_str(HEALTH_CHECK).unwrap(),
             faq: Vec::new(),
         }
@@ -176,7 +179,7 @@ fn a_health_check_status_change() {
 
 #[test]
 fn each_alert_type_it_reads_writes_its_event() {
-    for (kind, name, label, _) in EVENTS {
+    for (kind, name, _) in EVENTS {
         let body = changed(
             SCHEMA,
             &json!({"alert_type": kind, "alert_event": END, "text": "Down."}),
@@ -187,7 +190,7 @@ fn each_alert_type_it_reads_writes_its_event() {
             EventOut {
                 name: name.into(),
                 dedup_key: format!("{kind}/string/{END}/1136214245/{}", digest("Down.")),
-                subject: format!("Cloudflare {label} ended: Down."),
+                subject: String::new(),
                 payload: serde_json::from_str(&body).unwrap(),
                 faq: Vec::new(),
             }
@@ -196,42 +199,22 @@ fn each_alert_type_it_reads_writes_its_event() {
 }
 
 #[test]
-fn a_bare_notification_has_a_bare_subject() {
+fn a_bare_notification_writes_its_event_without_a_key() {
     let body = json!({"alert_type": "tunnel_health_event", "name": "Tunnels", "ts": "soon"});
     let event = one(send(body.to_string()));
-    assert_eq!(event.subject, "Cloudflare tunnel health");
+    assert_eq!(event.name, "tunnel.health_changed");
     assert_eq!(event.dedup_key, "");
     assert_eq!(event.payload, body);
-    let ended = json!({"alert_type": "incident_alert", "alert_event": END});
-    let event = one(send(ended.to_string()));
-    assert_eq!(event.subject, "Cloudflare incident ended");
 }
 
 #[test]
-fn an_other_alert_event_is_not_an_end() {
+fn an_other_alert_event_is_in_the_key() {
     let body = changed(
         HEALTH_CHECK,
         &json!({"alert_event": "ALERT_STATE_EVENT_OTHER"}),
     );
     let event = one(send(body));
-    assert!(!event.subject.contains("ended"));
     assert!(event.dedup_key.contains("/ALERT_STATE_EVENT_OTHER/"));
-}
-
-#[test]
-fn a_long_text_makes_a_cut_subject() {
-    let text =
-        "An incident affecting Cloudflare Pages builds in all regions was resolved after an hour";
-    let body = changed(
-        HEALTH_CHECK,
-        &json!({"alert_type": "incident_alert", "text": text}),
-    );
-    let event = one(send(body));
-    assert_eq!(
-        event.subject,
-        mesher_hook_sdk::subject(&format!("Cloudflare incident: {text}"))
-    );
-    assert!(event.subject.ends_with('…'));
 }
 
 /// Two notifications of one alert in the same second are two events; the

@@ -8,7 +8,7 @@
 //! the `pulse.*` payload, copied as they are but for one trailing comma after
 //! `issued_at` in the incident and pulse examples, which made them not JSON.
 
-use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -92,10 +92,13 @@ fn alert_created() -> String {
     webhook(ALERT, "alert.created", |_| {})
 }
 
-/// The single event of an accepted request, which the manifest must declare.
+/// The single event of an accepted request, which the manifest must declare
+/// and which has no subject or FAQ.
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
+    assert!(event.subject.is_empty(), "{event:?}");
+    assert!(event.faq.is_empty(), "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -127,7 +130,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "rootly", "version": "2.0.0", "icon": null,
+            "abiVersion": 1, "name": "rootly", "version": "3.0.0", "icon": null,
             "description": "Incidents created, updated, mitigated, resolved and cancelled, and alerts created. Checks X-Rootly-Signature.",
             "inputs": [
                 {"name": "secret", "label": "Signing secret of the Rootly webhook endpoint", "type": "string", "secret": true, "fromProvider": true, "required": true},
@@ -304,7 +307,7 @@ fn an_incident_created() {
         EventOut {
             name: "incident.created".into(),
             dedup_key: INCIDENT_EVENT_ID.into(),
-            subject: "Rootly #19 created: Sparkling Frost".into(),
+            subject: String::new(),
             payload: serde_json::from_str(INCIDENT).unwrap(),
             faq: Vec::new(),
         }
@@ -317,7 +320,6 @@ fn every_incident_event_is_named_by_its_verb() {
         let kind = format!("incident.{verb}");
         let event = one(handle(&delivery(webhook(INCIDENT, &kind, |_| {}), &[])));
         assert_eq!(event.name, kind);
-        assert_eq!(event.subject, format!("Rootly #19 {verb}: Sparkling Frost"));
     }
 }
 
@@ -333,22 +335,11 @@ fn an_incident_with_little_data() {
         EventOut {
             name: "incident.mitigated".into(),
             dedup_key: String::new(),
-            subject: "Rootly b7eed587 mitigated".into(),
+            subject: String::new(),
             payload: body,
             faq: Vec::new(),
         }
     );
-}
-
-#[test]
-fn a_long_title_makes_a_short_subject() {
-    let title = "word ".repeat(40);
-    let body = webhook(INCIDENT, "incident.updated", |body| {
-        body["data"]["title"] = json!(title);
-    });
-    let event = one(handle(&delivery(body, &[])));
-    assert!(event.subject.chars().count() <= MAX_SUBJECT_LENGTH);
-    assert!(event.subject.starts_with("Rootly #19 updated: word"));
 }
 
 #[test]
@@ -360,7 +351,7 @@ fn an_alert_created() {
         EventOut {
             name: "alert.created".into(),
             dedup_key: ALERT_EVENT_ID.into(),
-            subject: "Rootly alert: API latency is above threshold".into(),
+            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
             faq: Vec::new(),
         }
@@ -371,7 +362,7 @@ fn an_alert_created() {
 fn an_alert_with_little_data() {
     let body = json!({"event": {"type": "alert.created"}, "data": {"alert_urgency": null}});
     let event = one(handle(&delivery(body.to_string(), &[])));
-    assert_eq!(event.subject, "Rootly alert");
+    assert_eq!(event.name, "alert.created");
     assert_eq!(event.payload, body);
 }
 

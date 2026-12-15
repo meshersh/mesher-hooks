@@ -10,7 +10,7 @@
 //! a request only when the header holds it.
 //!
 //! A notification carries a group of alerts. The hook writes one event per
-//! alert that is firing or resolved, with a subject. Its payload is the
+//! alert that is firing or resolved. Its payload is the
 //! notification as Alertmanager sent it with `alerts` cut down to that one
 //! alert (`[alert]`), every other field untouched, for the routes' tools and
 //! workflows to read. Alertmanager sends a group again when it changes and each repeat interval; the dedup
@@ -90,11 +90,11 @@ pub fn handle(input: &HandleInput) -> Output {
             if !read.matches(&matchers) {
                 return None;
             }
-            let (name, subject) = read.event()?;
+            let name = read.event()?;
             // The notification with this one alert.
             let mut payload = rest.clone();
             payload.insert("alerts".to_owned(), Value::Array(vec![alert]));
-            let mut event = EventOut::new(name, Value::Object(payload)).subject(&subject);
+            let mut event = EventOut::new(name, Value::Object(payload));
             if !read.fingerprint.is_empty() {
                 event = event.dedup_key(format!(
                     "{}/{}/{}",
@@ -171,19 +171,13 @@ impl Alert {
         })
     }
 
-    /// The name and subject of the alert's event, when it is firing or
-    /// resolved.
-    fn event(&self) -> Option<(&'static str, String)> {
-        let (name, verb) = match self.status.as_str() {
-            "firing" => ("alert.firing", "is firing"),
-            "resolved" => ("alert.resolved", "was resolved"),
-            _ => return None,
-        };
-        let subject = match self.label("alertname") {
-            None | Some("") => format!("Alertmanager: an alert {verb}"),
-            Some(rule) => format!("Alertmanager: {rule} {verb}"),
-        };
-        Some((name, subject))
+    /// The name of the alert's event, when it is firing or resolved.
+    fn event(&self) -> Option<&'static str> {
+        match self.status.as_str() {
+            "firing" => Some("alert.firing"),
+            "resolved" => Some("alert.resolved"),
+            _ => None,
+        }
     }
 }
 

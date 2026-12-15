@@ -2,14 +2,17 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-//! The parts of Sentry's webhook payloads the hook reads to choose an event,
-//! filter it and give it a subject, decoded as the Go hook's structs are
-//! ([`gojson`]). Field names are matched folded: upper case. The Go hook
+//! The parts of Sentry's webhook payloads the hook reads.
+//!
+//! They choose an event and filter it, decoded as the Go hook's structs are
+//! ([`gojson`]). Field names are matched folded: upper case. A string the Go
+//! hook decoded but this hook no longer reads is still checked
+//! ([`Decoder::check`]), so the same bodies are refused. The Go hook
 //! reads no substatus, activity alert or Seer run: those fields are this
 //! hook's own, read the same way but leniently ([`Decoder::lenient`]), so
 //! that a body the Go hook took is never refused for one of them.
 
-use gojson::{Decoder, Fields, Strings};
+use gojson::{Decoder, Fields, Shape, Strings};
 
 /// A delivery: what happened and what to.
 #[derive(Debug, Default)]
@@ -36,16 +39,13 @@ pub(crate) struct Data {
     pub(crate) issue: Option<Issue>,
     pub(crate) error: Option<Event>,
     pub(crate) event: Option<Event>,
-    pub(crate) triggered_rule: String,
     pub(crate) metric_alert: Option<MetricAlert>,
     // A comment's.
     pub(crate) comment: Option<String>,
-    pub(crate) issue_id: String,
     pub(crate) project_slug: String,
-    // An activity alert's, with its issue.
-    pub(crate) activity: Option<Activity>,
+    // An activity alert's, with its issue, read only for being there.
+    pub(crate) activity: Option<Present>,
     // A Seer run's: what each step found, read only for being there.
-    pub(crate) group_id: String,
     pub(crate) root_cause: Option<Present>,
     pub(crate) solution: Option<Present>,
     pub(crate) stop: Option<Present>,
@@ -57,14 +57,13 @@ impl Fields for Data {
             "ISSUE" => d.pointer(&mut self.issue),
             "ERROR" => d.pointer(&mut self.error),
             "EVENT" => d.pointer(&mut self.event),
-            "TRIGGERED_RULE" => d.string(&mut self.triggered_rule),
+            // Not read, but a string all the same.
+            "TRIGGERED_RULE" => d.check(&Shape::String),
             "METRIC_ALERT" => d.pointer(&mut self.metric_alert),
             "COMMENT" => d.string_pointer(&mut self.comment),
-            "ISSUE_ID" => d.id(&mut self.issue_id),
             "PROJECT_SLUG" => d.string(&mut self.project_slug),
             // The Go hook skips these: a value of another shape fails nothing.
             "ACTIVITY" => d.lenient(|d| d.pointer(&mut self.activity)),
-            "GROUP_ID" => d.id(&mut self.group_id),
             "ROOT_CAUSE" => d.lenient(|d| d.pointer(&mut self.root_cause)),
             "SOLUTION" => d.lenient(|d| d.pointer(&mut self.solution)),
             "STOP" => d.lenient(|d| d.pointer(&mut self.stop)),
@@ -77,8 +76,6 @@ impl Fields for Data {
 /// A Sentry issue.
 #[derive(Debug, Default)]
 pub(crate) struct Issue {
-    pub(crate) short_id: String,
-    pub(crate) title: String,
     /// Why it has its status, such as `regressed` or `escalating`.
     pub(crate) substatus: String,
     pub(crate) project: Project,
@@ -87,8 +84,8 @@ pub(crate) struct Issue {
 impl Fields for Issue {
     fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
         match name {
-            "SHORTID" => d.string(&mut self.short_id),
-            "TITLE" => d.string(&mut self.title),
+            // Not read, but strings all the same.
+            "SHORTID" | "TITLE" => d.check(&Shape::String),
             "SUBSTATUS" => d.lenient(|d| d.string(&mut self.substatus)),
             "PROJECT" => d.object(&mut self.project),
             _ => return false,
@@ -116,7 +113,6 @@ impl Fields for Project {
 /// An error event, as an error or an issue alert carries it.
 #[derive(Debug, Default)]
 pub(crate) struct Event {
-    pub(crate) title: String,
     pub(crate) url: String,
 }
 
@@ -135,7 +131,8 @@ impl Event {
 impl Fields for Event {
     fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
         match name {
-            "TITLE" => d.string(&mut self.title),
+            // Not read, but a string all the same.
+            "TITLE" => d.check(&Shape::String),
             "URL" => d.string(&mut self.url),
             _ => return false,
         }
@@ -162,32 +159,15 @@ impl Fields for MetricAlert {
 /// A metric alert's rule.
 #[derive(Debug, Default)]
 pub(crate) struct AlertRule {
-    pub(crate) name: String,
     pub(crate) projects: Strings,
 }
 
 impl Fields for AlertRule {
     fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
         match name {
-            "NAME" => d.string(&mut self.name),
+            // Not read, but a string all the same.
+            "NAME" => d.check(&Shape::String),
             "PROJECTS" => d.strings(&mut self.projects),
-            _ => return false,
-        }
-        true
-    }
-}
-
-/// The issue activity an activity alert fired on.
-#[derive(Debug, Default)]
-pub(crate) struct Activity {
-    /// Such as `seer_root_cause_completed`.
-    pub(crate) kind: String,
-}
-
-impl Fields for Activity {
-    fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
-        match name {
-            "TYPE" => d.string(&mut self.kind),
             _ => return false,
         }
         true

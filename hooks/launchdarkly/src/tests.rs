@@ -60,6 +60,8 @@ fn events(output: Output) -> Vec<EventOut> {
             "{} is not in the manifest",
             event.name
         );
+        assert_eq!(event.subject, "");
+        assert_eq!(event.faq, []);
     }
     output.events
 }
@@ -102,7 +104,7 @@ const RESOURCE: &str = "proj/example-project:env/production:flag/example-flag";
 fn the_manifest_declares_the_secret_and_the_events() {
     let manifest = manifest();
     assert_eq!(manifest.name, "launchdarkly");
-    assert_eq!(manifest.version, "2.0.0");
+    assert_eq!(manifest.version, "3.0.0");
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let [secret] = <[Input; 1]>::try_from(manifest.inputs).unwrap();
     assert!(secret.name == "secret" && secret.secret && secret.required);
@@ -181,7 +183,7 @@ fn the_flag_example_turns_the_flag_on() {
         EventOut {
             name: "flag.turned_on".into(),
             dedup_key: format!("1234a56b7c89d012345e678f/flag.turned_on/{RESOURCE}"),
-            subject: "LaunchDarkly flag Example feature flag turned on in production".into(),
+            subject: String::new(),
             payload: parsed(FLAG_TURNED_ON),
             faq: Vec::new(),
         }
@@ -209,65 +211,41 @@ fn on_or_off_comes_from_the_current_version_then_the_title_verb() {
     });
     let event = one(send(&unknown));
     assert_eq!(event.name, "flag.toggled");
-    assert!(event.subject.ends_with("turned on or off in production"));
+    assert_eq!(
+        event.dedup_key,
+        format!("1234a56b7c89d012345e678f/flag.toggled/{RESOURCE}")
+    );
 }
 
 #[test]
 fn each_flag_action_chooses_its_event() {
-    // Created and deleted affect every environment: no environment named.
-    for (action, name, verb) in [
-        ("createFlag", "flag.created", "created"),
-        ("deleteFlag", "flag.deleted", "deleted"),
+    // Created and deleted affect every environment: no environment in the
+    // key.
+    for (action, name) in [
+        ("createFlag", "flag.created"),
+        ("deleteFlag", "flag.deleted"),
     ] {
         let event = one(send(&flag(action)));
         assert_eq!(event.name, name, "{action}");
-        assert_eq!(
-            event.subject,
-            format!("LaunchDarkly flag Example feature flag {verb}")
-        );
         assert_eq!(
             event.dedup_key,
             format!("1234a56b7c89d012345e678f/{name}/proj/example-project:flag/example-flag")
         );
     }
-    for (action, name, verb) in [
-        (
-            "createApprovalRequest",
-            "approval.requested",
-            "has an approval request",
-        ),
-        ("updateRules", "flag.targeting_changed", "targeting changed"),
-        (
-            "updateExpiringTargets",
-            "flag.targeting_changed",
-            "targeting changed",
-        ),
-        (
-            "updateTargets",
-            "flag.targeting_changed",
-            "targeting changed",
-        ),
-        (
-            "updateFallthrough",
-            "flag.targeting_changed",
-            "targeting changed",
-        ),
-        (
-            "updateOffVariation",
-            "flag.targeting_changed",
-            "targeting changed",
-        ),
-        (
-            "updatePrerequisites",
-            "flag.targeting_changed",
-            "targeting changed",
-        ),
+    for (action, name) in [
+        ("createApprovalRequest", "approval.requested"),
+        ("updateRules", "flag.targeting_changed"),
+        ("updateExpiringTargets", "flag.targeting_changed"),
+        ("updateTargets", "flag.targeting_changed"),
+        ("updateFallthrough", "flag.targeting_changed"),
+        ("updateOffVariation", "flag.targeting_changed"),
+        ("updatePrerequisites", "flag.targeting_changed"),
     ] {
         let event = one(send(&flag(action)));
         assert_eq!(event.name, name, "{action}");
         assert_eq!(
-            event.subject,
-            format!("LaunchDarkly flag Example feature flag {verb} in production")
+            event.dedup_key,
+            format!("1234a56b7c89d012345e678f/{name}/{RESOURCE}")
         );
     }
     for action in ["updateName", "updateTags", "reviewApprovalRequest", ""] {
@@ -295,7 +273,6 @@ fn every_flag_resource_of_an_entry_counts_once_per_event() {
             "1234a56b7c89d012345e678f/flag.targeting_changed/proj/example-project:env/test:flag/example-flag".to_owned(),
         ]
     );
-    assert!(events[1].subject.ends_with("in test"));
     // Each event has the whole entry.
     for event in &events {
         assert_eq!(event.payload, parsed(&body));
@@ -312,18 +289,13 @@ fn a_flag_created_in_every_environment_counts_once() {
         ]);
     });
     let events = events(send(&body));
-    let subjects: Vec<_> = events.iter().map(|e| e.subject.as_str()).collect();
+    let keys: Vec<_> = events.iter().map(|e| e.dedup_key.as_str()).collect();
     assert_eq!(
-        subjects,
+        keys,
         [
-            "LaunchDarkly flag Example feature flag created",
-            "LaunchDarkly flag Example feature flag created"
+            "1234a56b7c89d012345e678f/flag.created/proj/example-project:flag/example-flag",
+            "1234a56b7c89d012345e678f/flag.created/proj/other:flag/example-flag",
         ]
-    );
-    assert!(
-        events[1]
-            .dedup_key
-            .ends_with("/proj/other:flag/example-flag")
     );
     for event in &events {
         assert_eq!(event.payload, parsed(&body));
@@ -331,16 +303,16 @@ fn a_flag_created_in_every_environment_counts_once() {
 }
 
 #[test]
-fn the_entry_name_is_the_flags_only_for_a_flag_entry() {
-    // `name` is the name of the entry's resource, whose type is `kind`.
-    let body = changed(&flag("updateRules"), |v| {
-        v["kind"] = json!("segment");
-        v["name"] = json!("Beta users");
-    });
-    assert_eq!(
-        one(send(&body)).subject,
-        "LaunchDarkly flag example-flag targeting changed in production"
-    );
+fn an_entry_kind_or_name_that_is_not_a_string_is_turned_away() {
+    for field in ["kind", "name"] {
+        let body = changed(FLAG_TURNED_ON, |v| v[field] = json!(1));
+        let ignored = send(&body);
+        assert!(ignored.accept && ignored.events.is_empty(), "{field}");
+        assert_eq!(
+            ignored.reason,
+            "the body is not a LaunchDarkly change history entry"
+        );
+    }
 }
 
 #[test]
@@ -381,7 +353,7 @@ fn flag_resources_are_read_as_specifiers() {
 }
 
 #[test]
-fn a_bare_entry_is_named_by_its_resource() {
+fn a_bare_entry_is_keyed_by_its_resource() {
     let body = json!({
         "_id": "e1",
         "accesses": [{ "action": "deleteFlag", "resource": "flag/f" }],
@@ -391,7 +363,7 @@ fn a_bare_entry_is_named_by_its_resource() {
         EventOut {
             name: "flag.deleted".into(),
             dedup_key: "e1/flag.deleted/proj/:flag/f".into(),
-            subject: "LaunchDarkly flag f deleted".into(),
+            subject: String::new(),
             payload: body,
             faq: Vec::new(),
         }
