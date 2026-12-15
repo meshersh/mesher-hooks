@@ -4,6 +4,7 @@ Writes an event when a BugSnag error is new, reopened, marked fixed, snoozed
 or ignored, occurs frequently or reaches a milestone, or is commented on, and
 when a project spikes or gets a new release, from a project's
 [Webhook data forwarding](https://docs.bugsnag.com/product/integrations/data-forwarding/webhook/).
+Each event's payload is the notification as BugSnag sent it.
 
 ## Setting it up
 

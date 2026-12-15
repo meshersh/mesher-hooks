@@ -4,14 +4,16 @@
 
 //! The BugSnag hook: for a project's Webhook data forwarding (Project
 //! Settings → Data forwarding → Webhook), with the hook's token in the URL
-//! as the `token` query parameter. It writes the events an agent can act
-//! on: an error is new, reopened (automatically or by a collaborator),
-//! fixed, snoozed or ignored, occurring frequently or at a milestone, or
-//! commented on; the project is spiking; a release was created. Each says
-//! what happened in a few lines, has a subject and answers the questions an
-//! agent asks first. A registration may watch some projects or release
-//! stages only; anything else ("Every time an error occurs", the rate-limit
-//! triggers) is accepted and writes nothing.
+//! as the `token` query parameter. It writes an event when an error is new,
+//! reopened (automatically or by a collaborator), fixed, snoozed or ignored,
+//! occurring frequently or at a milestone, or commented on; when the project
+//! is spiking; when a release was created. Each event's payload is the
+//! notification exactly as BugSnag sent it, for the routes' tools and
+//! workflows to read; the hook only names the event and gives it a subject.
+//! An error reopened automatically writes two events, `issue.unresolved` and
+//! `issue.regressed`, each with the whole notification. A registration may
+//! watch some projects or release stages only; anything else ("Every time an
+//! error occurs", the rate-limit triggers) is accepted and writes nothing.
 //!
 //! BugSnag's webhook documentation describes no way to authenticate a
 //! request: no signature, no header, no credentials; only the addresses it
@@ -37,8 +39,7 @@
 //! - <https://docs.bugsnag.com/product/integrations/data-forwarding/>:
 //!   where the Webhook is set up.
 //!
-//! The `comment` object is shown empty (`{}`), so a comment's text is not
-//! read. BugSnag names no delivery id and no time of the trigger: dedup
+//! BugSnag names no delivery id and no time of the trigger: dedup
 //! keys are made of the error's event id (`error.id`) and the trigger;
 //! a project spike and a comment carry no such id and get none.
 
@@ -144,8 +145,6 @@ pub fn handle(input: &HandleInput) -> Output {
         ("comment", _) => &["comment.created"],
         ("projectSpiking", _) => &["project.spiking"],
         ("release", _) => &["release.created"],
-        // Every time an error occurs, the rate limits, a snooze cancelled
-        // or an error unignored: nothing.
         _ => &[],
     };
     let project_id = text(&body, "/project/id");
@@ -158,8 +157,7 @@ pub fn handle(input: &HandleInput) -> Output {
         _ => text(&body, "/error/app/releaseStage"),
     };
     let stages = input.input_strs("releaseStages");
-    if names.is_empty()
-        || !(projects.is_empty() || projects.contains(&project) || projects.contains(&project_id))
+    if !(projects.is_empty() || projects.contains(&project) || projects.contains(&project_id))
         || !(stages.is_empty() || trigger == "projectSpiking" || stages.contains(&stage))
     {
         return Output::accept(Vec::new());
@@ -169,57 +167,39 @@ pub fn handle(input: &HandleInput) -> Output {
         "release" => body
             .get("release")
             .filter(|r| r.is_object())
-            .map(|release| release_event(&body, release)),
+            .map(release_event),
         _ => body
             .get("error")
             .filter(|e| e.is_object())
             .map(|error| error_event(&body, error)),
     };
     // A body without the error or release its trigger needs: nothing.
-    let Some(built) = built else {
+    let Some((what, key)) = built else {
         return Output::accept(Vec::new());
     };
-    Output::accept(names.iter().map(|&name| built.to(name)).collect())
-}
-
-/// An event's parts, before it is given a name.
-#[derive(Debug)]
-struct Built {
-    /// What happened, in a line: the subject and the payload's first line.
-    what: String,
-    /// The payload's other lines, label and value.
-    lines: Vec<(&'static str, String)>,
-    /// The dedup key, without the event's name; none when empty.
-    key: String,
-    /// Questions and their answers.
-    faq: Vec<(&'static str, String)>,
-}
-
-impl Built {
-    /// The event `name` of these parts.
-    fn to(&self, name: &str) -> EventOut {
-        let mut payload = self.what.clone();
-        for (label, value) in &self.lines {
-            if !value.is_empty() {
-                payload.extend(["\n", label, ": ", value]);
-            }
-        }
-        let mut event = EventOut::new(name, Value::String(payload)).subject(&self.what);
-        if !self.key.is_empty() {
+    // One body, one or two events (reopened): each carries all of it.
+    let event = |name: &str, payload: Value| {
+        let event = EventOut::new(name, payload).subject(&what);
+        if key.is_empty() {
+            event
+        } else {
             // One delivery, two events (reopened): a key each.
-            event = event.dedup_key(format!("{}/{name}", self.key));
+            event.dedup_key(format!("{key}/{name}"))
         }
-        for (q, a) in &self.faq {
-            if !a.is_empty() {
-                event = event.faq(*q, a.as_str());
-            }
-        }
-        event
-    }
+    };
+    // Every time an error occurs, the rate limits, a snooze cancelled or
+    // an error unignored: nothing.
+    let Some((last, rest)) = names.split_last() else {
+        return Output::accept(Vec::new());
+    };
+    let mut events: Vec<EventOut> = rest.iter().map(|name| event(name, body.clone())).collect();
+    events.push(event(last, body));
+    Output::accept(events)
 }
 
-/// The parts of an error's event.
-fn error_event(body: &Value, error: &Value) -> Built {
+/// What an error's event says in a line (its subject), and its dedup key
+/// without the event's name (none when empty).
+fn error_event(body: &Value, error: &Value) -> (String, String) {
     let trigger = text(body, "/trigger/type");
     let class = text(error, "/exceptionClass");
     let message = text(error, "/message");
@@ -241,7 +221,6 @@ fn error_event(body: &Value, error: &Value) -> Built {
         ("powerTen", _) => format!("BugSnag error milestone: {title}"),
         _ => format!("New BugSnag comment: {title}"),
     };
-    let event_id = text(error, "/id");
     let error_id = text(error, "/errorId");
     let key = match trigger {
         // Nothing in the docs' payload tells one comment or one manual
@@ -249,105 +228,29 @@ fn error_event(body: &Value, error: &Value) -> Built {
         // error again): no key.
         "comment" | "errorStateManualChange" => String::new(),
         "firstException" => format!("{trigger}/{error_id}/{}", text(error, "/app/releaseStage")),
-        _ => format!("{trigger}/{error_id}/{event_id}"),
+        _ => format!("{trigger}/{error_id}/{}", text(error, "/id")),
     };
-    let user = text(body, "/user/name");
-    Built {
-        lines: vec![
-            ("Project", text(body, "/project/name").to_owned()),
-            ("Error", title.clone()),
-            ("Context", text(error, "/context").to_owned()),
-            ("Severity", text(error, "/severity").to_owned()),
-            ("Status", text(error, "/status").to_owned()),
-            ("Release stage", text(error, "/app/releaseStage").to_owned()),
-            ("App version", text(error, "/app/version").to_owned()),
-            ("Trigger", text(body, "/trigger/message").to_owned()),
-            ("By", user.to_owned()),
-            ("URL", text(error, "/url").to_owned()),
-        ],
-        faq: vec![
-            ("Which project?", text(body, "/project/name").to_owned()),
-            ("What was the exception?", title),
-            ("What is the error id?", error_id.to_owned()),
-            ("What is the event id?", event_id.to_owned()),
-            (
-                "Where in the app did it happen?",
-                text(error, "/context").to_owned(),
-            ),
-            ("Which request URL?", text(error, "/requestUrl").to_owned()),
-            (
-                "Which release stage?",
-                text(error, "/app/releaseStage").to_owned(),
-            ),
-            ("Which app version?", text(error, "/app/version").to_owned()),
-            (
-                "Who is it assigned to?",
-                text(error, "/assignedUserEmail").to_owned(),
-            ),
-            ("Who did it?", user.to_owned()),
-            ("Where is it?", text(error, "/url").to_owned()),
-        ],
-        what,
-        key,
-    }
+    (what, key)
 }
 
-/// The parts of a project spike.
-fn project_event(body: &Value) -> Built {
+/// What a project spike says in a line, and no dedup key.
+fn project_event(body: &Value) -> (String, String) {
     let project = text(body, "/project/name");
-    Built {
-        what: format!("BugSnag project {project} is spiking"),
-        lines: vec![
-            ("Events", scalar(body, "/trigger/rate")),
-            ("Trigger", text(body, "/trigger/message").to_owned()),
-            ("URL", text(body, "/project/url").to_owned()),
-        ],
-        key: String::new(),
-        faq: vec![
-            ("Which project?", project.to_owned()),
-            (
-                "What is the project id?",
-                text(body, "/project/id").to_owned(),
-            ),
-            ("Where is it?", text(body, "/project/url").to_owned()),
-        ],
-    }
+    (
+        format!("BugSnag project {project} is spiking"),
+        String::new(),
+    )
 }
 
-/// The parts of a new release.
-fn release_event(body: &Value, release: &Value) -> Built {
+/// What a new release says in a line, and its dedup key without the
+/// event's name.
+fn release_event(release: &Value) -> (String, String) {
     let version = text(release, "/version");
-    let stage = text(release, "/releaseStage");
-    let what = match stage {
+    let what = match text(release, "/releaseStage") {
         "" => format!("BugSnag release {version}"),
         stage => format!("BugSnag release {version} to {stage}"),
     };
-    let revision = text(release, "/sourceControl/revision");
-    Built {
-        lines: vec![
-            ("Project", text(body, "/project/name").to_owned()),
-            ("Version", version.to_owned()),
-            ("Release stage", stage.to_owned()),
-            ("Released by", text(release, "/releasedBy").to_owned()),
-            ("Revision", revision.to_owned()),
-            ("URL", text(release, "/url").to_owned()),
-        ],
-        key: format!("release/{}", text(release, "/id")),
-        faq: vec![
-            ("Which project?", text(body, "/project/name").to_owned()),
-            ("Which version?", version.to_owned()),
-            ("Which release stage?", stage.to_owned()),
-            ("What is the release id?", text(release, "/id").to_owned()),
-            ("Who released it?", text(release, "/releasedBy").to_owned()),
-            ("Which revision?", revision.to_owned()),
-            (
-                "Where is the revision?",
-                text(release, "/sourceControl/revisionUrl").to_owned(),
-            ),
-            ("Where is it?", text(release, "/url").to_owned()),
-        ],
-        what,
-    }
+    (what, format!("release/{}", text(release, "/id")))
 }
 
 /// The string at `pointer` in `value`; empty when it is missing or not a
@@ -357,16 +260,6 @@ fn text<'a>(value: &'a Value, pointer: &str) -> &'a str {
         .pointer(pointer)
         .and_then(Value::as_str)
         .unwrap_or_default()
-}
-
-/// The string or number at `pointer` in `value`, as text; empty when it is
-/// missing or something else.
-fn scalar(value: &Value, pointer: &str) -> String {
-    match value.pointer(pointer) {
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Number(n)) => n.to_string(),
-        _ => String::new(),
-    }
 }
 
 #[cfg(test)]
