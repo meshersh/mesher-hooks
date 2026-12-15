@@ -458,7 +458,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-jira"
-version = "1.5.1"
+version = "2.0.0"
 dependencies = [
  "gojson",
  "hook-file",

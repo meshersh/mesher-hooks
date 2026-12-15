@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "jira",
-  "version": "1.5.1",
+  "version": "2.0.0",
   "description": "Jira Cloud issues and comments, from an admin webhook (checks X-Hub-Signature) or an Automation rule's Send web request (checks a bearer token).",
   "group": "productivity",
   "category": "project-management",

@@ -28,20 +28,17 @@ impl Fields for Person {
     }
 }
 
-/// A project, issue type, priority or status.
+/// A project.
 #[derive(Debug, Default)]
-pub(crate) struct Named {
-    /// Its key, such as a project's `ABC`.
+pub(crate) struct Project {
+    /// Its key, such as `ABC`.
     pub(crate) key: String,
-    /// Its name.
-    pub(crate) name: String,
 }
 
-impl Fields for Named {
+impl Fields for Project {
     fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
         match name {
             "KEY" => d.string(&mut self.key),
-            "NAME" => d.string(&mut self.name),
             _ => return false,
         }
         true
@@ -51,8 +48,6 @@ impl Fields for Named {
 /// An issue.
 #[derive(Debug, Default)]
 pub(crate) struct Issue {
-    /// Its REST API URL.
-    pub(crate) link: String,
     /// Its key, such as `ABC-7`.
     pub(crate) key: String,
     /// Its fields.
@@ -62,7 +57,6 @@ pub(crate) struct Issue {
 impl Fields for Issue {
     fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
         match name {
-            "SELF" => d.string(&mut self.link),
             "KEY" => d.string(&mut self.key),
             "FIELDS" => d.object(&mut self.fields),
             _ => return false,
@@ -76,81 +70,21 @@ impl Fields for Issue {
 pub(crate) struct IssueFields {
     /// Its title.
     pub(crate) summary: String,
-    /// The JSON of its text (API v2) or Atlassian document (v3), as it was
-    /// sent; empty when it was not.
-    pub(crate) description: String,
-    /// Its type.
-    pub(crate) issue_type: Option<Named>,
-    /// Its priority.
-    pub(crate) priority: Option<Named>,
-    /// Its status.
-    pub(crate) status: Option<Named>,
     /// Its project.
-    pub(crate) project: Option<Named>,
-    /// Who reported it.
-    pub(crate) reporter: Option<Person>,
+    pub(crate) project: Option<Project>,
     /// Who it is assigned to.
     pub(crate) assignee: Option<Person>,
     /// Its labels.
     pub(crate) labels: Strings,
-    /// Its parent, such as an epic.
-    pub(crate) parent: Option<Parent>,
-    /// Its attachments, of which the hook counts how many.
-    pub(crate) attachments: Slice<()>,
 }
 
 impl Fields for IssueFields {
     fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
         match name {
             "SUMMARY" => d.string(&mut self.summary),
-            "DESCRIPTION" => d.raw(&mut self.description),
-            "ISSUETYPE" => d.pointer(&mut self.issue_type),
-            "PRIORITY" => d.pointer(&mut self.priority),
-            "STATUS" => d.pointer(&mut self.status),
             "PROJECT" => d.pointer(&mut self.project),
-            "REPORTER" => d.pointer(&mut self.reporter),
             "ASSIGNEE" => d.pointer(&mut self.assignee),
             "LABELS" => d.strings(&mut self.labels),
-            "PARENT" => d.pointer(&mut self.parent),
-            // Each a json.RawMessage: any value.
-            "ATTACHMENT" => d.slice(&mut self.attachments, |d, ()| d.skip()),
-            _ => return false,
-        }
-        true
-    }
-}
-
-/// An issue's parent.
-#[derive(Debug, Default)]
-pub(crate) struct Parent {
-    /// Its key.
-    pub(crate) key: String,
-    /// Its fields.
-    pub(crate) fields: ParentFields,
-}
-
-impl Fields for Parent {
-    fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
-        match name {
-            "KEY" => d.string(&mut self.key),
-            "FIELDS" => d.object(&mut self.fields),
-            _ => return false,
-        }
-        true
-    }
-}
-
-/// The fields of an issue's parent the hook reads.
-#[derive(Debug, Default)]
-pub(crate) struct ParentFields {
-    /// Its title.
-    pub(crate) summary: String,
-}
-
-impl Fields for ParentFields {
-    fn field(&mut self, name: &str, d: &mut Decoder<'_>) -> bool {
-        match name {
-            "SUMMARY" => d.string(&mut self.summary),
             _ => return false,
         }
         true
@@ -206,13 +140,8 @@ pub(crate) struct Change {
     /// The field's id (`status`, `customfield_10010`): unlike its name, a
     /// custom field cannot take a system field's.
     pub(crate) field_id: String,
-    /// Its value before, as text.
-    pub(crate) from: String,
     /// Its value after, as text.
     pub(crate) to: String,
-    /// Its value before, raw: what a field without a label (an assignee's
-    /// account id) shows.
-    pub(crate) from_raw: String,
     /// Its value after, raw: an assignee's account id, whose `toString`
     /// Atlassian's Jira events reference shows as `null`.
     pub(crate) to_raw: String,
@@ -223,8 +152,6 @@ impl Fields for Change {
         match name {
             "FIELD" => d.string(&mut self.field),
             "FIELDID" => d.id(&mut self.field_id),
-            "FROM" => d.id(&mut self.from_raw),
-            "FROMSTRING" => d.string(&mut self.from),
             "TO" => d.id(&mut self.to_raw),
             "TOSTRING" => d.string(&mut self.to),
             _ => return false,
@@ -296,8 +223,8 @@ mod tests {
         // Keys in any case, a later key over an earlier one, objects merged,
         // a slice decoded into the elements an earlier one left.
         let body = br#"{"ISSUE":{"key":"A-1","fields":{"labels":["x","y"],"Labels":[null],
-            "attachment":[1,{}],"ASSIGNEE":{"accountId":"a"},"assignee":{"displayName":"Ada"},
-            "description":{"type":"doc"},"parent":{"key":"P-1","fields":{"summary":"Epic"}}}},
+            "ASSIGNEE":{"accountId":"a"},"assignee":{"displayName":"Ada"},
+            "project":{"key":"P"}}},
             "changelog":{"items":[{"field":"status"},{"field":"x"}],
             "items":[{"toString":"Done"}]},"comment":{"body":null,"author":{"accountId":"c"},
             "updateAuthor":null},"timestamp":"#;
@@ -306,18 +233,12 @@ mod tests {
         let issue = p.issue.unwrap();
         let f = &issue.fields;
         assert_eq!(f.labels.as_slice(), ["x"]);
-        assert_eq!(f.attachments.as_slice().len(), 2);
         let assignee = f.assignee.as_ref().unwrap();
         assert_eq!(
             (assignee.account_id.as_str(), assignee.display_name.as_str()),
             ("a", "Ada")
         );
-        assert_eq!(f.description, r#"{"type":"doc"}"#);
-        let parent = f.parent.as_ref().unwrap();
-        assert_eq!(
-            (parent.key.as_str(), parent.fields.summary.as_str()),
-            ("P-1", "Epic")
-        );
+        assert_eq!(f.project.as_ref().unwrap().key, "P");
         let items = p.changelog.as_ref().unwrap().items.as_slice();
         assert_eq!(items.len(), 1);
         assert_eq!(
@@ -334,7 +255,7 @@ mod tests {
         }
         // Keys no field has are skipped, at every level.
         let body = br#"{"x":0,"user":{"x":0},"issue":{"x":0,"key":"A-1","fields":{"x":0,
-            "status":{"x":0},"parent":{"x":0,"fields":{"x":0}}}},"comment":{"x":0},
+            "project":{"x":0}}},"comment":{"x":0},
             "changelog":{"x":0,"items":[{"x":0,"field":"f"}]}}"#;
         let p = parse(body).unwrap();
         assert_eq!(p.changelog.unwrap().items.as_slice()[0].field, "f");
