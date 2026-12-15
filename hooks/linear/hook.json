@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "linear",
-  "version": "1.1.1",
+  "version": "2.0.0",
   "description": "Issues created, assigned, moved, reprioritized, added to a cycle, labeled and deleted, SLAs at risk or breached, comments on issues and project updates. Checks Linear-Signature.",
   "group": "software",
   "category": "developer-tools",

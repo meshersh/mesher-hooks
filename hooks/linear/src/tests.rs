@@ -25,7 +25,7 @@
 //! `project_update.create.json` (a `ProjectUpdateWebhookPayload` with
 //! health `atRisk`, one of `ProjectUpdateHealthType`'s values).
 
-use mesher_hook_sdk::{Faq, MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{MAX_SUBJECT_LENGTH, Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -48,8 +48,6 @@ const PROJECT_UPDATE: &str = include_str!("../fixtures/project_update.create.jso
 
 const ISSUE_ID: &str = "539068e2-ae88-4d09-bd75-22eb4a59612f";
 const ISSUE_URL: &str = "https://linear.app/company/issue/LIN-1778/foo-bar";
-const COMMENT_URL: &str =
-    "https://linear.app/issue/LIN-1778/foo-bar#comment-77217de3-fb52-4dad-bb9a-b356beb93de8";
 const ORBIT: &str = "b5ea5f1f-8adc-4f52-b4bd-ab4e84cf51ba";
 const ADA: &str = "aacdca22-6266-4c0a-ab3c-8fa70a26765c";
 
@@ -150,18 +148,16 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
-}
-
-fn faqs(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).into(),
-            a: (*a).into(),
-        })
-        .collect()
+/// The event `name` with `subject` and `key`, and the delivery `body` as
+/// its payload.
+fn sent(name: &str, subject: &str, key: &str, body: &str) -> EventOut {
+    EventOut {
+        name: name.into(),
+        dedup_key: key.into(),
+        subject: subject.into(),
+        payload: serde_json::from_str(body).unwrap(),
+        faq: Vec::new(),
+    }
 }
 
 #[test]
@@ -176,7 +172,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "linear", "version": "1.1.1", "icon": null,
+            "abiVersion": 1, "name": "linear", "version": "2.0.0", "icon": null,
             "description": "Issues created, assigned, moved, reprioritized, added to a cycle, labeled and deleted, SLAs at risk or breached, comments on issues and project updates. Checks Linear-Signature.",
             "inputs": [
                 {"name": "secret", "label": "Signing secret of the Linear webhook", "type": "string", "secret": true, "fromProvider": true, "required": true},
@@ -379,85 +375,44 @@ fn unmapped_events_write_nothing() {
 
 #[test]
 fn an_issue_created() {
-    let event = one(handle(&plain(CREATED)));
-    assert_eq!(event.name, "issue.created");
-    assert_eq!(event.subject, "Linear LIN-1778 created: Foo bar");
     assert_eq!(
-        text(&event),
-        "Linear issue LIN-1778 created: Foo bar\n\
-         Team: Linear (LIN)\n\
-         Status: Todo (unstarted)\n\
-         Priority: High\n\
-         Labels: Bug\n\
-         Created by: Linear Orbit\n\
-         https://linear.app/company/issue/LIN-1778/foo-bar\n\
-         \n\
-         The export times out for workspaces with more than 10k issues."
-    );
-    assert_eq!(event.dedup_key, format!("issue/{ISSUE_ID}/created"));
-    assert_eq!(
-        event.faq,
-        faqs(&[
-            ("Which issue?", ISSUE_URL),
-            ("What is the issue id?", "LIN-1778"),
-            ("What is its status?", "Todo"),
-            ("Who made the change?", "Linear Orbit"),
-        ])
+        one(handle(&plain(CREATED))),
+        sent(
+            "issue.created",
+            "Linear LIN-1778 created: Foo bar",
+            &format!("issue/{ISSUE_ID}/created"),
+            CREATED
+        )
     );
 }
 
 #[test]
 fn an_update_writes_each_change() {
-    let events = all(handle(&plain(UPDATED)));
     let key = |name: &str| format!("issue/{ISSUE_ID}/2023-02-10T19:22:20.400Z/{name}");
-    let [assigned, moved, labeled] = <[EventOut; 3]>::try_from(events).unwrap();
-
-    assert_eq!(assigned.name, "issue.assigned");
+    // Each event carries the whole delivery.
     assert_eq!(
-        assigned.subject,
-        "Linear LIN-1778 assigned to Ada Lovelace: Foo bar"
+        all(handle(&plain(UPDATED))),
+        [
+            sent(
+                "issue.assigned",
+                "Linear LIN-1778 assigned to Ada Lovelace: Foo bar",
+                &key("issue.assigned"),
+                UPDATED
+            ),
+            sent(
+                "issue.status_changed",
+                "Linear LIN-1778 moved to In Progress: Foo bar",
+                &key("issue.status_changed"),
+                UPDATED
+            ),
+            sent(
+                "issue.labeled",
+                "Linear LIN-1778 labeled agent: Foo bar",
+                &key("issue.labeled"),
+                UPDATED
+            ),
+        ]
     );
-    assert_eq!(
-        text(&assigned),
-        "Linear issue LIN-1778 assigned to Ada Lovelace: Foo bar\n\
-         Team: Linear (LIN)\n\
-         Status: In Progress (started)\n\
-         Priority: High\n\
-         Assignee: Ada Lovelace\n\
-         Labels: Bug, agent\n\
-         Changed by: Linear Orbit\n\
-         https://linear.app/company/issue/LIN-1778/foo-bar\n\
-         \n\
-         The export times out for workspaces with more than 10k issues."
-    );
-    assert_eq!(assigned.dedup_key, key("issue.assigned"));
-    assert_eq!(
-        assigned.faq,
-        faqs(&[
-            ("Which issue?", ISSUE_URL),
-            ("What is the issue id?", "LIN-1778"),
-            ("What is its status?", "In Progress"),
-            ("Who is it assigned to?", "Ada Lovelace"),
-            ("Who made the change?", "Linear Orbit"),
-        ])
-    );
-
-    assert_eq!(moved.name, "issue.status_changed");
-    assert_eq!(
-        moved.subject,
-        "Linear LIN-1778 moved to In Progress: Foo bar"
-    );
-    assert!(text(&moved).starts_with("Linear issue LIN-1778 moved to In Progress: Foo bar\n"));
-    assert_eq!(moved.dedup_key, key("issue.status_changed"));
-
-    assert_eq!(labeled.name, "issue.labeled");
-    assert_eq!(labeled.subject, "Linear LIN-1778 labeled agent: Foo bar");
-    assert!(
-        text(&labeled).contains("\nLabels: Bug, agent\nAdded labels: agent\nChanged by: "),
-        "{}",
-        text(&labeled)
-    );
-    assert_eq!(labeled.dedup_key, key("issue.labeled"));
 }
 
 #[test]
@@ -536,57 +491,32 @@ fn ignored_users_never_fire() {
     );
     // An actor deleted since is null.
     let body = edited(UPDATED, |b| b["actor"] = json!(null));
-    let events = all(handle(&delivery(body, &json!({"ignore": [ORBIT]}))));
-    assert!(!text(&events[0]).contains("Changed by"));
+    assert_eq!(
+        all(handle(&delivery(body, &json!({"ignore": [ORBIT]})))).len(),
+        3
+    );
 }
 
 #[test]
 fn a_comment_created() {
-    let event = one(handle(&plain(COMMENT)));
-    assert_eq!(event.name, "comment.created");
-    assert_eq!(event.subject, "Linear comment on an issue");
     assert_eq!(
-        text(&event),
-        format!(
-            "Linear comment on an issue by Linear Orbit\n{COMMENT_URL}\n\n\
-             Indeed, I think this is definitely an improvement over the previous version."
+        one(handle(&plain(COMMENT))),
+        sent(
+            "comment.created",
+            "Linear comment on an issue",
+            "comment/2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9/created",
+            COMMENT
         )
-    );
-    assert_eq!(
-        event.dedup_key,
-        "comment/2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9/created"
-    );
-    assert_eq!(
-        event.faq,
-        faqs(&[
-            ("Where is the comment?", COMMENT_URL),
-            ("Who commented?", "Linear Orbit"),
-        ])
     );
 }
 
 #[test]
-fn a_comment_names_its_issue_and_author_when_given() {
+fn a_comment_names_its_issue_when_given() {
     let body = edited(COMMENT, |b| {
         b["data"]["issue"] = json!({"identifier": "LIN-1778", "title": "Foo bar", "url": ISSUE_URL, "team": {"key": "LIN"}});
-        b["data"]["user"] = json!({"id": ADA, "name": "", "email": "ada@example.com"});
     });
     let event = one(handle(&plain(body)));
     assert_eq!(event.subject, "Linear comment on LIN-1778: Foo bar");
-    assert!(text(&event).starts_with("Linear comment on LIN-1778 by ada@example.com: Foo bar\n"));
-    assert_eq!(
-        event.faq,
-        faqs(&[
-            ("Which issue?", ISSUE_URL),
-            ("What is the issue id?", "LIN-1778"),
-            ("Where is the comment?", COMMENT_URL),
-            ("Who commented?", "ada@example.com"),
-        ])
-    );
-    // Nobody named at all.
-    let body = edited(COMMENT, |b| b["actor"] = json!(null));
-    let event = one(handle(&plain(body)));
-    assert!(text(&event).starts_with("Linear comment on an issue\n"));
 }
 
 #[test]
@@ -605,20 +535,7 @@ fn keywords_narrow_comments() {
 }
 
 #[test]
-fn long_texts_are_cut() {
-    let description = "é".repeat(MAX_DESCRIPTION);
-    let body = edited(CREATED, |b| b["data"]["description"] = json!(description));
-    let event = one(handle(&plain(body)));
-    let kept = "é".repeat(MAX_DESCRIPTION / 2);
-    assert!(text(&event).ends_with(&format!("\n\n{kept}{CUT}")));
-
-    let comment = format!("x{}", "é".repeat(MAX_COMMENT));
-    let body = edited(COMMENT, |b| b["data"]["body"] = json!(comment));
-    let event = one(handle(&plain(body)));
-    // 4096 bytes would split an é: one byte fewer.
-    let kept = format!("x{}", "é".repeat(MAX_COMMENT / 2 - 1));
-    assert!(text(&event).ends_with(&format!("\n\n{kept}{CUT}")));
-
+fn long_titles_are_cut_in_the_subject() {
     let title = "t".repeat(100);
     let body = edited(CREATED, |b| b["data"]["title"] = json!(title));
     let event = one(handle(&plain(body)));
@@ -645,15 +562,7 @@ fn missing_fields_read_as_empty() {
     let events = all(handle(&plain(body)));
     let [assigned, moved] = <[EventOut; 2]>::try_from(events).unwrap();
     assert_eq!(assigned.subject, "Linear LIN-1778 assigned to");
-    assert_eq!(
-        text(&moved),
-        "Linear issue LIN-1778 moved to In Progress\n\
-         Team: LIN\n\
-         Status: In Progress\n\
-         Priority: High\n\
-         Changed by: Linear Orbit\n\
-         https://linear.app/company/issue/LIN-1778/foo-bar"
-    );
+    assert_eq!(moved.subject, "Linear LIN-1778 moved to In Progress");
     // A state with no name is no move to name.
     let body = edited(UPDATED, |b| {
         b["data"]["state"] = json!({"name": "", "type": "started"});
@@ -662,35 +571,18 @@ fn missing_fields_read_as_empty() {
     });
     let event = one(handle(&plain(body)));
     assert_eq!(event.name, "issue.assigned");
-    assert!(text(&event).contains("\nTeam: Linear\nStatus: started\n"));
-    // An integration as the actor.
-    let body = edited(CREATED, |b| {
-        b["actor"] = json!({"id": "i", "type": "integration", "service": "github"});
-    });
-    assert!(text(&one(handle(&plain(body)))).contains("\nCreated by: github\n"));
 }
 
 #[test]
 fn a_priority_changed() {
-    let event = one(handle(&plain(PRIORITY)));
-    assert_eq!(event.name, "issue.priority_changed");
     assert_eq!(
-        event.subject,
-        "Linear LIN-1778 set to priority Urgent: Foo bar"
-    );
-    assert!(
-        text(&event).starts_with(
-            "Linear issue LIN-1778 set to priority Urgent: Foo bar\n\
-             Team: Linear (LIN)\n\
-             Status: In Progress (started)\n\
-             Priority: Urgent\n"
-        ),
-        "{}",
-        text(&event)
-    );
-    assert_eq!(
-        event.dedup_key,
-        format!("issue/{ISSUE_ID}/2023-02-10T19:22:20.400Z/issue.priority_changed")
+        one(handle(&plain(PRIORITY))),
+        sent(
+            "issue.priority_changed",
+            "Linear LIN-1778 set to priority Urgent: Foo bar",
+            &format!("issue/{ISSUE_ID}/2023-02-10T19:22:20.400Z/issue.priority_changed"),
+            PRIORITY
+        )
     );
     // No label to name it by.
     let body = edited(PRIORITY, |b| b["data"]["priorityLabel"] = json!(null));
@@ -705,13 +597,14 @@ fn a_priority_changed() {
 
 #[test]
 fn a_cycle_changed() {
-    let event = one(handle(&plain(CYCLE)));
-    assert_eq!(event.name, "issue.cycle_changed");
-    assert_eq!(event.subject, "Linear LIN-1778 added to Sprint 12: Foo bar");
-    assert!(
-        text(&event).contains("\nPriority: High\nCycle: Sprint 12\nAssignee: Ada Lovelace\n"),
-        "{}",
-        text(&event)
+    assert_eq!(
+        one(handle(&plain(CYCLE))),
+        sent(
+            "issue.cycle_changed",
+            "Linear LIN-1778 added to Sprint 12: Foo bar",
+            &format!("issue/{ISSUE_ID}/2023-02-10T19:22:20.400Z/issue.cycle_changed"),
+            CYCLE
+        )
     );
     // A cycle with no name is named by its number.
     let body = edited(CYCLE, |b| b["data"]["cycle"]["name"] = json!(null));
@@ -730,15 +623,15 @@ fn a_cycle_changed() {
 
 #[test]
 fn an_issue_deleted() {
-    let event = one(handle(&plain(REMOVED)));
-    assert_eq!(event.name, "issue.deleted");
-    assert_eq!(event.subject, "Linear LIN-1778 deleted: Foo bar");
-    assert!(
-        text(&event).contains("\nChanged by: Linear Orbit\n"),
-        "{}",
-        text(&event)
+    assert_eq!(
+        one(handle(&plain(REMOVED))),
+        sent(
+            "issue.deleted",
+            "Linear LIN-1778 deleted: Foo bar",
+            &format!("issue/{ISSUE_ID}/deleted"),
+            REMOVED
+        )
     );
-    assert_eq!(event.dedup_key, format!("issue/{ISSUE_ID}/deleted"));
     // Filters hold: another assignee, another label, an ignored user.
     none(&handle(&delivery(REMOVED, &json!({"assignees": [ORBIT]}))));
     none(&handle(&delivery(REMOVED, &json!({"labels": ["docs"]}))));
@@ -747,35 +640,15 @@ fn an_issue_deleted() {
 
 #[test]
 fn an_sla_at_high_risk_or_breached() {
-    let event = one(handle(&plain(SLA_HIGH_RISK)));
-    assert_eq!(event.name, "issue.sla_high_risk");
-    assert_eq!(event.subject, "Linear LIN-1778 SLA at high risk: Foo bar");
     assert_eq!(
-        text(&event),
-        "Linear issue LIN-1778 SLA at high risk: Foo bar\n\
-         Team: Linear (LIN)\n\
-         Status: In Progress (started)\n\
-         Priority: High\n\
-         Assignee: Ada Lovelace\n\
-         Labels: Bug, agent\n\
-         SLA counts: calendar days\n\
-         SLA breaches at: 2023-02-10T19:22:20.000Z\n\
-         https://linear.app/company/issue/LIN-1778/foo-bar\n\
-         \n\
-         The export times out for workspaces with more than 10k issues."
+        one(handle(&plain(SLA_HIGH_RISK))),
+        sent(
+            "issue.sla_high_risk",
+            "Linear LIN-1778 SLA at high risk: Foo bar",
+            &format!("issue/{ISSUE_ID}/issue.sla_high_risk/2023-02-10T19:22:20.000Z"),
+            SLA_HIGH_RISK
+        )
     );
-    assert_eq!(
-        event.dedup_key,
-        format!("issue/{ISSUE_ID}/issue.sla_high_risk/2023-02-10T19:22:20.000Z")
-    );
-    // Business days, and a count the schema does not name, as it is.
-    for (from, to) in [
-        ("onlyBusinessDays", "business days only"),
-        ("weekly", "weekly"),
-    ] {
-        let body = SLA_HIGH_RISK.replace(r#""slaType": "all""#, &format!(r#""slaType": "{from}""#));
-        assert!(text(&one(handle(&plain(body)))).contains(&format!("\nSLA counts: {to}\n")));
-    }
     // No deadline: no key, rather than one every SLA of the issue shares.
     let body = SLA_HIGH_RISK.replace(
         r#""slaBreachesAt": "2023-02-10T19:22:20.000Z""#,
@@ -783,9 +656,15 @@ fn an_sla_at_high_risk_or_breached() {
     );
     assert_ne!(body, SLA_HIGH_RISK);
     assert_eq!(one(handle(&plain(body))).dedup_key, "");
-    let event = one(handle(&plain(SLA_BREACHED)));
-    assert_eq!(event.name, "issue.sla_breached");
-    assert_eq!(event.subject, "Linear LIN-1778 SLA breached: Foo bar");
+    assert_eq!(
+        one(handle(&plain(SLA_BREACHED))),
+        sent(
+            "issue.sla_breached",
+            "Linear LIN-1778 SLA breached: Foo bar",
+            &format!("issue/{ISSUE_ID}/issue.sla_breached/2023-02-10T19:22:20.000Z"),
+            SLA_BREACHED
+        )
+    );
     // Filters hold: another team, another label.
     none(&handle(&delivery(SLA_BREACHED, &json!({"teams": ["OPS"]}))));
     none(&handle(&delivery(
@@ -796,20 +675,14 @@ fn an_sla_at_high_risk_or_breached() {
 
 #[test]
 fn a_comment_edited() {
-    let event = one(handle(&plain(COMMENT_EDITED)));
-    assert_eq!(event.name, "comment.updated");
-    assert_eq!(event.subject, "Linear comment on an issue edited");
     assert_eq!(
-        text(&event),
-        format!(
-            "Linear comment on an issue edited by Linear Orbit\n{COMMENT_URL}\n\n\
-             Indeed, I think this is definitely an improvement over the previous version. \
-             /agent please take it."
+        one(handle(&plain(COMMENT_EDITED))),
+        sent(
+            "comment.updated",
+            "Linear comment on an issue edited",
+            "comment/2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9/2020-01-23T12:55:02.511Z/edited",
+            COMMENT_EDITED
         )
-    );
-    assert_eq!(
-        event.dedup_key,
-        "comment/2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9/2020-01-23T12:55:02.511Z/edited"
     );
     // No time: no key, rather than one every edit of it shares.
     let timeless = COMMENT_EDITED.replace(
@@ -836,39 +709,16 @@ fn a_comment_edited() {
 
 #[test]
 fn a_project_update_posted() {
-    let event = one(handle(&plain(PROJECT_UPDATE)));
-    assert_eq!(event.name, "project_update.created");
     assert_eq!(
-        event.subject,
-        "Linear project update on Faster exports: At risk"
-    );
-    let link = "https://linear.app/company/project/faster-exports-9c8b7a6f5e4d/updates#project-update-5f6e7d8c";
-    let project = "https://linear.app/company/project/faster-exports-9c8b7a6f5e4d";
-    assert_eq!(
-        text(&event),
-        format!(
-            "Linear project update on Faster exports: At risk\n\
-             Posted by: Linear Orbit\n\
-             Project: {project}\n\
-             {link}\n\
-             \n\
-             Export is slipping a week: the 10k-issue timeout needs a streaming rewrite."
+        one(handle(&plain(PROJECT_UPDATE))),
+        sent(
+            "project_update.created",
+            "Linear project update on Faster exports: At risk",
+            "project_update/5f6e7d8c-9b0a-4c1d-8e2f-3a4b5c6d7e8f/created",
+            PROJECT_UPDATE
         )
     );
-    assert_eq!(
-        event.dedup_key,
-        "project_update/5f6e7d8c-9b0a-4c1d-8e2f-3a4b5c6d7e8f/created"
-    );
-    assert_eq!(
-        event.faq,
-        faqs(&[
-            ("Which project?", project),
-            ("Where is the update?", link),
-            ("How is the project doing?", "At risk"),
-            ("Who posted it?", "Linear Orbit"),
-        ])
-    );
-    // Every health, and none; no user or url of its own; no body.
+    // Every health, and none.
     for (health, said) in [
         ("onTrack", "On track"),
         ("offTrack", "Off track"),
@@ -880,24 +730,9 @@ fn a_project_update_posted() {
             format!("Linear project update on Faster exports: {said}")
         );
     }
-    let body = edited(PROJECT_UPDATE, |b| {
-        let data = &mut b["data"];
-        data["health"] = json!(null);
-        data["user"] = json!(null);
-        data["url"] = json!(null);
-        data["body"] = json!("");
-    });
+    let body = edited(PROJECT_UPDATE, |b| b["data"]["health"] = json!(null));
     let event = one(handle(&plain(body)));
     assert_eq!(event.subject, "Linear project update on Faster exports");
-    assert_eq!(
-        text(&event),
-        format!(
-            "Linear project update on Faster exports\n\
-             Posted by: Linear Orbit\n\
-             Project: {project}\n\
-             {link}"
-        )
-    );
     // Teams, assignees and labels do not narrow it; ignored users do.
     let inputs = json!({"teams": ["OPS"], "assignees": [ORBIT], "labels": ["docs"]});
     one(handle(&delivery(PROJECT_UPDATE, &inputs)));
