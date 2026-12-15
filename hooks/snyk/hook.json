@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "snyk",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "description": "Snyk issues found or removed by a project's test. Checks X-Hub-Signature.",
   "group": "software",
   "category": "developer-tools",
