@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -13,8 +13,6 @@ const TOKEN: &str = "t0ken";
 /// field filled in: a group with a firing and a resolved alert (the alert is
 /// the `HighRequestLatency` example of Prometheus' alerting rules docs).
 const NOTIFICATION: &str = include_str!("../testdata/notification.json");
-
-const SOURCE: &str = "http://prometheus.example.com:9090/graph?g0.expr=job%3Arequest_latency_seconds%3Amean5m%7Bjob%3D%22api%22%7D+%3E+0.5&g0.tab=1";
 
 /// A request with the `Authorization` header `sent` to a registration with
 /// `inputs` (and the token [`TOKEN`]).
@@ -73,14 +71,12 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
+/// `body` with its `alerts` cut down to the one at `index`.
+fn with_alert(body: &str, index: usize) -> Value {
+    let mut body: Value = serde_json::from_str(body).unwrap();
+    let alert = body["alerts"][index].take();
+    body["alerts"] = json!([alert]);
+    body
 }
 
 const NO_TOKEN: &str = "Authorization is not \"Bearer <token>\" with the token";
@@ -100,87 +96,46 @@ fn declares_its_inputs_and_events() {
     assert_eq!(events, ["alert.firing", "alert.resolved"]);
 }
 
+// Each event's payload is the notification as Alertmanager sent it, with
+// `alerts` cut down to that event's alert.
 #[test]
 fn a_notification_writes_an_event_per_alert() {
-    let [firing, resolved] =
-        <[EventOut; 2]>::try_from(events(send(NOTIFICATION, &json!({})))).unwrap();
-    assert_eq!(firing.name, "alert.firing");
-    assert_eq!(firing.subject, "Alertmanager: HighRequestLatency is firing");
     assert_eq!(
-        firing.dedup_key,
-        "3d2e41f0a5f1c3b7/firing/2026-12-08T14:02:11.517Z"
-    );
-    assert_eq!(
-        firing.payload,
-        format!(
-            "Alert HighRequestLatency is firing: High request latency on api-1:8080\n\
-             Description: The 5-minute median request latency of api-1:8080 is 0.73 s.\n\
-             Labels: alertname=HighRequestLatency, instance=api-1:8080, job=api, severity=page\n\
-             Started: 2026-12-08T14:02:11.517Z\n\
-             Source: {SOURCE}\n\
-             Alertmanager: http://alertmanager.example.com:9093"
-        )
-    );
-    assert_eq!(
-        firing.faq,
-        faq(&[
-            ("Which alert?", "HighRequestLatency"),
-            ("What happened?", "High request latency on api-1:8080"),
-            (
-                "Which labels?",
-                "alertname=HighRequestLatency, instance=api-1:8080, job=api, severity=page"
-            ),
-            ("When did it start?", "2026-12-08T14:02:11.517Z"),
-            ("What caused it?", SOURCE),
-            ("Which receiver?", "mesher"),
-            (
-                "Which Alertmanager?",
-                "http://alertmanager.example.com:9093"
-            ),
-        ])
-    );
-    assert_eq!(resolved.name, "alert.resolved");
-    assert_eq!(
-        resolved.subject,
-        "Alertmanager: HighRequestLatency was resolved"
-    );
-    assert_eq!(
-        resolved.dedup_key,
-        "8b1c5f62e9d04a17/resolved/2026-12-08T13:41:56.102Z"
-    );
-    assert_eq!(
-        resolved.payload,
-        format!(
-            "Alert HighRequestLatency was resolved: High request latency on api-2:8080\n\
-             Labels: alertname=HighRequestLatency, instance=api-2:8080, job=api, severity=page\n\
-             Started: 2026-12-08T13:41:56.102Z\n\
-             Ended: 2026-12-08T14:01:56.102Z\n\
-             Source: {SOURCE}\n\
-             Alertmanager: http://alertmanager.example.com:9093"
-        )
-    );
-    assert!(
-        resolved
-            .faq
-            .contains(&faq(&[("When did it end?", "2026-12-08T14:01:56.102Z")])[0])
+        events(send(NOTIFICATION, &json!({}))),
+        [
+            EventOut {
+                name: "alert.firing".into(),
+                dedup_key: "3d2e41f0a5f1c3b7/firing/2026-12-08T14:02:11.517Z".into(),
+                subject: "Alertmanager: HighRequestLatency is firing".into(),
+                payload: with_alert(NOTIFICATION, 0),
+                faq: Vec::new(),
+            },
+            EventOut {
+                name: "alert.resolved".into(),
+                dedup_key: "8b1c5f62e9d04a17/resolved/2026-12-08T13:41:56.102Z".into(),
+                subject: "Alertmanager: HighRequestLatency was resolved".into(),
+                payload: with_alert(NOTIFICATION, 1),
+                faq: Vec::new(),
+            },
+        ]
     );
 }
 
 #[test]
-fn a_bare_alert_still_says_what_happened() {
-    let body = notification(&json!([{
-        "status": "firing",
-        "labels": {"severity": 1},
-        "annotations": {"runbook_url": "https://runbooks.example.com/disk", "description": ""},
-    }]));
-    let [event] = <[EventOut; 1]>::try_from(events(send(&body, &json!({})))).unwrap();
-    assert_eq!(event.subject, "Alertmanager: an alert is firing");
-    assert_eq!(event.dedup_key, "");
-    assert_eq!(
-        event.payload,
-        "An alert is firing\nrunbook_url: https://runbooks.example.com/disk"
-    );
-    assert_eq!(event.faq, []);
+fn a_bare_alert_is_named_by_its_status() {
+    for labels in [json!({"severity": 1}), json!({"alertname": ""})] {
+        let body = notification(&json!([{"status": "firing", "labels": labels}]));
+        assert_eq!(
+            events(send(&body, &json!({}))),
+            [EventOut {
+                name: "alert.firing".into(),
+                dedup_key: String::new(),
+                subject: "Alertmanager: an alert is firing".into(),
+                payload: serde_json::from_str(&body).unwrap(),
+                faq: Vec::new(),
+            }]
+        );
+    }
 }
 
 #[test]
@@ -192,6 +147,7 @@ fn other_statuses_and_shapes_write_nothing() {
     none(send("{}", &json!({})));
     none(send("[]", &json!({})));
     none(send(r#"{"alerts": {"status": "firing"}}"#, &json!({})));
+    none(send(r#""alerts""#, &json!({})));
 }
 
 #[test]

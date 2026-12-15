@@ -10,10 +10,10 @@
 //! payload [`TEMPLATE`]: the hook takes a request only when that header
 //! holds the token, and reads only what the template writes.
 //!
-//! It writes one event an agent can act on for a monitor that triggered,
-//! went to warning, recovered or has no data; each says what happened in a
-//! few lines, has a subject and answers the questions an agent asks first.
-//! The event's `$ID` keeps a delivery Datadog sends twice from firing twice.
+//! It writes one event for a monitor that triggered, went to warning,
+//! recovered or has no data. The event's payload is the body the template
+//! rendered, as Datadog sent it, for the routes' tools and workflows to read;
+//! the hook only names the event and gives it a subject. The event's `$ID` keeps a delivery Datadog sends twice from firing twice.
 //! A registration may watch some monitor priorities or tags only; anything
 //! else (a renotification, say) is accepted and writes nothing.
 //!
@@ -108,7 +108,12 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    Output::accept(vec![notification.event(name, verb)])
+    let subject = notification.subject(verb);
+    Output::accept(vec![
+        EventOut::new(name, body)
+            .subject(&subject)
+            .dedup_key(notification.id),
+    ])
 }
 
 /// The event and its verb for a `$ALERT_TRANSITION`, if it is one of
@@ -149,13 +154,7 @@ struct Notification {
     transition: String,
     priority: String,
     title: String,
-    status: String,
-    scope: String,
-    query: String,
-    event_type: String,
-    hostname: String,
     tags: String,
-    link: String,
 }
 
 impl Notification {
@@ -171,63 +170,19 @@ impl Notification {
             transition: field("transition"),
             priority: field("priority"),
             title: field("title"),
-            status: field("status"),
-            scope: field("scope"),
-            query: field("query"),
-            event_type: field("event_type"),
-            hostname: field("hostname"),
             tags: field("tags"),
-            link: field("link"),
         }
     }
 
-    /// The event `name`: the monitor `verb`.
-    fn event(&self, name: &str, verb: &str) -> EventOut {
-        let monitor = if self.alert_id.is_empty() {
-            "A Datadog monitor".to_owned()
-        } else {
-            format!("Datadog monitor {}", self.alert_id)
-        };
-        let mut lines = vec![if self.title.is_empty() {
-            format!("{monitor} {verb}")
-        } else {
-            format!("{monitor} {verb}: {}", self.title)
-        }];
-        for (label, value) in [
-            ("Status", &self.status),
-            ("Priority", &self.priority),
-            ("Scope", &self.scope),
-            ("Host", &self.hostname),
-            ("Query", &self.query),
-            ("Tags", &self.tags),
-            ("Link", &self.link),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
-        }
-        let subject = if self.title.is_empty() {
-            format!("{monitor} {verb}")
-        } else {
+    /// The subject of the event: the monitor `verb`.
+    fn subject(&self, verb: &str) -> String {
+        if !self.title.is_empty() {
             format!("Datadog: {}", self.title)
-        };
-        let mut event = EventOut::new(name, Value::String(lines.join("\n")))
-            .subject(&subject)
-            .dedup_key(&self.id);
-        for (q, a) in [
-            ("Which monitor?", &self.alert_id),
-            ("What is the priority?", &self.priority),
-            ("Which scope?", &self.scope),
-            ("Which host?", &self.hostname),
-            ("Which kind of monitor?", &self.event_type),
-            ("Where is the event?", &self.link),
-            ("What is the event id?", &self.id),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a.as_str());
-            }
+        } else if self.alert_id.is_empty() {
+            format!("A Datadog monitor {verb}")
+        } else {
+            format!("Datadog monitor {} {verb}", self.alert_id)
         }
-        event
     }
 }
 

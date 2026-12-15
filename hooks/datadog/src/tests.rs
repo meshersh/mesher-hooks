@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -111,16 +111,6 @@ fn rejected(output: &Output, reason: &str) {
 const NO_TOKEN: &str = "X-Hook-Token does not match the token";
 const NOT_JSON: &str = "the body is not JSON: give the webhook the hook's payload";
 
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
-}
-
 #[test]
 fn declares_its_inputs_and_events() {
     let mut manifest = serde_json::to_value(manifest()).unwrap();
@@ -133,7 +123,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "datadog", "version": "1.0.1", "icon": null,
+            "abiVersion": 1, "name": "datadog", "version": "2.0.0", "icon": null,
             "description": "Monitor alerts: triggered, warning, recovered, no data. Checks the X-Hook-Token custom header.",
             "inputs": [
                 {"name": "token", "label": "Token: the webhook's custom headers are {\"X-Hook-Token\": \"<token>\"}", "type": "string", "secret": true, "required": true},
@@ -206,45 +196,20 @@ fn the_body_must_be_json() {
     );
 }
 
+// The payload is the body the template rendered, as Datadog sent it.
 #[test]
 fn a_triggered_monitor() {
-    let event = one(send(&[], &json!({})));
-    assert_eq!(event.name, "monitor.triggered");
-    assert_eq!(event.dedup_key, "1234567");
+    let body = filled(&[]);
+    let event = one(handle(&delivery(Some(TOKEN), &body, &json!({}))));
     assert_eq!(
-        event.subject,
-        "Datadog: [Triggered on {host:ip-012345}] Host is Down"
-    );
-    assert_eq!(
-        event.payload,
-        json!(
-            "Datadog monitor 1234 triggered: [Triggered on {host:ip-012345}] Host is Down\n\
-             Status: system.load.1 over host:my-host was > 0 at least once during the last 1m\n\
-             Priority: P1\n\
-             Scope: availability-zone:us-east-1a, role:computing-node\n\
-             Host: my-host\n\
-             Query: avg(last_5m):avg:kubernetes.memory.usage_pct{kube_deployment:rails-storefront-main} by {kube_cluster_name,pod_name} > 0.9\n\
-             Tags: monitor, name:myService, role:computing-node\n\
-             Link: https://app.datadoghq.com/event/jump_to?event_id=123456"
-        )
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which monitor?", "1234"),
-            ("What is the priority?", "P1"),
-            (
-                "Which scope?",
-                "availability-zone:us-east-1a, role:computing-node"
-            ),
-            ("Which host?", "my-host"),
-            ("Which kind of monitor?", "query_alert_monitor"),
-            (
-                "Where is the event?",
-                "https://app.datadoghq.com/event/jump_to?event_id=123456"
-            ),
-            ("What is the event id?", "1234567"),
-        ])
+        event,
+        EventOut {
+            name: "monitor.triggered".into(),
+            dedup_key: "1234567".into(),
+            subject: "Datadog: [Triggered on {host:ip-012345}] Host is Down".into(),
+            payload: serde_json::from_str(&body).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -259,13 +224,12 @@ fn each_transition_has_its_event() {
         ("No Data", "monitor.no_data", "has no data"),
         ("Re-No Data", "monitor.no_data", "has no data"),
     ] {
-        let event = one(send(&[("$ALERT_TRANSITION", transition)], &json!({})));
+        let event = one(send(
+            &[("$ALERT_TRANSITION", transition), ("$ALERT_TITLE", "")],
+            &json!({}),
+        ));
         assert_eq!(event.name, name, "{transition}");
-        let text = event.payload.as_str().unwrap();
-        assert!(
-            text.starts_with(&format!("Datadog monitor 1234 {verb}: ")),
-            "{text}"
-        );
+        assert_eq!(event.subject, format!("Datadog monitor 1234 {verb}"));
     }
 }
 
@@ -280,26 +244,18 @@ fn other_transitions_write_nothing() {
 }
 
 #[test]
-fn empty_fields_are_left_out() {
-    let body = json!({"transition": "Recovered"}).to_string();
-    let event = one(handle(&delivery(Some(TOKEN), body, &json!({}))));
-    assert_eq!(event.name, "monitor.recovered");
-    assert_eq!(event.payload, json!("A Datadog monitor recovered"));
-    assert_eq!(event.subject, "A Datadog monitor recovered");
-    assert_eq!(event.dedup_key, "");
-    assert_eq!(event.faq, []);
-
-    let event = one(send(
-        &[("$ALERT_TITLE", ""), ("$ALERT_STATUS", ""), ("$TAGS", "")],
-        &json!({}),
-    ));
-    assert_eq!(event.subject, "Datadog monitor 1234 triggered");
-    assert!(
-        event
-            .payload
-            .as_str()
-            .unwrap()
-            .starts_with("Datadog monitor 1234 triggered\nPriority: P1\n")
+fn a_bare_body_is_named_by_its_transition() {
+    let body = json!({"transition": "Recovered"});
+    let event = one(handle(&delivery(Some(TOKEN), body.to_string(), &json!({}))));
+    assert_eq!(
+        event,
+        EventOut {
+            name: "monitor.recovered".into(),
+            dedup_key: String::new(),
+            subject: "A Datadog monitor recovered".into(),
+            payload: body,
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -309,12 +265,12 @@ fn numbers_are_read_as_text_and_other_values_as_empty() {
     let body = json!({
         "id": 1_234_567, "alert_id": 1234, "transition": " Warn ",
         "priority": null, "title": ["x"], "link": {"a": 1},
-    })
-    .to_string();
-    let event = one(handle(&delivery(Some(TOKEN), body, &json!({}))));
+    });
+    let event = one(handle(&delivery(Some(TOKEN), body.to_string(), &json!({}))));
     assert_eq!(event.name, "monitor.warning");
     assert_eq!(event.dedup_key, "1234567");
-    assert_eq!(event.payload, json!("Datadog monitor 1234 went to warning"));
+    assert_eq!(event.subject, "Datadog monitor 1234 went to warning");
+    assert_eq!(event.payload, body);
 }
 
 #[test]

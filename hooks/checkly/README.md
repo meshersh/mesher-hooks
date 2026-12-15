@@ -49,8 +49,8 @@ with the secret, which the hook checks.
      ```
 
      Triple brackets keep `&`, `=` and quotes as they are (Checkly still escapes values so the body
-     stays JSON); `CHECK_ERROR_MESSAGE` is HTML-escaped whatever the brackets, and the hook
-     unescapes it.
+     stays JSON); `CHECK_ERROR_MESSAGE` is HTML-escaped whatever the brackets, and the payload
+     keeps it so.
    - The alert types to send: failures, recoveries, degradations, SSL certificate expiry (a
      recovery from degraded is sent only when degradations are on too).
    - **Subscriptions**: the checks and groups that alert through the channel.
@@ -66,12 +66,13 @@ with the secret, which the hook checks.
 | --- | --- |
 | `ALERT_FAILURE` | `check.failed` |
 | `ALERT_DEGRADED` | `check.degraded` |
-| `ALERT_RECOVERY`, `ALERT_DEGRADED_RECOVERY` | `check.recovered` (says whether it recovered from failing or degraded) |
+| `ALERT_RECOVERY`, `ALERT_DEGRADED_RECOVERY` | `check.recovered` (its `alertType` says whether it recovered from failing or degraded) |
 | `ALERT_SSL` | `certificate.expiring` |
 
-Any other alert type is accepted and writes nothing. A reminder (`IS_REMINDER` `true`) repeats the
-alert type of its alert; it writes nothing unless `reminders` is on. `CHECK_RESULT_ID`, `ALERT_TYPE`
-and `REMINDER_SEQUENCE` together identify one notification, and Checkly's retries resend them, so a
-retried request does not fire twice.
+The event's payload is the body the template rendered, as Checkly sent it, and its subject names
+the check (or the certificate's domain). Any other alert type is accepted and writes nothing. A
+reminder (`IS_REMINDER` `true`) repeats the alert type of its alert; it writes nothing unless
+`reminders` is on. `CHECK_RESULT_ID`, `ALERT_TYPE` and `REMINDER_SEQUENCE` together identify one
+notification, and Checkly's retries resend them, so a retried request does not fire twice.
 
 `x-checkly-timestamp` is not read: it is not signed, and the docs do not give its format.

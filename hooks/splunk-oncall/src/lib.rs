@@ -12,10 +12,11 @@
 //! The hook takes a request only when that header holds the token, and reads
 //! only what the template writes.
 //!
-//! It writes one event an agent can act on: an incident triggered, was
-//! acknowledged or resolved. Each says what happened in a few lines, has a
-//! subject and answers the questions an agent asks first. A registration
-//! may watch some routing keys (teams) only.
+//! It writes one event: an incident triggered, was acknowledged or
+//! resolved. The event's payload is the body the template rendered, as
+//! Splunk On-Call sent it, for the routes' tools and workflows to read; the
+//! hook only names the event and gives it a subject. A registration may
+//! watch some routing keys (teams) only.
 //!
 //! Splunk On-Call's documentation:
 //! - <https://help.splunk.com/en/splunk-observability-cloud/splunk-on-call/introduction-to-splunk-on-call/custom-outbound-webhooks-in-splunk-on-call>:
@@ -50,9 +51,6 @@ pub const TEMPLATE: &str = r#"{
 /// Why a request is refused when its URL does not say which event it is.
 const NO_EVENT: &str =
     "the hook URL needs &event=incident.triggered, incident.acknowledged or incident.resolved";
-
-/// The most characters of the state message a payload quotes.
-const MAX_MESSAGE: usize = 1000;
 
 /// The events, by the `event` query parameter that names them, with the
 /// Splunk On-Call event each webhook subscribes to.
@@ -104,11 +102,11 @@ pub fn manifest() -> Manifest {
     manifest
 }
 
-/// Why a body without an entity is refused.
 /// The longest dedup key a host takes, in bytes: it refuses the whole
 /// answer when a key is longer.
 const MAX_DEDUP_KEY: usize = 255;
 
+/// Why a body without an entity is refused.
 pub const NO_ENTITY: &str =
     "the body has no entity_id: give the webhook the hook's payload (its README)";
 
@@ -144,67 +142,42 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    Output::accept(vec![to_event(event, &body)])
+    let subject = subject(event, &body);
+    let key = dedup_key(event, &body);
+    let mut out = EventOut::new(event, body).subject(&subject);
+    if let Some(key) = key {
+        out = out.dedup_key(key);
+    }
+    Output::accept(vec![out])
 }
 
-/// The event `name` of a filled-in [`TEMPLATE`].
-fn to_event(name: &str, body: &Value) -> EventOut {
-    let entity = field(body, "entity_id");
+/// The subject of the event `name` of a filled-in [`TEMPLATE`].
+fn subject(name: &str, body: &Value) -> String {
     let display = match field(body, "entity_display_name") {
-        "" => entity,
+        "" => field(body, "entity_id"),
         display => display,
     };
-    let by = field(body, "ack_author");
-    let what = match (name, by) {
+    match (name, field(body, "ack_author")) {
         ("incident.triggered", _) => format!("Splunk On-Call incident triggered: {display}"),
         ("incident.acknowledged", "") => format!("Splunk On-Call incident acknowledged: {display}"),
         ("incident.acknowledged", by) => {
             format!("Splunk On-Call incident acknowledged by {by}: {display}")
         }
         _ => format!("Splunk On-Call incident resolved: {display}"),
-    };
-    let message = quote(field(body, "state_message"));
-    let mut payload = what.clone();
-    for (label, value) in [
-        ("Entity", entity),
-        ("Message type", field(body, "message_type")),
-        ("Message", message.as_str()),
-        ("Routing key", field(body, "routing_key")),
-        ("Monitoring tool", field(body, "monitoring_tool")),
-        ("Host", field(body, "host_name")),
-        ("Acknowledged by", by),
-        ("Alerts", field(body, "alert_count")),
-    ] {
-        if !value.is_empty() {
-            payload.extend(["\n", label, ": ", value]);
-        }
     }
-    let mut event = EventOut::new(name, Value::String(payload)).subject(&what);
+}
+
+/// The dedup key of the event `name` of a filled-in [`TEMPLATE`], if it can
+/// have one.
+fn dedup_key(name: &str, body: &Value) -> Option<String> {
     let received = field(body, "received");
-    let key = format!("{name}/{entity}/{received}");
+    let key = format!("{name}/{}/{received}", field(body, "entity_id"));
     // The same entity can open another incident once this one is
     // resolved: its alert is received at another time. Without that time,
     // no key: a later incident would pass for this one. An entity id can
     // be up to 512 characters: a key over the host's 255 bytes would make
     // it refuse the whole answer, so then no key either.
-    if !received.is_empty() && key.len() <= MAX_DEDUP_KEY {
-        event = event.dedup_key(key);
-    }
-    for (q, a) in [
-        ("What is the incident about?", display),
-        ("What is the entity id?", entity),
-        ("What does the alert say?", message.as_str()),
-        ("Which routing key (team)?", field(body, "routing_key")),
-        ("Which monitoring tool?", field(body, "monitoring_tool")),
-        ("Which host?", field(body, "host_name")),
-        ("Who acknowledged it?", by),
-        ("How many alerts does it have?", field(body, "alert_count")),
-    ] {
-        if !a.is_empty() {
-            event = event.faq(q, a);
-        }
-    }
-    event
+    (!received.is_empty() && key.len() <= MAX_DEDUP_KEY).then_some(key)
 }
 
 /// The template's field `key`: empty when it is missing, not a string, or
@@ -212,14 +185,6 @@ fn to_event(name: &str, body: &Value) -> EventOut {
 fn field<'a>(body: &'a Value, key: &str) -> &'a str {
     let value = body.get(key).and_then(Value::as_str).unwrap_or_default();
     if value.contains("${{") { "" } else { value }
-}
-
-/// `text` cut to [`MAX_MESSAGE`] characters, with `…` when cut.
-fn quote(text: &str) -> String {
-    match text.char_indices().nth(MAX_MESSAGE) {
-        Some((at, _)) => format!("{}…", &text[..at]),
-        None => text.to_owned(),
-    }
 }
 
 #[cfg(test)]

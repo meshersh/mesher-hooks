@@ -95,6 +95,8 @@ these payloads write.
 | `slo_budget_rate`, `slo_exhaustion_time` | `TRIGGERED` | `slo.burning` |
 | `slo_budget_rate`, `slo_exhaustion_time` | `OK` | `slo.recovered` |
 
-Anything else is accepted and writes nothing. A test alert, sent from Honeycomb's UI, writes its
-event with a subject that starts with `Test:`. The event's dedup key is
-`X-Honeycomb-Webhook-Delivery-ID`, which stays the same across Honeycomb's retries of a delivery.
+The event's payload is the body the alert type's payload template rendered, as Honeycomb sent it,
+and its subject is the trigger or SLO name. Anything else is accepted and writes nothing. A test
+alert, sent from Honeycomb's UI, writes its event with a subject that starts with `Test:`. The
+event's dedup key is `X-Honeycomb-Webhook-Delivery-ID`, which stays the same across Honeycomb's
+retries of a delivery.

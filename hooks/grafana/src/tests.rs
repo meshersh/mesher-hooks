@@ -2,8 +2,8 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request, hmac_sha256_hex};
-use serde_json::json;
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
+use serde_json::{Map, json};
 
 use super::*;
 
@@ -82,14 +82,12 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
+/// `body` with its `alerts` cut down to the one at `index`.
+fn with_alert(body: &str, index: usize) -> Value {
+    let mut body: Value = serde_json::from_str(body).unwrap();
+    let alert = body["alerts"][index].take();
+    body["alerts"] = json!([alert]);
+    body
 }
 
 const MISMATCH: &str = "X-Grafana-Alerting-Signature does not match the secret";
@@ -117,6 +115,8 @@ fn declares_its_inputs_and_events() {
     assert_eq!(events, ["alert.firing", "alert.resolved"]);
 }
 
+// Each event's payload is the notification as Grafana sent it, with
+// `alerts` cut down to that event's alert.
 #[test]
 fn the_docs_example_writes_an_event_per_alert() {
     let output = handle(&delivery(
@@ -124,60 +124,30 @@ fn the_docs_example_writes_an_event_per_alert() {
         FIRING,
         &json!({}),
     ));
-    let [memory, cpu] = <[EventOut; 2]>::try_from(events(output)).unwrap();
-    assert_eq!(memory.name, "alert.firing");
-    assert_eq!(memory.subject, "Grafana: High memory usage is firing");
     assert_eq!(
-        memory.dedup_key,
-        "c6eadffa33fcdf37/firing/2021-10-12T09:51:03.157076+02:00"
-    );
-    assert_eq!(
-        memory.payload,
-        "Grafana alert High memory usage is firing: This alert was triggered for zone us-1\n\
-         Description: The system has high memory usage\n\
-         runbook_url: https://myrunbook.com/runbook/1234\n\
-         Labels: alertname=High memory usage, team=blue, zone=us-1\n\
-         Values: B=44.23943737541908, C=1\n\
-         Started: 2021-10-12T09:51:03.157076+02:00\n\
-         Rule: https://play.grafana.org/alerting/1afz29v7z/edit\n\
-         Silence: https://play.grafana.org/alerting/silence/new?alertmanager=grafana&matchers=alertname%3DT2%2Cteam%3Dblue%2Czone%3Dus-1"
-    );
-    assert_eq!(
-        memory.faq,
-        faq(&[
-            ("Which alert rule?", "High memory usage"),
-            ("What happened?", "This alert was triggered for zone us-1"),
-            (
-                "Which labels?",
-                "alertname=High memory usage, team=blue, zone=us-1"
-            ),
-            ("When did it start?", "2021-10-12T09:51:03.157076+02:00"),
-            (
-                "Where is the rule?",
-                "https://play.grafana.org/alerting/1afz29v7z/edit"
-            ),
-            (
-                "How is it silenced?",
-                "https://play.grafana.org/alerting/silence/new?alertmanager=grafana&matchers=alertname%3DT2%2Cteam%3Dblue%2Czone%3Dus-1"
-            ),
-            ("Which contact point?", "My Super Webhook"),
-            ("Which Grafana?", "https://play.grafana.org/"),
-        ])
-    );
-    assert_eq!(cpu.name, "alert.firing");
-    assert_eq!(cpu.subject, "Grafana: High CPU usage is firing");
-    assert_eq!(
-        cpu.dedup_key,
-        "bc97ff14869b13e3/firing/2021-10-12T09:56:03.157076+02:00"
+        events(output),
+        [
+            EventOut {
+                name: "alert.firing".into(),
+                dedup_key: "c6eadffa33fcdf37/firing/2021-10-12T09:51:03.157076+02:00".into(),
+                subject: "Grafana: High memory usage is firing".into(),
+                payload: with_alert(FIRING, 0),
+                faq: Vec::new(),
+            },
+            EventOut {
+                name: "alert.firing".into(),
+                dedup_key: "bc97ff14869b13e3/firing/2021-10-12T09:56:03.157076+02:00".into(),
+                subject: "Grafana: High CPU usage is firing".into(),
+                payload: with_alert(FIRING, 1),
+                faq: Vec::new(),
+            },
+        ]
     );
 }
 
 #[test]
-fn a_resolved_alert_says_when_it_ended() {
-    let body = FIRING.replace("\"firing\"", "\"resolved\"").replace(
-        "\"endsAt\": \"0001-01-01T00:00:00Z\"",
-        "\"endsAt\": \"2021-10-12T10:01:03Z\"",
-    );
+fn a_resolved_alert() {
+    let body = FIRING.replace("\"firing\"", "\"resolved\"");
     let [memory, _] = <[EventOut; 2]>::try_from(events(send(&body, &json!({})))).unwrap();
     assert_eq!(memory.name, "alert.resolved");
     assert_eq!(memory.subject, "Grafana: High memory usage was resolved");
@@ -185,58 +155,24 @@ fn a_resolved_alert_says_when_it_ended() {
         memory.dedup_key,
         "c6eadffa33fcdf37/resolved/2021-10-12T09:51:03.157076+02:00"
     );
-    let payload = memory.payload.as_str().unwrap();
-    assert!(payload.starts_with("Grafana alert High memory usage was resolved: "));
-    assert!(
-        payload.contains("\nEnded: 2021-10-12T10:01:03Z\n"),
-        "{payload}"
-    );
-    assert!(
-        memory
-            .faq
-            .contains(&faq(&[("When did it end?", "2021-10-12T10:01:03Z")])[0])
-    );
+    assert_eq!(memory.payload, with_alert(&body, 0));
 }
 
 #[test]
-fn a_bare_alert_still_says_what_happened() {
-    let body = notification(&json!([{
-        "status": "firing",
-        "labels": {"team": 1},
-        "annotations": "none",
-        "values": [1],
-        "dashboardURL": "https://grafana.example/d/abc",
-        "panelURL": "https://grafana.example/d/abc?viewPanel=2",
-        "imageURL": "https://grafana.example/i.png",
-    }]));
-    let [event] = <[EventOut; 1]>::try_from(events(send(&body, &json!({})))).unwrap();
-    assert_eq!(event.subject, "Grafana alert is firing");
-    assert_eq!(event.dedup_key, "");
-    assert_eq!(
-        event.payload,
-        "A Grafana alert is firing\n\
-         Dashboard: https://grafana.example/d/abc\n\
-         Panel: https://grafana.example/d/abc?viewPanel=2\n\
-         Image: https://grafana.example/i.png"
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[("Which dashboard?", "https://grafana.example/d/abc")])
-    );
-}
-
-#[test]
-fn an_empty_annotation_is_left_out() {
-    let body = notification(&json!([{
-        "status": "firing",
-        "labels": {"alertname": "Disk"},
-        "annotations": {"description": "", "summary": ""},
-    }]));
-    let [event] = <[EventOut; 1]>::try_from(events(send(&body, &json!({})))).unwrap();
-    assert_eq!(
-        event.payload,
-        "Grafana alert Disk is firing\nLabels: alertname=Disk"
-    );
+fn a_bare_alert_is_named_by_its_status() {
+    for labels in [json!({"team": 1}), json!({"alertname": ""})] {
+        let body = notification(&json!([{"status": "firing", "labels": labels}]));
+        assert_eq!(
+            events(send(&body, &json!({}))),
+            [EventOut {
+                name: "alert.firing".into(),
+                dedup_key: String::new(),
+                subject: "Grafana alert is firing".into(),
+                payload: serde_json::from_str(&body).unwrap(),
+                faq: Vec::new(),
+            }]
+        );
+    }
 }
 
 #[test]

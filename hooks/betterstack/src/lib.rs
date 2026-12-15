@@ -15,13 +15,14 @@
 //! incident under `data`, with what happened in `event`, such as
 //! `started`", with no example, so the hook does not read it.)
 //!
-//! It writes one event an agent can act on for an incident that started
-//! (a monitor or heartbeat went down, or a reopen), was acknowledged or was
-//! resolved, from the incident's `$STATUS`, whose values are those of the
-//! incident's `status` in the Incidents API: `Started`, `Acknowledged`,
-//! `Resolved`. Each event says what happened in a few lines, has a subject
-//! and answers the questions an agent asks first; the incident's id, status
-//! and the time of that status keep a request sent twice from firing twice.
+//! It writes one event for an incident that started (a monitor or
+//! heartbeat went down, or a reopen), was acknowledged or was resolved,
+//! from the incident's `$STATUS`, whose values are those of the incident's
+//! `status` in the Incidents API: `Started`, `Acknowledged`, `Resolved`.
+//! The event's payload is the body the template rendered, as Better Stack
+//! sent it, for the routes' tools and workflows to read; the hook only names
+//! the event and gives it a subject. The incident's id, status and the time
+//! of that status keep a request sent twice from firing twice.
 //! A comment (`$COMMENT_ID` is set) and any other status are accepted and
 //! write nothing. A registration may watch some monitors only, by the
 //! `$MONITOR_ID` of the incident.
@@ -119,7 +120,18 @@ pub fn handle(input: &HandleInput) -> Output {
     if !monitors.is_empty() && !monitors.iter().any(|m| m.trim() == incident.monitor_id) {
         return Output::accept(Vec::new());
     }
-    Output::accept(vec![incident.event(stage)])
+    let verb = stage.word();
+    let subject = incident.subject(verb);
+    let mut event = EventOut::new(format!("incident.{verb}"), body).subject(&subject);
+    if !incident.id.is_empty() {
+        let at = match stage {
+            Stage::Started => &incident.started_at,
+            Stage::Acknowledged => &incident.acknowledged_at,
+            Stage::Resolved => &incident.resolved_at,
+        };
+        event = event.dedup_key(format!("{}/{verb}/{at}", incident.id));
+    }
+    Output::accept(vec![event])
 }
 
 /// A status of interest.
@@ -152,20 +164,12 @@ impl Stage {
 #[derive(Debug, Default)]
 struct Incident {
     id: String,
-    link: String,
     name: String,
     status: String,
-    cause: String,
-    url: String,
     monitor_id: String,
-    resource_type: String,
-    resource_id: String,
-    team_name: String,
     started_at: String,
     acknowledged_at: String,
-    acknowledged_by: String,
     resolved_at: String,
-    resolved_by: String,
     comment_id: String,
 }
 
@@ -178,85 +182,25 @@ impl Incident {
         };
         Self {
             id: field("incident_id"),
-            link: field("incident_url"),
             name: field("name"),
             status: field("status"),
-            cause: field("cause"),
-            url: field("url"),
             monitor_id: field("monitor_id"),
-            resource_type: field("resource_type"),
-            resource_id: field("resource_id"),
-            team_name: field("team_name"),
             started_at: field("started_at"),
             acknowledged_at: field("acknowledged_at"),
-            acknowledged_by: field("acknowledged_by"),
             resolved_at: field("resolved_at"),
-            resolved_by: field("resolved_by"),
             comment_id: field("comment_id"),
         }
     }
 
-    /// The event of the incident at `stage`.
-    fn event(&self, stage: Stage) -> EventOut {
-        let verb = stage.word();
-        let (at, by) = match stage {
-            Stage::Started => (&self.started_at, ""),
-            Stage::Acknowledged => (&self.acknowledged_at, self.acknowledged_by.as_str()),
-            Stage::Resolved => (&self.resolved_at, self.resolved_by.as_str()),
-        };
-        let incident = if self.id.is_empty() {
-            "A Better Stack incident".to_owned()
-        } else {
-            format!("Better Stack incident {}", self.id)
-        };
-        let head = if self.name.is_empty() {
-            format!("{incident} {verb}")
-        } else {
-            format!("{incident} {verb}: {}", self.name)
-        };
-        let mut lines = vec![if by.is_empty() {
-            head
-        } else {
-            format!("{head} (by {by})")
-        }];
-        for (label, value) in [
-            ("Cause", &self.cause),
-            ("URL", &self.url),
-            ("Started", &self.started_at),
-            ("Acknowledged", &self.acknowledged_at),
-            ("Resolved", &self.resolved_at),
-            ("Team", &self.team_name),
-            ("Link", &self.link),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
-        }
-        let subject = if self.name.is_empty() {
-            format!("{incident} {verb}")
-        } else {
+    /// The subject of the event: the incident `verb`.
+    fn subject(&self, verb: &str) -> String {
+        if !self.name.is_empty() {
             format!("Better Stack {verb}: {}", self.name)
-        };
-        let mut event = EventOut::new(format!("incident.{verb}"), Value::String(lines.join("\n")))
-            .subject(&subject);
-        if !self.id.is_empty() {
-            event = event.dedup_key(format!("{}/{verb}/{at}", self.id));
+        } else if self.id.is_empty() {
+            format!("A Better Stack incident {verb}")
+        } else {
+            format!("Better Stack incident {} {verb}", self.id)
         }
-        for (q, a) in [
-            ("Which incident?", &self.id),
-            ("What is the cause?", &self.cause),
-            ("Which monitor?", &self.monitor_id),
-            ("What raised it?", &self.resource_type),
-            ("Which resource?", &self.resource_id),
-            ("Which URL is checked?", &self.url),
-            ("Which team?", &self.team_name),
-            ("Where is the incident?", &self.link),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a.as_str());
-            }
-        }
-        event
     }
 }
 

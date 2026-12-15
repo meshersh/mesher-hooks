@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request, hmac_sha256_hex};
+use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
 
 use super::*;
@@ -95,22 +95,13 @@ fn rejected(output: &Output, reason: &str) {
     assert_eq!(output.events, []);
 }
 
-fn text(event: &EventOut) -> &str {
-    event.payload.as_str().unwrap()
+/// `body` parsed: what the event's payload must be.
+fn parsed(body: &str) -> Value {
+    serde_json::from_str(body).unwrap()
 }
 
 const BAD_SIGNATURE: &str = "x-checkly-signature does not match the webhook secret";
 const NOT_JSON: &str = "the body is not JSON: give the alert channel the hook's body template";
-
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
-}
 
 #[test]
 fn declares_its_inputs_and_events() {
@@ -120,7 +111,7 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "checkly", "version": "1.0.2", "icon": null,
+            "abiVersion": 1, "name": "checkly", "version": "2.0.0", "icon": null,
             "description": "Checks: failed, degraded, recovered; SSL certificates about to expire. Checks the x-checkly-signature of a webhook alert channel.",
             "inputs": [
                 {"name": "secret", "label": "Webhook secret: the same value as the alert channel's Webhook secret", "type": "string", "secret": true, "required": true},
@@ -262,115 +253,69 @@ fn other_alert_types_write_nothing() {
     }
 }
 
+// The payload is the body the template rendered, as Checkly sent it.
 #[test]
 fn an_api_check_failed() {
-    let event = one(send(API, &json!({})));
-    assert_eq!(event.name, "check.failed");
-    assert_eq!(event.subject, "Checkly failed: My API check");
     assert_eq!(
-        event.dedup_key,
-        "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/ALERT_FAILURE/0"
-    );
-    assert_eq!(
-        text(&event),
-        "Check \"My API check\" has failed\n\
-         Check: My API check (API)\n\
-         Tags: team:payments, env=prod\n\
-         Started: 2026-07-24T10:15:00.000Z\n\
-         Location: N. California (us-east-1)\n\
-         Request: GET https://api.example.com/users?page=2\n\
-         Response: 503 Service Unavailable\n\
-         Result: http://app-test.checklyhq.com/checks/08437f9c-df8c-45ed-975a-a3f9e24d626d"
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which check?", "My API check"),
-            (
-                "What is the check's id?",
-                "08437f9c-df8c-45ed-975a-a3f9e24d626d"
-            ),
-            ("What kind of check?", "API"),
-            ("Which tags?", "team:payments, env=prod"),
-            ("What did it answer?", "503 Service Unavailable"),
-            ("Where did it run?", "N. California (us-east-1)"),
-            ("When did the run start?", "2026-07-24T10:15:00.000Z"),
-            (
-                "Where is the result?",
-                "http://app-test.checklyhq.com/checks/08437f9c-df8c-45ed-975a-a3f9e24d626d"
-            ),
-        ])
+        one(send(API, &json!({}))),
+        EventOut {
+            name: "check.failed".into(),
+            dedup_key: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/ALERT_FAILURE/0".into(),
+            subject: "Checkly failed: My API check".into(),
+            payload: parsed(API),
+            faq: Vec::new(),
+        }
     );
 }
 
+// The error stays HTML-escaped, as Checkly sent it.
 #[test]
-fn a_browser_check_failed_with_its_error_unescaped() {
+fn a_browser_check_failed() {
     let event = one(send(BROWSER, &json!({})));
-    assert_eq!(event.name, "check.failed");
-    assert_eq!(event.subject, "Checkly failed: Checkout flow");
     assert_eq!(
-        text(&event),
-        "Check \"Checkout flow\" has failed\n\
-         Check: Checkout flow (BROWSER)\n\
-         Group: Shop\n\
-         Tags: team:payments\n\
-         Started: 2026-07-24T10:15:00.000Z\n\
-         Location: N. California (us-west-1)\n\
-         Response time: 8412 ms\n\
-         Error: Error: expect(locator).toHaveText(expected) Expected: \"Order placed\" Received: \"Cart & checkout\"\n\
-         Root cause: The checkout page renders the cart again after the order request returns a 500.\n\
-         Analysis: https://app.checklyhq.com/accounts/a/rca/r1\n\
-         Result: https://app.checklyhq.com/checks/5e3d9a2c-1f4b-4c8e-9a7d-2b6f0c1e8d34/results/c1a7f3e2-8b4d-4f6a-9e2c-7d5b3a1f0e98"
+        event,
+        EventOut {
+            name: "check.failed".into(),
+            dedup_key: "c1a7f3e2-8b4d-4f6a-9e2c-7d5b3a1f0e98/ALERT_FAILURE/0".into(),
+            subject: "Checkly failed: Checkout flow".into(),
+            payload: parsed(BROWSER),
+            faq: Vec::new(),
+        }
     );
-    let answers: Vec<_> = event.faq.iter().map(|f| f.q.as_str()).collect();
-    assert_eq!(
-        answers,
-        [
-            "Which check?",
-            "What is the check's id?",
-            "What kind of check?",
-            "Which group?",
-            "Which tags?",
-            "What went wrong?",
-            "Where did it run?",
-            "When did the run start?",
-            "What is the likely cause?",
-            "Where is the result?",
-        ]
+    assert!(
+        event.payload["error"]
+            .as_str()
+            .unwrap()
+            .contains("&quot;Order placed&quot;")
     );
 }
 
 #[test]
 fn a_heartbeat_failed() {
-    let event = one(send(HEARTBEAT, &json!({})));
-    assert_eq!(event.name, "check.failed");
-    assert_eq!(event.subject, "Checkly failed: Nightly backup");
     assert_eq!(
-        event.dedup_key,
-        "2d4f6a8c-0e1b-4c3d-9f5a-7b8c9d0e1f2a/ALERT_FAILURE/0"
-    );
-    assert_eq!(
-        text(&event),
-        "Heartbeat \"Nightly backup\" has failed\n\
-         Check: Nightly backup (HEARTBEAT)\n\
-         State: FAILING\n\
-         Started: 2026-11-09 00:30:21"
+        one(send(HEARTBEAT, &json!({}))),
+        EventOut {
+            name: "check.failed".into(),
+            dedup_key: "2d4f6a8c-0e1b-4c3d-9f5a-7b8c9d0e1f2a/ALERT_FAILURE/0".into(),
+            subject: "Checkly failed: Nightly backup".into(),
+            payload: parsed(HEARTBEAT),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn the_docs_heartbeat_example_fails_without_a_dedup_key() {
     // It writes no result id, title or check id.
-    let event = one(send(DOCS_HEARTBEAT, &json!({})));
-    assert_eq!(event.name, "check.failed");
-    assert_eq!(event.subject, "Checkly failed: Nightly backup");
-    assert_eq!(event.dedup_key, "");
     assert_eq!(
-        text(&event),
-        "Checkly failed: Nightly backup\n\
-         Check: Nightly backup (HEARTBEAT)\n\
-         State: FAILING\n\
-         Started: 2026-11-09 00:30:21"
+        one(send(DOCS_HEARTBEAT, &json!({}))),
+        EventOut {
+            name: "check.failed".into(),
+            dedup_key: String::new(),
+            subject: "Checkly failed: Nightly backup".into(),
+            payload: parsed(DOCS_HEARTBEAT),
+            faq: Vec::new(),
+        }
     );
 }
 
@@ -380,84 +325,60 @@ fn a_check_degraded() {
         body["alertType"] = json!("ALERT_DEGRADED");
         body["title"] = json!("Check \"My API check\" has degraded");
     });
-    let event = one(send(&body, &json!({})));
-    assert_eq!(event.name, "check.degraded");
-    assert_eq!(event.subject, "Checkly degraded: My API check");
     assert_eq!(
-        event.dedup_key,
-        "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/ALERT_DEGRADED/0"
+        one(send(&body, &json!({}))),
+        EventOut {
+            name: "check.degraded".into(),
+            dedup_key: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/ALERT_DEGRADED/0".into(),
+            subject: "Checkly degraded: My API check".into(),
+            payload: parsed(&body),
+            faq: Vec::new(),
+        }
     );
-    assert!(text(&event).starts_with("Check \"My API check\" has degraded\n"));
 }
 
 #[test]
 fn a_check_recovered_from_failing_or_degraded() {
-    for (alert_type, from) in [
-        ("ALERT_RECOVERY", "failing"),
-        ("ALERT_DEGRADED_RECOVERY", "degraded"),
-    ] {
+    for alert_type in ["ALERT_RECOVERY", "ALERT_DEGRADED_RECOVERY"] {
         let body = changed(API, |body| {
             body["alertType"] = json!(alert_type);
             body["title"] = json!("Check \"My API check\" has recovered");
-            body["statusCode"] = json!("200");
-            body["statusText"] = json!("OK");
         });
-        let event = one(send(&body, &json!({})));
-        assert_eq!(event.name, "check.recovered");
-        assert_eq!(event.subject, "Checkly recovered: My API check");
         assert_eq!(
-            event.dedup_key,
-            format!("9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/{alert_type}/0")
+            one(send(&body, &json!({}))),
+            EventOut {
+                name: "check.recovered".into(),
+                dedup_key: format!("9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/{alert_type}/0"),
+                subject: "Checkly recovered: My API check".into(),
+                payload: parsed(&body),
+                faq: Vec::new(),
+            }
         );
-        assert!(
-            text(&event).contains(&format!(
-                "Tags: team:payments, env=prod\nRecovered from: {from}\n"
-            )),
-            "{}",
-            text(&event)
-        );
-        assert!(text(&event).contains("Response: 200 OK\n"));
     }
 }
 
 #[test]
 fn an_ssl_certificate_expiring() {
-    let event = one(send(SSL, &json!({})));
-    assert_eq!(event.name, "certificate.expiring");
     assert_eq!(
-        event.subject,
-        "Checkly: certificate for api.checklyhq.com expires in 14 days"
+        one(send(SSL, &json!({}))),
+        EventOut {
+            name: "certificate.expiring".into(),
+            dedup_key: "3e5a7c9e-1f2b-4d6a-8c0e-2f4a6c8e0b1d/ALERT_SSL/0".into(),
+            subject: "Checkly: certificate for api.checklyhq.com expires in 14 days".into(),
+            payload: parsed(SSL),
+            faq: Vec::new(),
+        }
     );
-    assert_eq!(
-        event.dedup_key,
-        "3e5a7c9e-1f2b-4d6a-8c0e-2f4a6c8e0b1d/ALERT_SSL/0"
-    );
-    assert_eq!(
-        text(&event),
-        "The SSL certificate for api.checklyhq.com will expire in 14 days\n\
-         Check: My API check (API)\n\
-         Tags: team:payments, env=prod\n\
-         Started: 2026-07-24T10:15:00.000Z\n\
-         Certificate: api.checklyhq.com, expires in 14 days\n\
-         Result: http://app-test.checklyhq.com/checks/08437f9c-df8c-45ed-975a-a3f9e24d626d"
-    );
-    assert!(event.faq.contains(
-        &faq(&[(
-            "Which certificate?",
-            "api.checklyhq.com, expires in 14 days"
-        )])[0]
-    ));
 }
 
 #[test]
-fn an_ssl_alert_says_what_it_has() {
+fn an_ssl_alert_names_what_it_has() {
     let no_days = changed(SSL, |body| body["sslDaysRemaining"] = json!(""));
     let event = one(send(&no_days, &json!({})));
     assert_eq!(
         event.subject,
         "Checkly: certificate for api.checklyhq.com expires"
     );
-    assert!(text(&event).contains("\nCertificate: api.checklyhq.com\n"));
     let no_domain = changed(SSL, |body| {
         body["sslDomain"] = json!("");
         body["check"] = json!("");
@@ -465,11 +386,6 @@ fn an_ssl_alert_says_what_it_has() {
     });
     let event = one(send(&no_domain, &json!({})));
     assert_eq!(event.subject, "Checkly certificate expiring: a check");
-    assert!(
-        text(&event).starts_with("Checkly certificate expiring: a check\nCheck: API\n"),
-        "{}",
-        text(&event)
-    );
 }
 
 #[test]
@@ -487,43 +403,7 @@ fn reads_numbers_and_booleans_as_text() {
         "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/ALERT_FAILURE/0"
     );
     assert_eq!(event.subject, "Checkly failed: a check");
-    assert!(text(&event).contains("\nResponse: 503 Service Unavailable\n"));
-    assert!(!text(&event).contains("Check:"));
-}
-
-#[test]
-fn a_check_without_a_type_or_parts_of_a_line() {
-    let body = changed(API, |body| {
-        body["type"] = json!("");
-        body["region"] = json!("");
-        body["requestMethod"] = json!("");
-        body["statusText"] = json!("");
-        body["responseTime"] = json!("120");
-    });
-    let event = one(send(&body, &json!({})));
-    assert!(
-        text(&event).contains(
-            "Check: My API check\n\
-             Tags: team:payments, env=prod\n\
-             Started: 2026-07-24T10:15:00.000Z\n\
-             Location: N. California\n\
-             Request: https://api.example.com/users?page=2\n\
-             Response: 503\n\
-             Response time: 120 ms\n"
-        ),
-        "{}",
-        text(&event)
-    );
-    let body = changed(API, |body| {
-        body["location"] = json!("");
-        body["statusCode"] = json!("");
-    });
-    let event = one(send(&body, &json!({})));
-    assert!(
-        text(&event).contains("Location: us-east-1\nRequest: GET https://api.example.com/users?page=2\nResponse: Service Unavailable\n"),
-        "{}",
-        text(&event)
-    );
+    assert_eq!(event.payload, parsed(&body));
 }
 
 #[test]
@@ -542,7 +422,7 @@ fn reminders_are_written_only_when_asked_for() {
         event.dedup_key,
         "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f/ALERT_FAILURE/2"
     );
-    assert!(text(&event).contains("\nReminder: number 2\n"));
+    assert_eq!(event.payload, parsed(&reminder));
     // An initial alert is written either way.
     one(send(API, &json!({"reminders": true})));
 }
@@ -580,18 +460,7 @@ fn some_tags_only() {
     one(send(&text_tags, &json!({"tags": ["env=prod"]})));
     // Tags that are not text are empty, and empty tags are dropped.
     let odd = changed(API, |body| body["tags"] = json!([{"a": 1}, "", "env=prod"]));
-    let event = one(send(&odd, &json!({"tags": ["env=prod"]})));
-    assert!(text(&event).contains("\nTags: env=prod\n"));
+    one(send(&odd, &json!({"tags": ["env=prod"]})));
     let neither = changed(API, |body| body["tags"] = json!(7));
     none(&send(&neither, &json!({"tags": ["env=prod"]})));
-}
-
-#[test]
-fn unescapes_what_handlebars_escapes_once() {
-    assert_eq!(
-        unescape("&amp;&lt;&gt;&quot;&#x27;&#x60;&#x3D;"),
-        "&<>\"'`="
-    );
-    assert_eq!(unescape("&amp;quot; & &nbsp; &"), "&quot; & &nbsp; &");
-    assert_eq!(unescape("plain"), "plain");
 }

@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -15,8 +15,6 @@ const TOKEN: &str = "t0ken";
 const ACTIVATED: &str = include_str!("../testdata/activated.json");
 const ACKNOWLEDGED: &str = include_str!("../testdata/acknowledged.json");
 const CLOSED: &str = include_str!("../testdata/closed.json");
-
-const URL: &str = "https://one.newrelic.com/alerts-ai/issues/9c0a8e74-3b1f-4f7e-9f0e-6d1f2b5c8a31";
 
 /// A request with the `Authorization` header `sent` to a registration with
 /// `inputs` (and the token [`TOKEN`]).
@@ -67,16 +65,6 @@ fn rejected(output: &Output, reason: &str) {
     assert!(!output.accept);
     assert_eq!(output.reason, reason);
     assert_eq!(output.events, []);
-}
-
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
 }
 
 /// `body` as JSON with `changes` over it.
@@ -130,92 +118,68 @@ fn the_icon_is_safe() {
     }
 }
 
+// The payload is the body the template rendered, as New Relic sent it.
 #[test]
 fn an_activated_issue() {
-    let event = one(send(ACTIVATED, &json!({})));
-    assert_eq!(event.name, "issue.activated");
     assert_eq!(
-        event.subject,
-        "New Relic: Error rate > 5% on checkout-service was activated"
-    );
-    assert_eq!(event.dedup_key, "9c0a8e74-3b1f-4f7e-9f0e-6d1f2b5c8a31/open");
-    assert_eq!(
-        event.payload,
-        format!(
-            "A CRITICAL New Relic issue was activated: Error rate > 5% on checkout-service\n\
-             Policies: Production services\n\
-             Conditions: High error rate\n\
-             Entities: checkout-service\n\
-             Runbooks: https://runbooks.example.com/checkout-errors\n\
-             Updated: 2026-12-08T14:02:11Z\n\
-             Issue: {URL}"
-        )
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which issue?", "9c0a8e74-3b1f-4f7e-9f0e-6d1f2b5c8a31"),
-            ("What is the priority?", "CRITICAL"),
-            ("Which policies?", "Production services"),
-            ("Which conditions?", "High error rate"),
-            ("Which entities?", "checkout-service"),
-            ("Where is the issue?", URL),
-            ("What sent it?", "STATE_CHANGE"),
-            ("Which workflow?", "Page the on-call agent"),
-        ])
+        one(send(ACTIVATED, &json!({}))),
+        EventOut {
+            name: "issue.activated".into(),
+            dedup_key: "9c0a8e74-3b1f-4f7e-9f0e-6d1f2b5c8a31/open".into(),
+            subject: "New Relic: Error rate > 5% on checkout-service was activated".into(),
+            payload: serde_json::from_str(ACTIVATED).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
-fn an_acknowledged_issue_says_who() {
-    let event = one(send(ACKNOWLEDGED, &json!({})));
-    assert_eq!(event.name, "issue.acknowledged");
+fn an_acknowledged_issue() {
     assert_eq!(
-        event.dedup_key,
-        "9c0a8e74-3b1f-4f7e-9f0e-6d1f2b5c8a31/acknowledged"
-    );
-    let payload = event.payload.as_str().unwrap();
-    assert!(payload.starts_with(
-        "A CRITICAL New Relic issue was acknowledged: Error rate > 5% on checkout-service\nBy: Alice\n"
-    ));
-    assert!(payload.contains("\nAcknowledged: 2026-12-08T14:05:40Z\n"));
-    assert!(event.faq.contains(&faq(&[("Who did it?", "Alice")])[0]));
-}
-
-#[test]
-fn a_closed_issue_says_who_and_when() {
-    let event = one(send(CLOSED, &json!({})));
-    assert_eq!(event.name, "issue.closed");
-    assert_eq!(
-        event.subject,
-        "New Relic: Error rate > 5% on checkout-service was closed"
-    );
-    assert_eq!(
-        event.dedup_key,
-        "9c0a8e74-3b1f-4f7e-9f0e-6d1f2b5c8a31/closed"
-    );
-    let payload = event.payload.as_str().unwrap();
-    assert!(payload.contains("\nBy: Alice\n"), "{payload}");
-    assert!(
-        payload.contains("\nClosed: 2026-12-08T14:31:02Z\n"),
-        "{payload}"
+        one(send(ACKNOWLEDGED, &json!({}))),
+        EventOut {
+            name: "issue.acknowledged".into(),
+            dedup_key: "9c0a8e74-3b1f-4f7e-9f0e-6d1f2b5c8a31/acknowledged".into(),
+            subject: "New Relic: Error rate > 5% on checkout-service was acknowledged".into(),
+            payload: serde_json::from_str(ACKNOWLEDGED).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
-fn a_bare_issue_still_says_what_happened() {
+fn a_closed_issue() {
+    assert_eq!(
+        one(send(CLOSED, &json!({}))),
+        EventOut {
+            name: "issue.closed".into(),
+            dedup_key: "9c0a8e74-3b1f-4f7e-9f0e-6d1f2b5c8a31/closed".into(),
+            subject: "New Relic: Error rate > 5% on checkout-service was closed".into(),
+            payload: serde_json::from_str(CLOSED).unwrap(),
+            faq: Vec::new(),
+        }
+    );
+}
+
+#[test]
+fn a_bare_issue_is_named_by_its_state() {
     let body = json!({"current_state": "open", "issue_id": 42, "acknowledged_by": "Bob"});
-    let event = one(send(body.to_string(), &json!({})));
-    assert_eq!(event.subject, "New Relic issue was activated");
-    assert_eq!(event.payload, "A New Relic issue was activated");
-    assert_eq!(event.dedup_key, "42/open");
-    assert_eq!(event.faq, faq(&[("Which issue?", "42")]));
+    assert_eq!(
+        one(send(body.to_string(), &json!({}))),
+        EventOut {
+            name: "issue.activated".into(),
+            dedup_key: "42/open".into(),
+            subject: "New Relic issue was activated".into(),
+            payload: body,
+            faq: Vec::new(),
+        }
+    );
     let event = one(send(
         r#"{"current_state": "closed", "policies": ["", 1]}"#,
         &json!({}),
     ));
+    assert_eq!(event.subject, "New Relic issue was closed");
     assert_eq!(event.dedup_key, "");
-    assert_eq!(event.faq, []);
 }
 
 #[test]

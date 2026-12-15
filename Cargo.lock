@@ -255,7 +255,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mesher-hook-alertmanager"
-version = "1.0.1"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-betterstack"
-version = "1.0.2"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -313,7 +313,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-checkly"
-version = "1.0.2"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-datadog"
-version = "1.0.1"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -402,7 +402,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-grafana"
-version = "1.0.1"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-honeycomb"
-version = "1.0.1"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -500,7 +500,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-newrelic"
-version = "1.0.2"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -612,7 +612,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-splunk-oncall"
-version = "1.0.0"
+version = "2.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",

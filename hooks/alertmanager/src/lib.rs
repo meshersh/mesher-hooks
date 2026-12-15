@@ -10,9 +10,10 @@
 //! a request only when the header holds it.
 //!
 //! A notification carries a group of alerts. The hook writes one event per
-//! alert that is firing or resolved: what the alert is, its summary, labels
-//! and links, with a subject and the answers an agent asks first. Alertmanager
-//! sends a group again when it changes and each repeat interval; the dedup
+//! alert that is firing or resolved, with a subject. Its payload is the
+//! notification as Alertmanager sent it with `alerts` cut down to that one
+//! alert (`[alert]`), every other field untouched, for the routes' tools and
+//! workflows to read. Alertmanager sends a group again when it changes and each repeat interval; the dedup
 //! key, the alert's fingerprint, status and start, makes an alert fire once
 //! per start and once more when it resolves. A registration may watch only
 //! alerts whose labels match some `name=value` pairs; anything else is
@@ -75,17 +76,33 @@ pub fn handle(input: &HandleInput) -> Output {
     let Ok(body) = serde_json::from_slice::<Value>(&input.request.body) else {
         return Output::reject("the body is not JSON: leave the webhook_config's payload unset");
     };
+    let Value::Object(mut rest) = body else {
+        return Output::accept(Vec::new());
+    };
+    let Some(Value::Array(alerts)) = rest.remove("alerts") else {
+        return Output::accept(Vec::new());
+    };
     let matchers = input.input_strs("labels");
-    let receiver = text(&body, "receiver");
-    let alertmanager = text(&body, "externalURL");
-    let events = body
-        .get("alerts")
-        .and_then(Value::as_array)
+    let events = alerts
         .into_iter()
-        .flatten()
-        .map(Alert::read)
-        .filter(|alert| alert.matches(&matchers))
-        .filter_map(|alert| alert.event(&receiver, &alertmanager))
+        .filter_map(|alert| {
+            let read = Alert::read(&alert);
+            if !read.matches(&matchers) {
+                return None;
+            }
+            let (name, subject) = read.event()?;
+            // The notification with this one alert.
+            let mut payload = rest.clone();
+            payload.insert("alerts".to_owned(), Value::Array(vec![alert]));
+            let mut event = EventOut::new(name, Value::Object(payload)).subject(&subject);
+            if !read.fingerprint.is_empty() {
+                event = event.dedup_key(format!(
+                    "{}/{}/{}",
+                    read.fingerprint, read.status, read.starts_at
+                ));
+            }
+            Some(event)
+        })
         .collect();
     Output::accept(events)
 }
@@ -99,30 +116,16 @@ fn text(object: &Value, name: &str) -> String {
         .map_or_else(String::new, |value| value.trim().to_owned())
 }
 
-/// The string values of the object field `name`, in key order; none when it
-/// is missing or not an object (labels and annotations hold strings only).
+/// The string values of the object field `name`; none when it is missing or
+/// not an object (labels hold strings only).
 fn strings(object: &Value, name: &str) -> Vec<(String, String)> {
-    let mut pairs: Vec<_> = object
+    object
         .get(name)
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
         .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())))
-        .collect();
-    pairs.sort_unstable();
-    pairs
-}
-
-/// `pairs` as `name=value, …`.
-fn joined(pairs: &[(String, String)]) -> String {
-    let mut out = String::new();
-    for (index, (key, value)) in pairs.iter().enumerate() {
-        if index > 0 {
-            out.push_str(", ");
-        }
-        out.extend([key.as_str(), "=", value.as_str()]);
-    }
-    out
+        .collect()
 }
 
 /// One alert of a notification.
@@ -130,10 +133,7 @@ fn joined(pairs: &[(String, String)]) -> String {
 struct Alert {
     status: String,
     labels: Vec<(String, String)>,
-    annotations: Vec<(String, String)>,
     starts_at: String,
-    ends_at: String,
-    generator_url: String,
     fingerprint: String,
 }
 
@@ -142,10 +142,7 @@ impl Alert {
         Self {
             status: text(alert, "status"),
             labels: strings(alert, "labels"),
-            annotations: strings(alert, "annotations"),
             starts_at: text(alert, "startsAt"),
-            ends_at: text(alert, "endsAt"),
-            generator_url: text(alert, "generatorURL"),
             fingerprint: text(alert, "fingerprint"),
         }
     }
@@ -156,14 +153,6 @@ impl Alert {
             .iter()
             .find(|(key, _)| key == name)
             .map(|(_, value)| value.as_str())
-    }
-
-    /// The value of the annotation `name`, or empty.
-    fn annotation(&self, name: &str) -> &str {
-        self.annotations
-            .iter()
-            .find(|(key, _)| key == name)
-            .map_or("", |(_, value)| value.as_str())
     }
 
     /// Whether the alert has every `name=value` label of `matchers` (a bare
@@ -182,79 +171,19 @@ impl Alert {
         })
     }
 
-    /// The event for the alert, when it is firing or resolved.
-    fn event(&self, receiver: &str, alertmanager: &str) -> Option<EventOut> {
+    /// The name and subject of the alert's event, when it is firing or
+    /// resolved.
+    fn event(&self) -> Option<(&'static str, String)> {
         let (name, verb) = match self.status.as_str() {
             "firing" => ("alert.firing", "is firing"),
             "resolved" => ("alert.resolved", "was resolved"),
             _ => return None,
         };
-        let rule = self.label("alertname").unwrap_or_default();
-        let alert = if rule.is_empty() {
-            "An alert".to_owned()
-        } else {
-            format!("Alert {rule}")
+        let subject = match self.label("alertname") {
+            None | Some("") => format!("Alertmanager: an alert {verb}"),
+            Some(rule) => format!("Alertmanager: {rule} {verb}"),
         };
-        let summary = self.annotation("summary");
-        let mut lines = vec![if summary.is_empty() {
-            format!("{alert} {verb}")
-        } else {
-            format!("{alert} {verb}: {summary}")
-        }];
-        for (key, value) in &self.annotations {
-            if key != "summary" && !value.is_empty() {
-                let label = if key == "description" {
-                    "Description"
-                } else {
-                    key
-                };
-                lines.push(format!("{label}: {value}"));
-            }
-        }
-        let labels = joined(&self.labels);
-        let ended = if name == "alert.resolved" {
-            self.ends_at.as_str()
-        } else {
-            ""
-        };
-        for (label, value) in [
-            ("Labels", labels.as_str()),
-            ("Started", &self.starts_at),
-            ("Ended", ended),
-            ("Source", &self.generator_url),
-            ("Alertmanager", alertmanager),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
-        }
-        let subject = if rule.is_empty() {
-            format!("Alertmanager: an alert {verb}")
-        } else {
-            format!("Alertmanager: {rule} {verb}")
-        };
-        let mut event = EventOut::new(name, Value::String(lines.join("\n"))).subject(&subject);
-        if !self.fingerprint.is_empty() {
-            event = event.dedup_key(format!(
-                "{}/{}/{}",
-                self.fingerprint, self.status, self.starts_at
-            ));
-        }
-        for (q, a) in [
-            ("Which alert?", rule),
-            ("What happened?", summary),
-            ("Which labels?", &labels),
-            ("When did it start?", &self.starts_at),
-            ("When did it end?", ended),
-            ("What caused it?", &self.generator_url),
-            ("Which receiver?", receiver),
-            ("Which Alertmanager?", alertmanager),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a);
-            }
-        }
-        Some(event)
+        Some((name, subject))
     }
 }
 
