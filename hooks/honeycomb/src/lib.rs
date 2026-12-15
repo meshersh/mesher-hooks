@@ -11,9 +11,11 @@
 //! [`BUDGET_RATE_TEMPLATE`], [`EXHAUSTION_TIME_TEMPLATE`]), Go templates of
 //! Honeycomb's variables, and the hook reads only what they write.
 //!
-//! It writes one event an agent can act on for a trigger that fired or
-//! resolved, and for an SLO burn alert that fired or recovered, with a
-//! subject and the answers an agent asks first. Its dedup key is
+//! It writes one event for a trigger that fired or resolved, and for an SLO
+//! burn alert that fired or recovered. The event's payload is the body the
+//! alert type's template rendered, as Honeycomb sent it, for the routes'
+//! tools and workflows to read; the hook only names the event and gives it a
+//! subject. Its dedup key is
 //! [`DELIVERY_HEADER`], which stays the same across Honeycomb's retries. A
 //! registration may watch some trigger or SLO names, or datasets, only;
 //! anything else is accepted and writes nothing.
@@ -155,8 +157,21 @@ pub fn handle(input: &HandleInput) -> Output {
     {
         return Output::accept(Vec::new());
     }
-    let delivery = input.request.header(DELIVERY_HEADER).unwrap_or_default();
-    Output::accept(vec![alert.event(name, verb, delivery.trim())])
+    let delivery = input
+        .request
+        .header(DELIVERY_HEADER)
+        .unwrap_or_default()
+        .trim();
+    let key = if delivery.is_empty() && !alert.instance_id.is_empty() {
+        format!("{}/{}", alert.instance_id, alert.status)
+    } else {
+        delivery.to_owned()
+    };
+    Output::accept(vec![
+        EventOut::new(name, body)
+            .subject(&alert.subject(verb))
+            .dedup_key(key),
+    ])
 }
 
 /// The field `name` of `body` as text: a string trimmed, a number written
@@ -173,31 +188,18 @@ fn text(body: &Value, name: &str) -> String {
 #[derive(Debug, Default)]
 struct Alert {
     kind: String,
-    id: String,
     name: String,
-    description: String,
-    url: String,
-    environment: String,
     datasets: Vec<String>,
     status: String,
-    summary: String,
-    details: String,
     instance_id: String,
     is_test: bool,
-    timestamp: String,
-    result_url: String,
-    slo_url: String,
 }
 
 impl Alert {
     fn read(body: &Value) -> Self {
         Self {
             kind: text(body, "kind"),
-            id: text(body, "id"),
             name: text(body, "name"),
-            description: text(body, "description"),
-            url: text(body, "url"),
-            environment: text(body, "environment"),
             datasets: body
                 .get("datasets")
                 .and_then(Value::as_array)
@@ -207,13 +209,8 @@ impl Alert {
                 .map(str::to_owned)
                 .collect(),
             status: text(body, "status"),
-            summary: text(body, "summary"),
-            details: text(body, "details"),
             instance_id: text(body, "instance_id"),
             is_test: body.get("is_test").and_then(Value::as_bool) == Some(true),
-            timestamp: text(body, "timestamp"),
-            result_url: text(body, "result_url"),
-            slo_url: text(body, "slo_url"),
         }
     }
 
@@ -232,65 +229,18 @@ impl Alert {
         }
     }
 
-    /// The event `name`: the alert `verb`; `delivery` is its dedup key.
-    fn event(&self, name: &str, verb: &str, delivery: &str) -> EventOut {
-        let (what, link) = match self.kind.as_str() {
-            "trigger" => ("trigger", "Trigger"),
-            "slo_budget_rate" => ("SLO (budget rate burn alert)", "Burn alert"),
-            _ => ("SLO (exhaustion time burn alert)", "Burn alert"),
-        };
+    /// The subject of the event: the alert `verb`.
+    fn subject(&self, verb: &str) -> String {
         let test = if self.is_test { "Test: " } else { "" };
-        let mut lines = vec![if self.name.is_empty() {
-            format!("{test}A Honeycomb {what} {verb}")
-        } else {
-            format!("{test}Honeycomb {what} {} {verb}", self.name)
-        }];
-        let datasets = self.datasets.join(", ");
-        for (label, value) in [
-            ("Summary", self.summary.as_str()),
-            ("Details", &self.details),
-            ("Description", &self.description),
-            ("Environment", &self.environment),
-            ("Datasets", &datasets),
-            ("At", &self.timestamp),
-            ("Result", &self.result_url),
-            (link, &self.url),
-            ("SLO", &self.slo_url),
-        ] {
-            if !value.is_empty() {
-                lines.push(format!("{label}: {value}"));
-            }
+        if !self.name.is_empty() {
+            return format!("{test}Honeycomb: {} {verb}", self.name);
         }
-        let subject = if self.name.is_empty() {
-            format!("{test}Honeycomb {what} {verb}")
-        } else {
-            format!("{test}Honeycomb: {} {verb}", self.name)
+        let what = match self.kind.as_str() {
+            "trigger" => "trigger",
+            "slo_budget_rate" => "SLO (budget rate burn alert)",
+            _ => "SLO (exhaustion time burn alert)",
         };
-        let key = if delivery.is_empty() && !self.instance_id.is_empty() {
-            format!("{}/{}", self.instance_id, self.status)
-        } else {
-            delivery.to_owned()
-        };
-        let mut event = EventOut::new(name, Value::String(lines.join("\n")))
-            .subject(&subject)
-            .dedup_key(key);
-        for (q, a) in [
-            ("Which alert?", self.name.as_str()),
-            ("What is its id?", &self.id),
-            ("What happened?", &self.summary),
-            ("Which environment?", &self.environment),
-            ("Which datasets?", &datasets),
-            ("Where are the results?", &self.result_url),
-            ("Where is the alert?", &self.url),
-            ("Which SLO?", &self.slo_url),
-            ("Which firing?", &self.instance_id),
-            ("Is it a test?", if self.is_test { "yes" } else { "" }),
-        ] {
-            if !a.is_empty() {
-                event = event.faq(q, a);
-            }
-        }
-        event
+        format!("{test}Honeycomb {what} {verb}")
     }
 }
 

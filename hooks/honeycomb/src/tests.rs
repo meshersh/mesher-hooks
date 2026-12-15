@@ -2,7 +2,7 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-use mesher_hook_sdk::{Faq, Request};
+use mesher_hook_sdk::Request;
 use serde_json::{Map, json};
 
 use super::*;
@@ -15,11 +15,6 @@ const DELIVERY: &str = "d-1";
 const TRIGGER: &str = include_str!("../testdata/trigger.json");
 const BUDGET_RATE: &str = include_str!("../testdata/slo_budget_rate.json");
 const EXHAUSTION_TIME: &str = include_str!("../testdata/slo_exhaustion_time.json");
-
-const TRIGGER_URL: &str = "https://ui.honeycomb.test/rebel-alliance/environments/test/datasets/falcon/triggers/4a77775a78666350356b48";
-const RESULT_URL: &str = "https://ui.honeycomb.test/rebel-alliance/environments/test/datasets/falcon/result/4656626d79/a/6e694854a6241";
-const BURN_URL: &str = "https://ui.honeycomb.test/rebel-alliance/environments/test/datasets/falcon/slos/burn_alerts/55376e5245627151337a";
-const SLO_URL: &str = "https://ui.honeycomb.test/rebel-alliance/environments/test/datasets/falcon/slo/6a373935455846566a4844";
 
 /// A request with `headers` to a registration with `inputs` (and the token
 /// [`TOKEN`]).
@@ -74,16 +69,6 @@ fn rejected(output: &Output, reason: &str) {
     assert!(!output.accept);
     assert_eq!(output.reason, reason);
     assert_eq!(output.events, []);
-}
-
-fn faq(pairs: &[(&str, &str)]) -> Vec<Faq> {
-    pairs
-        .iter()
-        .map(|(q, a)| Faq {
-            q: (*q).to_owned(),
-            a: (*a).to_owned(),
-        })
-        .collect()
 }
 
 /// `body` as JSON with `changes` over it.
@@ -149,89 +134,55 @@ fn the_icon_is_safe() {
     }
 }
 
+// The payload is the body the template rendered, as Honeycomb sent it.
 #[test]
 fn a_trigger_that_fired() {
-    let event = one(send(TRIGGER, &json!({})));
-    assert_eq!(event.name, "trigger.fired");
     assert_eq!(
-        event.subject,
-        "Test: Honeycomb: Deflector Shield Overload fired"
-    );
-    assert_eq!(event.dedup_key, DELIVERY);
-    assert_eq!(
-        event.payload,
-        format!(
-            "Test: Honeycomb trigger Deflector Shield Overload fired\n\
-             Summary: TEST: Triggered: Rear Deflector Shield Overload\n\
-             Details: test environment:\nCurrently less than or equal to threshold value (less than or equal to) for location: rear (value 0), location: port (value 0)\n\
-             Description: One or more deflector shields are overloaded. Consider diverting power from other shields to compensate. See YT-1300 Operations Manual page 167 for diagnostics.\n\
-             Environment: test\n\
-             Datasets: test\n\
-             At: 2024-11-21T16:40:22.896871538Z\n\
-             Result: {RESULT_URL}\n\
-             Trigger: {TRIGGER_URL}"
-        )
-    );
-    assert_eq!(
-        event.faq,
-        faq(&[
-            ("Which alert?", "Deflector Shield Overload"),
-            ("What is its id?", "JwwZxfcP5kH"),
-            (
-                "What happened?",
-                "TEST: Triggered: Rear Deflector Shield Overload"
-            ),
-            ("Which environment?", "test"),
-            ("Which datasets?", "test"),
-            ("Where are the results?", RESULT_URL),
-            ("Where is the alert?", TRIGGER_URL),
-            ("Which firing?", "c0fd570f-e920-4022-96d2-39e7df3e0621"),
-            ("Is it a test?", "yes"),
-        ])
+        one(send(TRIGGER, &json!({}))),
+        EventOut {
+            name: "trigger.fired".into(),
+            dedup_key: DELIVERY.into(),
+            subject: "Test: Honeycomb: Deflector Shield Overload fired".into(),
+            payload: serde_json::from_str(TRIGGER).unwrap(),
+            faq: Vec::new(),
+        }
     );
 }
 
 #[test]
 fn a_trigger_that_resolved() {
     let body = changed(TRIGGER, &json!({"status": "OK", "is_test": false}));
-    let event = one(send(body, &json!({})));
+    let event = one(send(&body, &json!({})));
     assert_eq!(event.name, "trigger.resolved");
     assert_eq!(
         event.subject,
         "Honeycomb: Deflector Shield Overload resolved"
     );
-    assert!(
-        event
-            .payload
-            .as_str()
-            .unwrap()
-            .starts_with("Honeycomb trigger Deflector Shield Overload resolved\n")
-    );
-    assert!(!event.faq.iter().any(|f| f.q == "Is it a test?"));
+    assert_eq!(event.payload, serde_json::from_str::<Value>(&body).unwrap());
 }
 
 #[test]
 fn slo_burn_alerts() {
-    let event = one(send(BUDGET_RATE, &json!({})));
-    assert_eq!(event.name, "slo.burning");
     assert_eq!(
-        event.subject,
-        "Test: Honeycomb: Diagnostics Check Errors is burning its error budget"
+        one(send(BUDGET_RATE, &json!({}))),
+        EventOut {
+            name: "slo.burning".into(),
+            dedup_key: DELIVERY.into(),
+            subject: "Test: Honeycomb: Diagnostics Check Errors is burning its error budget".into(),
+            payload: serde_json::from_str(BUDGET_RATE).unwrap(),
+            faq: Vec::new(),
+        }
     );
-    let payload = event.payload.as_str().unwrap();
-    assert!(payload.starts_with(
-        "Test: Honeycomb SLO (budget rate burn alert) Diagnostics Check Errors is burning its error budget\n\
-         Summary: Triggered: Diagnostics Check Errors budget rate is above 5%\n"
-    ), "{payload}");
-    assert!(payload.ends_with(&format!("\nBurn alert: {BURN_URL}\nSLO: {SLO_URL}")));
-    assert!(event.faq.contains(&faq(&[("Which SLO?", SLO_URL)])[0]));
-
-    let event = one(send(EXHAUSTION_TIME, &json!({})));
-    assert_eq!(event.name, "slo.burning");
-    assert!(event.payload.as_str().unwrap().starts_with(
-        "Test: Honeycomb SLO (exhaustion time burn alert) Diagnostics Check Errors is burning"
-    ));
-
+    assert_eq!(
+        one(send(EXHAUSTION_TIME, &json!({}))),
+        EventOut {
+            name: "slo.burning".into(),
+            dedup_key: DELIVERY.into(),
+            subject: "Test: Honeycomb: Diagnostics Check Errors is burning its error budget".into(),
+            payload: serde_json::from_str(EXHAUSTION_TIME).unwrap(),
+            faq: Vec::new(),
+        }
+    );
     let event = one(send(
         changed(EXHAUSTION_TIME, &json!({"status": "OK"})),
         &json!({}),
@@ -244,22 +195,46 @@ fn slo_burn_alerts() {
 }
 
 #[test]
+fn an_alert_without_a_name_is_named_by_its_kind() {
+    for (kind, subject) in [
+        ("trigger", "Honeycomb trigger fired"),
+        (
+            "slo_budget_rate",
+            "Honeycomb SLO (budget rate burn alert) is burning its error budget",
+        ),
+        (
+            "slo_exhaustion_time",
+            "Honeycomb SLO (exhaustion time burn alert) is burning its error budget",
+        ),
+    ] {
+        let body = json!({"kind": kind, "status": "TRIGGERED"}).to_string();
+        assert_eq!(one(send(body, &json!({}))).subject, subject);
+    }
+}
+
+#[test]
 fn without_a_delivery_id_the_firing_is_the_key() {
     let output = handle(&delivery(&[(TOKEN_HEADER, TOKEN)], TRIGGER, &json!({})));
     assert_eq!(
         one(output).dedup_key,
         "c0fd570f-e920-4022-96d2-39e7df3e0621/TRIGGERED"
     );
+    let body = json!({"kind": "trigger", "status": "OK", "id": 7});
     let output = handle(&delivery(
         &[(TOKEN_HEADER, TOKEN)],
-        r#"{"kind": "trigger", "status": "OK", "id": 7}"#,
+        body.to_string(),
         &json!({}),
     ));
-    let event = one(output);
-    assert_eq!(event.dedup_key, "");
-    assert_eq!(event.subject, "Honeycomb trigger resolved");
-    assert_eq!(event.payload, "A Honeycomb trigger resolved");
-    assert_eq!(event.faq, faq(&[("What is its id?", "7")]));
+    assert_eq!(
+        one(output),
+        EventOut {
+            name: "trigger.resolved".into(),
+            dedup_key: String::new(),
+            subject: "Honeycomb trigger resolved".into(),
+            payload: body,
+            faq: Vec::new(),
+        }
+    );
 }
 
 #[test]
