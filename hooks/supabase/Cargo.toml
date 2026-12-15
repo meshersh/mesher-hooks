@@ -1,7 +1,7 @@
 [package]
 name = "mesher-hook-supabase"
-description = "The Supabase Platform Webhooks hook: checks webhook-signature (Standard Webhooks) and writes project, preview branch and leaked secret events an agent can act on."
-version = "1.0.0"
+description = "The Supabase Platform Webhooks hook: checks webhook-signature (Standard Webhooks) and writes project, preview branch and leaked secret events, each with the delivery as Supabase sent it."
+version = "2.0.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
