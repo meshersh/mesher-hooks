@@ -49,3 +49,6 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# Until mesher-sdks tags v0.7.0 on crates.io: its PR branch, for the hook
+# handshake (mesher-hook-sdk) and the 0.7.0 manifest checks.
+allow-git = ["https://github.com/meshersh/mesher-sdks"]

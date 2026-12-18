@@ -1,0 +1,7 @@
+{
+  "type": "webhook.verification",
+  "timestamp": "2025-12-31T23:20:00Z",
+  "data": {
+    "challenge": "example-challenge-4f1c2a"
+  }
+}

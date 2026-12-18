@@ -85,10 +85,7 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
-    assert!(
-        event.subject.is_empty() && event.faq.is_empty(),
-        "{event:?}"
-    );
+    assert!(event.subject.is_empty(), "{event:?}");
     assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     event
 }
@@ -225,7 +222,6 @@ fn a_build_that_succeeded() {
             dedup_key: "build/2727068/succeeded".into(),
             subject: String::new(),
             payload: sent(BUILD),
-            faq: Vec::new(),
         }
     );
 }
@@ -294,7 +290,6 @@ fn a_stage_that_failed() {
             dedup_key: "stage/2/c2c2c2c2-dddd-eeee-ffff-a3a3a3a3a3a3/failed".into(),
             subject: String::new(),
             payload: sent(&body),
-            faq: Vec::new(),
         }
     );
 }
@@ -319,7 +314,6 @@ fn a_pull_request_created() {
             dedup_key: "pr/b1b1b1b1-cccc-dddd-eeee-f2f2f2f2f2f2/1/created".into(),
             subject: String::new(),
             payload: sent(PR),
-            faq: Vec::new(),
         }
     );
 }
@@ -336,7 +330,6 @@ fn a_pull_request_comment() {
                     .into(),
             subject: String::new(),
             payload: sent(COMMENT),
-            faq: Vec::new(),
         }
     );
     // An edit has a key of its own.
@@ -366,7 +359,6 @@ fn a_work_item_created() {
             dedup_key: "workitem/5/created".into(),
             subject: String::new(),
             payload: sent(WORK_ITEM),
-            faq: Vec::new(),
         }
     );
     none(&handle(&delivery(

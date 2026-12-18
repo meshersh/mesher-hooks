@@ -118,7 +118,6 @@ fn one(output: Output) -> EventOut {
         event.name
     );
     assert_eq!(event.subject, "", "{event:?}");
-    assert_eq!(event.faq, [], "{event:?}");
     assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     event
 }
@@ -288,7 +287,6 @@ fn a_build_that_passed() {
             dedup_key: "build f62a1b4d-10f9-4790-bc1c-e2c3a0c80983 passed".into(),
             subject: String::new(),
             payload: parsed(BUILD),
-            faq: Vec::new(),
         }
     );
 }
@@ -304,7 +302,6 @@ fn a_build_that_failed_signed() {
             dedup_key: "build f62a1b4d-10f9-4790-bc1c-e2c3a0c80983 failed".into(),
             subject: String::new(),
             payload: parsed(&body),
-            faq: Vec::new(),
         }
     );
 }
@@ -372,7 +369,6 @@ fn a_job_that_failed() {
             dedup_key: "job b63254c0-3271-4a98-8270-7cfbd6c2f14e failed".into(),
             subject: String::new(),
             payload: parsed(&body),
-            faq: Vec::new(),
         }
     );
 }

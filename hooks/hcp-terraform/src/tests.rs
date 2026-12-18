@@ -91,7 +91,6 @@ fn one(output: Output) -> EventOut {
         event.name
     );
     assert_eq!(event.subject, "", "{event:?}");
-    assert_eq!(event.faq, [], "{event:?}");
     assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     event
 }
@@ -221,7 +220,6 @@ fn a_canceled_run() {
             dedup_key: "run/run-FwnENkvDnrpyFC7M/run:run_canceled/2019-01-25T18:37:04.000Z".into(),
             subject: String::new(),
             payload: parsed(RUN),
-            faq: Vec::new(),
         }
     );
     // Without `trigger_type` (older payloads), a canceled run's state says so.
@@ -329,7 +327,6 @@ fn drift_detected() {
             dedup_key: "assessment/asmtres-vRVQxpqq64EA9V5a/assessment:drifted".into(),
             subject: String::new(),
             payload: parsed(ASSESSMENT),
-            faq: Vec::new(),
         }
     );
 }

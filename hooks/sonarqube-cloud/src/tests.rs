@@ -59,7 +59,6 @@ fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
     assert_eq!(event.subject, "");
-    assert_eq!(event.faq, []);
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -178,7 +177,6 @@ fn a_failed_quality_gate() {
             dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
             subject: String::new(),
             payload: parsed(FAILED),
-            faq: Vec::new(),
         }
     );
 }
@@ -192,7 +190,6 @@ fn a_passed_quality_gate_from_the_docs_example() {
             dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
             subject: String::new(),
             payload: parsed(DOCS),
-            faq: Vec::new(),
         }
     );
 }
@@ -225,7 +222,6 @@ fn a_failed_background_task_is_a_failed_analysis() {
             dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
             subject: String::new(),
             payload: parsed(&body),
-            faq: Vec::new(),
         }
     );
     // A failed task wins over a quality gate it may carry.

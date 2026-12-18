@@ -14,6 +14,7 @@ network, no environment, 32 MiB of memory and 250 ms per request.
 
 | Hook | Checks | Writes |
 | --- | --- | --- |
+| [`agentrq`](hooks/agentrq) | `webhook-signature` (Standard Webhooks: `webhook-id`, `webhook-timestamp` within 5 minutes; the webhook's `whsec_` signing secret, any of several signatures while it rotates); declares a `handshake` so mesher answers AgentRQ's `webhook.verification` with its challenge | every AgentRQ event type under its own name: `task.created`, `task.completed`, `message.created`, `session.inputRequested`, … (41), from each workspace whose Webhooks tab holds the URL |
 | [`alertmanager`](hooks/alertmanager) | `Authorization: Bearer <token>`, from `webhook_configs: [{url: <hook URL>, http_config: {authorization: {credentials: <token>}}}]` (Alertmanager does not sign webhooks) | `alert.firing`, `alert.resolved`, one per alert of a notification; narrowed by alert labels |
 | [`azure-devops`](hooks/azure-devops) | `Authorization: Basic`, the Web Hooks subscription's basic authentication username and password (Azure DevOps does not sign service hooks) | `build.failed`, `build.partially_succeeded`, `build.succeeded`, `stage.failed` (a pipeline run stage), `pr.created`, `pr.commented`, `workitem.created`; narrowed by project and repository globs |
 | [`betterstack`](hooks/betterstack) | `X-Hook-Token` custom header (Better Stack does not sign webhooks) | `incident.started`, `incident.acknowledged`, `incident.resolved`, from the body template in its README; optionally only for some monitors |

@@ -1,0 +1,464 @@
+{
+  "abiVersion": 1,
+  "name": "agentrq",
+  "version": "1.0.0",
+  "description": "Tasks, messages, workspaces, Pano docs, skills, presets and agent sessions of AgentRQ workspaces. Checks webhook-signature (Standard Webhooks); answers webhook.verification.",
+  "group": "ai",
+  "category": "agent-orchestration",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "AgentRQ",
+    "docs": "https://agentrq.com/features/webhooks",
+    "steps": [
+      {
+        "text": "In AgentRQ, open the workspace's settings, choose **Webhooks** and add a webhook (or call the AgentRQ MCP `webhook` tool's `create`). Paste the hook URL as its URL: AgentRQ checks it with a `webhook.verification` request, which mesher answers for the hook, before it saves.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "Tick the events to send (`task.*` or `*` in `create` picks a whole kind, or every one).",
+        "events": [
+          {
+            "name": "task.created",
+            "sends": [
+              "task.created"
+            ]
+          },
+          {
+            "name": "task.updated",
+            "sends": [
+              "task.updated"
+            ]
+          },
+          {
+            "name": "task.completed",
+            "sends": [
+              "task.completed"
+            ]
+          },
+          {
+            "name": "task.approved",
+            "sends": [
+              "task.approved"
+            ]
+          },
+          {
+            "name": "task.rejected",
+            "sends": [
+              "task.rejected"
+            ]
+          },
+          {
+            "name": "task.titleUpdated",
+            "sends": [
+              "task.titleUpdated"
+            ]
+          },
+          {
+            "name": "task.allowAllCommandsToggled",
+            "sends": [
+              "task.allowAllCommandsToggled"
+            ]
+          },
+          {
+            "name": "task.forked",
+            "sends": [
+              "task.forked"
+            ]
+          },
+          {
+            "name": "task.scheduledRunCreated",
+            "sends": [
+              "task.scheduledRunCreated"
+            ]
+          },
+          {
+            "name": "task.deleted",
+            "sends": [
+              "task.deleted"
+            ]
+          },
+          {
+            "name": "message.created",
+            "sends": [
+              "message.created"
+            ]
+          },
+          {
+            "name": "message.updated",
+            "sends": [
+              "message.updated"
+            ]
+          },
+          {
+            "name": "workspace.updated",
+            "sends": [
+              "workspace.updated"
+            ]
+          },
+          {
+            "name": "workspace.idReset",
+            "sends": [
+              "workspace.idReset"
+            ]
+          },
+          {
+            "name": "workspace.forked",
+            "sends": [
+              "workspace.forked"
+            ]
+          },
+          {
+            "name": "workspace.merged",
+            "sends": [
+              "workspace.merged"
+            ]
+          },
+          {
+            "name": "workspace.shared",
+            "sends": [
+              "workspace.shared"
+            ]
+          },
+          {
+            "name": "workspace.deleted",
+            "sends": [
+              "workspace.deleted"
+            ]
+          },
+          {
+            "name": "workspace.siteShared",
+            "sends": [
+              "workspace.siteShared"
+            ]
+          },
+          {
+            "name": "workspace.siteUnshared",
+            "sends": [
+              "workspace.siteUnshared"
+            ]
+          },
+          {
+            "name": "workspace.gitSyncUpdated",
+            "sends": [
+              "workspace.gitSyncUpdated"
+            ]
+          },
+          {
+            "name": "workspace.gitSyncPushed",
+            "sends": [
+              "workspace.gitSyncPushed"
+            ]
+          },
+          {
+            "name": "pano.created",
+            "sends": [
+              "pano.created"
+            ]
+          },
+          {
+            "name": "pano.updated",
+            "sends": [
+              "pano.updated"
+            ]
+          },
+          {
+            "name": "pano.commented",
+            "sends": [
+              "pano.commented"
+            ]
+          },
+          {
+            "name": "pano.fileAttached",
+            "sends": [
+              "pano.fileAttached"
+            ]
+          },
+          {
+            "name": "pano.linked",
+            "sends": [
+              "pano.linked"
+            ]
+          },
+          {
+            "name": "pano.deleted",
+            "sends": [
+              "pano.deleted"
+            ]
+          },
+          {
+            "name": "skill.enabled",
+            "sends": [
+              "skill.enabled"
+            ]
+          },
+          {
+            "name": "skill.disabled",
+            "sends": [
+              "skill.disabled"
+            ]
+          },
+          {
+            "name": "preset.created",
+            "sends": [
+              "preset.created"
+            ]
+          },
+          {
+            "name": "preset.updated",
+            "sends": [
+              "preset.updated"
+            ]
+          },
+          {
+            "name": "preset.deleted",
+            "sends": [
+              "preset.deleted"
+            ]
+          },
+          {
+            "name": "session.created",
+            "sends": [
+              "session.created"
+            ]
+          },
+          {
+            "name": "session.started",
+            "sends": [
+              "session.started"
+            ]
+          },
+          {
+            "name": "session.resumed",
+            "sends": [
+              "session.resumed"
+            ]
+          },
+          {
+            "name": "session.refused",
+            "sends": [
+              "session.refused"
+            ]
+          },
+          {
+            "name": "session.inputRequested",
+            "sends": [
+              "session.inputRequested"
+            ]
+          },
+          {
+            "name": "session.killed",
+            "sends": [
+              "session.killed"
+            ]
+          },
+          {
+            "name": "session.ended",
+            "sends": [
+              "session.ended"
+            ]
+          },
+          {
+            "name": "webhook.tested",
+            "sends": [
+              "webhook.tested"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "AgentRQ shows the signing secret (`whsec_…`) once, when the webhook is saved (the Webhooks tab can reveal it again): paste it.",
+        "input": "secret"
+      },
+      {
+        "text": "Webhooks are per workspace: repeat these steps in each workspace to watch, with the same URL. Each webhook has its own secret, so give each workspace its own registration, or paste one secret everywhere."
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "secret",
+      "label": "Signing secret (whsec_…) of the AgentRQ webhook; the same in every workspace only if pasted so",
+      "type": "string",
+      "secret": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "task.created",
+      "description": "A task was created"
+    },
+    {
+      "name": "task.updated",
+      "description": "A task changed: its status, assignee, body or another field"
+    },
+    {
+      "name": "task.completed",
+      "description": "A task was completed"
+    },
+    {
+      "name": "task.approved",
+      "description": "A person approved a task's request"
+    },
+    {
+      "name": "task.rejected",
+      "description": "A person rejected a task or its request"
+    },
+    {
+      "name": "task.titleUpdated",
+      "description": "A task was renamed"
+    },
+    {
+      "name": "task.allowAllCommandsToggled",
+      "description": "A task's allow-all-commands switch was turned on or off"
+    },
+    {
+      "name": "task.forked",
+      "description": "A task was forked"
+    },
+    {
+      "name": "task.scheduledRunCreated",
+      "description": "A scheduled task started a run, a new task"
+    },
+    {
+      "name": "task.deleted",
+      "description": "A task was deleted"
+    },
+    {
+      "name": "message.created",
+      "description": "A message was added to a task"
+    },
+    {
+      "name": "message.updated",
+      "description": "A task's message was edited"
+    },
+    {
+      "name": "workspace.updated",
+      "description": "A workspace's settings changed"
+    },
+    {
+      "name": "workspace.idReset",
+      "description": "A workspace's ID was reset"
+    },
+    {
+      "name": "workspace.forked",
+      "description": "A workspace was forked"
+    },
+    {
+      "name": "workspace.merged",
+      "description": "A fork was merged into its workspace"
+    },
+    {
+      "name": "workspace.shared",
+      "description": "A workspace was shared"
+    },
+    {
+      "name": "workspace.deleted",
+      "description": "A workspace was deleted"
+    },
+    {
+      "name": "workspace.siteShared",
+      "description": "A workspace's site was shared"
+    },
+    {
+      "name": "workspace.siteUnshared",
+      "description": "A workspace's site stopped being shared"
+    },
+    {
+      "name": "workspace.gitSyncUpdated",
+      "description": "A workspace's git sync settings changed"
+    },
+    {
+      "name": "workspace.gitSyncPushed",
+      "description": "A workspace's git sync pushed to its repository"
+    },
+    {
+      "name": "pano.created",
+      "description": "A Pano doc was created"
+    },
+    {
+      "name": "pano.updated",
+      "description": "A Pano doc was edited"
+    },
+    {
+      "name": "pano.commented",
+      "description": "A Pano doc was commented on"
+    },
+    {
+      "name": "pano.fileAttached",
+      "description": "A file was attached to a Pano doc"
+    },
+    {
+      "name": "pano.linked",
+      "description": "A Pano doc was linked"
+    },
+    {
+      "name": "pano.deleted",
+      "description": "A Pano doc was deleted"
+    },
+    {
+      "name": "skill.enabled",
+      "description": "A skill was turned on in a workspace"
+    },
+    {
+      "name": "skill.disabled",
+      "description": "A skill was turned off in a workspace"
+    },
+    {
+      "name": "preset.created",
+      "description": "A preset was created"
+    },
+    {
+      "name": "preset.updated",
+      "description": "A preset was changed"
+    },
+    {
+      "name": "preset.deleted",
+      "description": "A preset was deleted"
+    },
+    {
+      "name": "session.created",
+      "description": "An agent session was created"
+    },
+    {
+      "name": "session.started",
+      "description": "An agent session started"
+    },
+    {
+      "name": "session.resumed",
+      "description": "An agent session resumed"
+    },
+    {
+      "name": "session.refused",
+      "description": "An agent session was refused"
+    },
+    {
+      "name": "session.inputRequested",
+      "description": "An agent session is waiting for a person's input"
+    },
+    {
+      "name": "session.killed",
+      "description": "An agent session was killed"
+    },
+    {
+      "name": "session.ended",
+      "description": "An agent session ended"
+    },
+    {
+      "name": "webhook.tested",
+      "description": "A test event, sent from the Webhooks tab or the webhook tool"
+    }
+  ],
+  "handshake": {
+    "when": {
+      "pointer": "/type",
+      "equals": "webhook.verification"
+    },
+    "respond": {
+      "status": 200,
+      "json": {
+        "challenge": "/data/challenge"
+      }
+    }
+  }
+}

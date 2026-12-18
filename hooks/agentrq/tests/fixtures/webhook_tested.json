@@ -1,0 +1,8 @@
+{
+  "type": "webhook.tested",
+  "timestamp": "2025-12-31T23:30:00Z",
+  "data": {
+    "webhookId": "0exampleWh1",
+    "workspaceId": "0exampleWs1"
+  }
+}

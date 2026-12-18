@@ -67,10 +67,7 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
-    assert!(
-        event.subject.is_empty() && event.faq.is_empty(),
-        "{event:?}"
-    );
+    assert!(event.subject.is_empty(), "{event:?}");
     event
 }
 
@@ -93,7 +90,6 @@ fn event(name: &str, body: &str) -> EventOut {
         dedup_key: "d-1".into(),
         subject: String::new(),
         payload: sent(body),
-        faq: Vec::new(),
     }
 }
 

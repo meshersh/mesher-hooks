@@ -53,7 +53,6 @@ fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
     assert_eq!(event.subject, "");
-    assert_eq!(event.faq, []);
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -146,7 +145,6 @@ fn a_trigger_that_fired() {
             dedup_key: DELIVERY.into(),
             subject: String::new(),
             payload: serde_json::from_str(TRIGGER).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -168,7 +166,6 @@ fn slo_burn_alerts() {
             dedup_key: DELIVERY.into(),
             subject: String::new(),
             payload: serde_json::from_str(BUDGET_RATE).unwrap(),
-            faq: Vec::new(),
         }
     );
     assert_eq!(
@@ -178,7 +175,6 @@ fn slo_burn_alerts() {
             dedup_key: DELIVERY.into(),
             subject: String::new(),
             payload: serde_json::from_str(EXHAUSTION_TIME).unwrap(),
-            faq: Vec::new(),
         }
     );
     let event = one(send(
@@ -220,7 +216,6 @@ fn without_a_delivery_id_the_firing_is_the_key() {
             dedup_key: String::new(),
             subject: String::new(),
             payload: body,
-            faq: Vec::new(),
         }
     );
 }

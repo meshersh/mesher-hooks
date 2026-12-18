@@ -56,10 +56,7 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
-    assert!(
-        event.subject.is_empty() && event.faq.is_empty(),
-        "{event:?}"
-    );
+    assert!(event.subject.is_empty(), "{event:?}");
     event
 }
 
@@ -172,7 +169,6 @@ fn a_health_check_status_change() {
             ),
             subject: String::new(),
             payload: serde_json::from_str(HEALTH_CHECK).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -192,7 +188,6 @@ fn each_alert_type_it_reads_writes_its_event() {
                 dedup_key: format!("{kind}/string/{END}/1136214245/{}", digest("Down.")),
                 subject: String::new(),
                 payload: serde_json::from_str(&body).unwrap(),
-                faq: Vec::new(),
             }
         );
     }

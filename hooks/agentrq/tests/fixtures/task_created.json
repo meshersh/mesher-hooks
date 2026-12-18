@@ -1,0 +1,14 @@
+{
+  "type": "task.created",
+  "timestamp": "2025-12-31T23:40:00Z",
+  "data": {
+    "id": "0exampleTk1",
+    "workspaceId": "0exampleWs1",
+    "title": "Add the agentrq hook",
+    "body": "Signed webhooks start mesher workflows.",
+    "status": "notstarted",
+    "assignee": "agent",
+    "createdAt": "2025-12-31T23:40:00Z",
+    "updatedAt": "2025-12-31T23:40:00Z"
+  }
+}

@@ -77,7 +77,6 @@ fn events(output: Output) -> Vec<EventOut> {
         );
         // Only the name, the body and the key.
         assert_eq!(event.subject, "");
-        assert_eq!(event.faq, []);
     }
     output.events
 }
@@ -142,7 +141,6 @@ fn the_docs_new_item_is_a_created_issue() {
             dedup_key: "new_item/272716944/issue.created".into(),
             subject: String::new(),
             payload: serde_json::from_str(DOCS_NEW_ITEM).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -162,7 +160,6 @@ fn the_docs_high_occurrence_rate_is_a_spiking_issue() {
             dedup_key: "item_velocity/272716944/481777744/100/300/issue.spiking".into(),
             subject: String::new(),
             payload: serde_json::from_str(DOCS_ITEM_VELOCITY).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -177,7 +174,6 @@ fn the_docs_10_nth_occurrence_is_a_milestone() {
             dedup_key: "exp_repeat_item/272716944/10/issue.milestone".into(),
             subject: String::new(),
             payload: serde_json::from_str(DOCS_EXP_REPEAT_ITEM).unwrap(),
-            faq: Vec::new(),
         }
     );
     // The 100th is another event.
@@ -198,7 +194,6 @@ fn the_docs_deploy_is_reported() {
             dedup_key: "deploy/187585".into(),
             subject: String::new(),
             payload: serde_json::from_str(DOCS_DEPLOY).unwrap(),
-            faq: Vec::new(),
         }
     );
 }

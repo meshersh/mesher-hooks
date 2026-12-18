@@ -61,7 +61,6 @@ fn events(output: Output) -> Vec<EventOut> {
             event.name
         );
         assert_eq!(event.subject, "");
-        assert_eq!(event.faq, []);
     }
     output.events
 }
@@ -185,7 +184,6 @@ fn the_flag_example_turns_the_flag_on() {
             dedup_key: format!("1234a56b7c89d012345e678f/flag.turned_on/{RESOURCE}"),
             subject: String::new(),
             payload: parsed(FLAG_TURNED_ON),
-            faq: Vec::new(),
         }
     );
 }
@@ -365,7 +363,6 @@ fn a_bare_entry_is_keyed_by_its_resource() {
             dedup_key: "e1/flag.deleted/proj/:flag/f".into(),
             subject: String::new(),
             payload: body,
-            faq: Vec::new(),
         }
     );
 }

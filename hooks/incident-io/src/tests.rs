@@ -103,7 +103,7 @@ fn changed(fixture: &str, change: impl FnOnce(&mut Value)) -> String {
 }
 
 /// The single event of an accepted request, which the manifest must
-/// declare, with `msg_1` as its dedup key and no subject or FAQ.
+/// declare, with `msg_1` as its dedup key and no subject.
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     assert_eq!(output.reason, "");
@@ -115,7 +115,6 @@ fn one(output: Output) -> EventOut {
     );
     assert_eq!(event.dedup_key, "msg_1");
     assert!(event.subject.is_empty(), "{event:?}");
-    assert!(event.faq.is_empty(), "{event:?}");
     event
 }
 
@@ -323,7 +322,6 @@ fn event(name: &str, body: &str) -> EventOut {
         dedup_key: "msg_1".into(),
         subject: String::new(),
         payload: serde_json::from_str(body).unwrap(),
-        faq: Vec::new(),
     }
 }
 

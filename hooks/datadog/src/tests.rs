@@ -90,7 +90,6 @@ fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
     assert_eq!(event.subject, "");
-    assert_eq!(event.faq, []);
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -210,7 +209,6 @@ fn a_triggered_monitor() {
             dedup_key: "1234567".into(),
             subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -252,7 +250,6 @@ fn a_bare_body_is_named_by_its_transition() {
             dedup_key: String::new(),
             subject: String::new(),
             payload: body,
-            faq: Vec::new(),
         }
     );
 }

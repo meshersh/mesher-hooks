@@ -126,10 +126,7 @@ fn events(output: Output) -> Vec<EventOut> {
             "{} is not in the manifest",
             event.name
         );
-        assert!(
-            event.subject.is_empty() && event.faq.is_empty(),
-            "{event:?}"
-        );
+        assert!(event.subject.is_empty(), "{event:?}");
         assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     }
     output.events
@@ -223,7 +220,6 @@ fn the_docs_snapshot_writes_one_issue_found() {
             dedup_key: format!("{PROJECT_ID} 2019-02-05T08:54:07.704Z issues.found"),
             subject: String::new(),
             payload: serde_json::from_str(SNAPSHOT).unwrap(),
-            faq: Vec::new(),
         }
     );
 }

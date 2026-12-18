@@ -48,12 +48,11 @@ fn send(body: &str, inputs: &Value) -> Output {
 }
 
 /// The single event of an accepted request, which the manifest must declare
-/// and which has no subject or FAQ.
+/// and which has no subject.
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
     assert!(event.subject.is_empty(), "{event:?}");
-    assert!(event.faq.is_empty(), "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -156,7 +155,6 @@ fn writes_alert_created_from_the_docs_example() {
             dedup_key: "052652ac-5d1c-464a-812a-7dd18bbfba8c/Create/1420452193166002000".into(),
             subject: String::new(),
             payload: serde_json::from_str(CREATE).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -207,7 +205,6 @@ fn writes_alert_escalated_from_the_docs_example() {
                 .into(),
             subject: String::new(),
             payload: serde_json::from_str(ESCALATE).unwrap(),
-            faq: Vec::new(),
         }
     );
 }

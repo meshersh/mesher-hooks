@@ -88,12 +88,11 @@ fn with_signature(mut input: HandleInput, signature: &str) -> HandleInput {
 }
 
 /// The single event of an accepted request, which the manifest must declare
-/// and which has no subject or FAQ.
+/// and which has no subject.
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
     assert!(event.subject.is_empty(), "{event:?}");
-    assert!(event.faq.is_empty(), "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -295,7 +294,6 @@ fn an_incident_triggered() {
             dedup_key: EVENT_ID.into(),
             subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -323,7 +321,6 @@ fn an_incident_with_little_data() {
             dedup_key: "w-1".into(),
             subject: String::new(),
             payload: serde_json::from_str(body).unwrap(),
-            faq: Vec::new(),
         }
     );
 
@@ -348,7 +345,6 @@ fn a_note_added() {
             dedup_key: EVENT_ID.into(),
             subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
-            faq: Vec::new(),
         }
     );
 }

@@ -51,7 +51,7 @@ fn send(body: &str, inputs: &Value) -> Output {
 }
 
 /// The events of an accepted request, which the manifest must declare and
-/// which have no subject or FAQ.
+/// which have no subject.
 fn events(output: Output) -> Vec<EventOut> {
     assert!(output.accept, "{output:?}");
     assert_eq!(output.reason, "");
@@ -62,7 +62,6 @@ fn events(output: Output) -> Vec<EventOut> {
             event.name
         );
         assert!(event.subject.is_empty(), "{event:?}");
-        assert!(event.faq.is_empty(), "{event:?}");
     }
     output.events
 }
@@ -172,7 +171,6 @@ fn writes_the_docs_example_as_a_failed_deployment() {
             dedup_key: "deploy.failed/<deployment id>/2025-11-21T23:48:42.311Z".into(),
             subject: String::new(),
             payload: serde_json::from_str(DOCS_EXAMPLE).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -187,7 +185,6 @@ fn writes_the_guide_example() {
             dedup_key: "deploy.failed/.../2025-11-21T23:48:42.311Z".into(),
             subject: String::new(),
             payload: serde_json::from_str(GUIDE_EXAMPLE).unwrap(),
-            faq: Vec::new(),
         }
     );
 }

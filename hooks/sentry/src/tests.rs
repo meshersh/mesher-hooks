@@ -74,7 +74,6 @@ fn one(output: Output) -> EventOut {
     );
     // Only the name, the body and the key.
     assert_eq!(event.subject, "");
-    assert_eq!(event.faq, []);
     event
 }
 
@@ -97,7 +96,6 @@ fn sent(name: &str, key: &str, body: &str) -> EventOut {
         dedup_key: key.into(),
         subject: String::new(),
         payload: serde_json::from_str(body).unwrap(),
-        faq: Vec::new(),
     }
 }
 
@@ -520,7 +518,6 @@ fn all(output: Output) -> Vec<EventOut> {
         );
         // Only the name, the body and the key.
         assert_eq!(event.subject, "");
-        assert_eq!(event.faq, []);
     }
     output.events
 }

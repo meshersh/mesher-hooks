@@ -80,7 +80,6 @@ fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
     assert_eq!(event.subject, "");
-    assert_eq!(event.faq, []);
     assert!(manifest().events.iter().any(|e| e.name == event.name));
     event
 }
@@ -158,7 +157,6 @@ fn a_triggered_incident() {
             dedup_key: "incident.triggered/tune-squad/deploy/1765312200000".into(),
             subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -173,7 +171,6 @@ fn acknowledged_and_resolved_incidents() {
             dedup_key: "incident.acknowledged/tune-squad/deploy/1765312200000".into(),
             subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
-            faq: Vec::new(),
         }
     );
     let event = one(delivered(

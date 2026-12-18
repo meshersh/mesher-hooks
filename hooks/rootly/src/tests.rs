@@ -93,12 +93,11 @@ fn alert_created() -> String {
 }
 
 /// The single event of an accepted request, which the manifest must declare
-/// and which has no subject or FAQ.
+/// and which has no subject.
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
     assert!(event.subject.is_empty(), "{event:?}");
-    assert!(event.faq.is_empty(), "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -309,7 +308,6 @@ fn an_incident_created() {
             dedup_key: INCIDENT_EVENT_ID.into(),
             subject: String::new(),
             payload: serde_json::from_str(INCIDENT).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -337,7 +335,6 @@ fn an_incident_with_little_data() {
             dedup_key: String::new(),
             subject: String::new(),
             payload: body,
-            faq: Vec::new(),
         }
     );
 }
@@ -353,7 +350,6 @@ fn an_alert_created() {
             dedup_key: ALERT_EVENT_ID.into(),
             subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
-            faq: Vec::new(),
         }
     );
 }

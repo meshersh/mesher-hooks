@@ -1,0 +1,37 @@
+{
+  "secret": "whsec_bWVzaGVyLWhvb2tzIGFnZW50cnEgdGVzdCBrZXk=",
+  "oldSecret": "whsec_bWVzaGVyLWhvb2tzIGFnZW50cnEgb2xkIHRlc3Qga2V5",
+  "webhook-timestamp": "1767225600",
+  "deliveries": [
+    {
+      "file": "task_created.json",
+      "webhook-id": "msg_example01",
+      "webhook-signature": "v1,B5ZDs3sXsBAHGHIAmdRiFYTU5qelhJFoeyLN5Q5zjEs="
+    },
+    {
+      "file": "task_completed.json",
+      "webhook-id": "msg_example02",
+      "webhook-signature": "v1,LVn8HSPK8QPdxNBZxluspIwnoTqyIP9MjguUf9FuU4s= v1,0sTjbtAJf1VfUUYHUbU1+IjqCX3M3R22rXH7WwERS6A="
+    },
+    {
+      "file": "message_created.json",
+      "webhook-id": "msg_example03",
+      "webhook-signature": "v1,h13Pb539GruhLENqIe2L7f01So0C8c95q2TRKyLaYXg="
+    },
+    {
+      "file": "session_input_requested.json",
+      "webhook-id": "msg_example04",
+      "webhook-signature": "v1,TVgu6SVpba8UXN2TDsPUsjBpDWYxZZwyAGQtE5NonF8="
+    },
+    {
+      "file": "webhook_tested.json",
+      "webhook-id": "msg_example05",
+      "webhook-signature": "v1,AYwmov5s28ide3nR5oY3dL9GWONvMBix5wIsfoHby7A="
+    },
+    {
+      "file": "webhook_verification.json",
+      "webhook-id": "msg_example06",
+      "webhook-signature": "v1,EhTR2cX6FPyC0Mc9lKayy1uCoxHU6dbCSyEOHwLNzQU="
+    }
+  ]
+}

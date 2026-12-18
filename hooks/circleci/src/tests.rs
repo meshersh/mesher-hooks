@@ -84,7 +84,6 @@ fn one(output: Output) -> EventOut {
         event.name
     );
     assert_eq!(event.subject, "", "{event:?}");
-    assert_eq!(event.faq, [], "{event:?}");
     assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     event
 }
@@ -229,7 +228,6 @@ fn a_successful_workflow_writes_workflow_succeeded() {
             dedup_key: "3888f21b-eaa7-38e3-8f3d-75a63bba8895".into(),
             subject: String::new(),
             payload: parsed(WORKFLOW),
-            faq: Vec::new(),
         }
     );
 }
@@ -244,7 +242,6 @@ fn a_gitlab_workflow_that_failed_writes_workflow_failed() {
             dedup_key: "cbabbb40-6084-4f91-8311-a326c0f4963a".into(),
             subject: String::new(),
             payload: parsed(GITLAB_WORKFLOW),
-            faq: Vec::new(),
         }
     );
 }
@@ -279,7 +276,6 @@ fn a_failed_job_writes_job_failed() {
             dedup_key: "8bd71c28-4969-3677-8940-3e3a61c46660".into(),
             subject: String::new(),
             payload: parsed(&body),
-            faq: Vec::new(),
         }
     );
 

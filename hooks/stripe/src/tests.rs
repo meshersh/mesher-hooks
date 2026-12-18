@@ -85,12 +85,11 @@ fn handled(event: &Value) -> Output {
 }
 
 /// The single event of an accepted request, which the manifest declares
-/// and which has no subject or FAQ.
+/// and which has no subject.
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
     assert!(event.subject.is_empty(), "{event:?}");
-    assert!(event.faq.is_empty(), "{event:?}");
     assert!(manifest().events.iter().any(|e| e.name == event.name));
     event
 }
@@ -328,7 +327,6 @@ fn a_failed_payment() {
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
             subject: String::new(),
             payload: sent,
-            faq: Vec::new(),
         }
     );
 }
@@ -359,7 +357,6 @@ fn an_invoice_that_could_not_be_paid() {
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
             subject: String::new(),
             payload: sent,
-            faq: Vec::new(),
         }
     );
     // The docs' draft, with no customer name: its payment needs the
@@ -382,7 +379,6 @@ fn disputes_opened_and_closed() {
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
             subject: String::new(),
             payload: sent,
-            faq: Vec::new(),
         }
     );
     let lost = with(fixture("dispute"), &json!({"status": "lost"}));
@@ -403,7 +399,6 @@ fn an_early_fraud_warning() {
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
             subject: String::new(),
             payload: sent,
-            faq: Vec::new(),
         }
     );
 }
@@ -418,7 +413,6 @@ fn a_subscription_created_and_ended() {
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
             subject: String::new(),
             payload: sent,
-            faq: Vec::new(),
         }
     );
     let ended = with(
@@ -471,7 +465,6 @@ fn an_event_without_its_object_or_id_is_still_written() {
             dedup_key: String::new(),
             subject: String::new(),
             payload: sent,
-            faq: Vec::new(),
         }
     );
 }
