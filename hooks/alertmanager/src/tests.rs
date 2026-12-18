@@ -52,8 +52,6 @@ fn events(output: Output) -> Vec<EventOut> {
     assert!(output.accept, "{output:?}");
     assert_eq!(output.reason, "");
     for event in &output.events {
-        assert_eq!(event.subject, "");
-        assert_eq!(event.faq, []);
         assert!(
             manifest().events.iter().any(|e| e.name == event.name),
             "{} is not in the manifest",
@@ -108,16 +106,12 @@ fn a_notification_writes_an_event_per_alert() {
             EventOut {
                 name: "alert.firing".into(),
                 dedup_key: "3d2e41f0a5f1c3b7/firing/2026-12-08T14:02:11.517Z".into(),
-                subject: String::new(),
                 payload: with_alert(NOTIFICATION, 0),
-                faq: Vec::new(),
             },
             EventOut {
                 name: "alert.resolved".into(),
                 dedup_key: "8b1c5f62e9d04a17/resolved/2026-12-08T13:41:56.102Z".into(),
-                subject: String::new(),
                 payload: with_alert(NOTIFICATION, 1),
-                faq: Vec::new(),
             },
         ]
     );
@@ -131,9 +125,7 @@ fn a_bare_alert_is_named_by_its_status() {
         [EventOut {
             name: "alert.firing".into(),
             dedup_key: String::new(),
-            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
-            faq: Vec::new(),
         }]
     );
 }

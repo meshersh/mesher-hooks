@@ -76,8 +76,6 @@ fn of_type(fixture: &str, alert_type: &str) -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert_eq!(event.subject, "");
-    assert_eq!(event.faq, []);
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -263,9 +261,7 @@ fn an_api_check_failed() {
         EventOut {
             name: "check.failed".into(),
             dedup_key: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/ALERT_FAILURE/0".into(),
-            subject: String::new(),
             payload: parsed(API),
-            faq: Vec::new(),
         }
     );
 }
@@ -279,9 +275,7 @@ fn a_browser_check_failed() {
         EventOut {
             name: "check.failed".into(),
             dedup_key: "c1a7f3e2-8b4d-4f6a-9e2c-7d5b3a1f0e98/ALERT_FAILURE/0".into(),
-            subject: String::new(),
             payload: parsed(BROWSER),
-            faq: Vec::new(),
         }
     );
     assert!(
@@ -299,9 +293,7 @@ fn a_heartbeat_failed() {
         EventOut {
             name: "check.failed".into(),
             dedup_key: "2d4f6a8c-0e1b-4c3d-9f5a-7b8c9d0e1f2a/ALERT_FAILURE/0".into(),
-            subject: String::new(),
             payload: parsed(HEARTBEAT),
-            faq: Vec::new(),
         }
     );
 }
@@ -314,9 +306,7 @@ fn the_docs_heartbeat_example_fails_without_a_dedup_key() {
         EventOut {
             name: "check.failed".into(),
             dedup_key: String::new(),
-            subject: String::new(),
             payload: parsed(DOCS_HEARTBEAT),
-            faq: Vec::new(),
         }
     );
 }
@@ -332,9 +322,7 @@ fn a_check_degraded() {
         EventOut {
             name: "check.degraded".into(),
             dedup_key: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/ALERT_DEGRADED/0".into(),
-            subject: String::new(),
             payload: parsed(&body),
-            faq: Vec::new(),
         }
     );
 }
@@ -351,9 +339,7 @@ fn a_check_recovered_from_failing_or_degraded() {
             EventOut {
                 name: "check.recovered".into(),
                 dedup_key: format!("9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/{alert_type}/0"),
-                subject: String::new(),
                 payload: parsed(&body),
-                faq: Vec::new(),
             }
         );
     }
@@ -366,9 +352,7 @@ fn an_ssl_certificate_expiring() {
         EventOut {
             name: "certificate.expiring".into(),
             dedup_key: "3e5a7c9e-1f2b-4d6a-8c0e-2f4a6c8e0b1d/ALERT_SSL/0".into(),
-            subject: String::new(),
             payload: parsed(SSL),
-            faq: Vec::new(),
         }
     );
 }

@@ -92,8 +92,6 @@ fn one(output: &Output) -> &EventOut {
         "{} is not in the manifest",
         event.name
     );
-    assert_eq!(event.subject, "");
-    assert_eq!(event.faq, []);
     event
 }
 
@@ -200,9 +198,7 @@ fn issue_created() {
         &EventOut {
             name: ISSUE_CREATED.into(),
             dedup_key: "w-1".into(),
-            subject: String::new(),
             payload: parsed(&body),
-            faq: Vec::new(),
         }
     );
 }
@@ -220,16 +216,12 @@ fn issue_updated_and_its_change_have_the_whole_body() {
             EventOut {
                 name: ISSUE_UPDATED.into(),
                 dedup_key: "w-1".into(),
-                subject: String::new(),
                 payload: parsed(&body),
-                faq: Vec::new(),
             },
             EventOut {
                 name: ISSUE_STATUS_CHANGED.into(),
                 dedup_key: format!("w-1/{ISSUE_STATUS_CHANGED}"),
-                subject: String::new(),
                 payload: parsed(&body),
-                faq: Vec::new(),
             },
         ]
     );
@@ -245,9 +237,7 @@ fn comment_created() {
         &EventOut {
             name: COMMENT_CREATED.into(),
             dedup_key: "w-1".into(),
-            subject: String::new(),
             payload: parsed(&body),
-            faq: Vec::new(),
         }
     );
 
@@ -291,9 +281,7 @@ fn automation_sends_an_issue() {
         &EventOut {
             name: ISSUE_SENT.into(),
             dedup_key: "sent:ABC-7:0".into(),
-            subject: String::new(),
             payload: parsed(&body),
-            faq: Vec::new(),
         }
     );
 }
@@ -845,10 +833,6 @@ fn two(output: &Output) -> &EventOut {
     assert_eq!(names.len(), 2, "{output:?}");
     assert_eq!(names[0], ISSUE_UPDATED);
     assert_eq!(output.events[0].dedup_key, "w-1");
-    for event in &output.events {
-        assert_eq!(event.subject, "");
-        assert_eq!(event.faq, []);
-    }
     let event = &output.events[1];
     assert_eq!(event.payload, output.events[0].payload);
     assert!(manifest().events.iter().any(|e| e.name == event.name));

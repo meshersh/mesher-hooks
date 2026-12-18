@@ -1,0 +1,11 @@
+{
+  "type": "session.inputRequested",
+  "timestamp": "2025-12-31T23:50:00Z",
+  "data": {
+    "id": "0exampleSs1",
+    "workspaceId": "0exampleWs1",
+    "taskId": "0exampleTk1",
+    "status": "waiting",
+    "createdAt": "2025-12-31T23:41:00Z"
+  }
+}

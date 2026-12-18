@@ -250,6 +250,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
+name = "mesher-hook-agentrq"
+version = "1.0.0"
+dependencies = [
+ "base64",
+ "hmac",
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "mesher-hook-alertmanager"
 version = "3.0.0"
 dependencies = [
@@ -566,9 +578,9 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-sdk"
-version = "0.3.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7182dc09aad23164b678c518a474582eab6769ad84e1ee3cb1138bf2139c834"
+checksum = "76c48e19d43fc67fccc4190cfff40765cb92db1a704aef8dbee76b27b869c5fc"
 dependencies = [
  "base64",
  "hmac",
@@ -659,9 +671,9 @@ dependencies = [
 
 [[package]]
 name = "mesher-manifest"
-version = "0.3.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4fa8ad7354535487efa55c588967ecc60a396bf4604b75d9241d00daa1f712e8"
+checksum = "e005c9c1d3822452cd5b147ced879c0080401a7c8552e54870d18131e4275ef7"
 dependencies = [
  "base64",
  "percent-encoding",

@@ -116,10 +116,6 @@ fn events(output: Output) -> Vec<EventOut> {
             "{} is not in the manifest",
             event.name
         );
-        assert!(
-            event.subject.is_empty() && event.faq.is_empty(),
-            "{event:?}"
-        );
         assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     }
     output.events
@@ -238,9 +234,7 @@ fn a_build_that_succeeded() {
         EventOut {
             name: "ci.succeeded".into(),
             dedup_key: "http://api.bitbucket.org/2.0/repositories/tk/test/commit/9fec847784abb10b2fa567ee63b85bd238955d0e/statuses/build/mybuildtool SUCCESSFUL 2015-11-20T08:01:16.433108+00:00".into(),
-            subject: String::new(),
             payload: sent(STATUS_UPDATED),
-            faq: Vec::new(),
         }
     );
 }
@@ -310,9 +304,7 @@ fn a_pull_request_opened() {
         EventOut {
             name: "pr.opened".into(),
             dedup_key: "pullrequest:created workspace_slug/repoitory_slug#1 opened".into(),
-            subject: String::new(),
             payload: sent(PR_CREATED),
-            faq: Vec::new(),
         }
     );
 }
@@ -403,9 +395,7 @@ fn a_push() {
         EventOut {
             name: "push".into(),
             dedup_key: "repo:push workspace_slug/repoitory_slug name-of-branch 1e65c05c1d5171631d92438a13901ca7dae9618c..709d658dc5b6d6afcd46049c2f332ee3f515a67d".into(),
-            subject: String::new(),
             payload: sent(PUSH),
-            faq: Vec::new(),
         }
     );
 }
@@ -536,9 +526,7 @@ fn a_pull_request_merged_or_declined() {
         EventOut {
             name: "pr.merged".into(),
             dedup_key: format!("pullrequest:fulfilled {REPO}#1"),
-            subject: String::new(),
             payload: sent(FULFILLED),
-            faq: Vec::new(),
         }
     );
 
@@ -569,9 +557,7 @@ fn an_issue_created() {
         EventOut {
             name: "issue.opened".into(),
             dedup_key: format!("issue:created {REPO}#1"),
-            subject: String::new(),
             payload: sent(ISSUE_CREATED),
-            faq: Vec::new(),
         }
     );
     // Issues name no branch and no pull request author: those pass.

@@ -1,6 +1,7 @@
 {
   "manifestVersion": 1,
   "hooks": [
+    { "manifest": "hooks/agentrq/hook.json" },
     { "manifest": "hooks/alertmanager/hook.json" },
     { "manifest": "hooks/azure-devops/hook.json" },
     { "manifest": "hooks/betterstack/hook.json" },

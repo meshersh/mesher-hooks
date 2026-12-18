@@ -115,8 +115,6 @@ fn notification(kind: &str, status: Option<&str>) -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert_eq!(event.subject, "", "{event:?}");
-    assert_eq!(event.faq, [], "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -306,9 +304,7 @@ fn a_deploy_succeeded() {
         EventOut {
             name: "deploy.succeeded".into(),
             dedup_key: EVENT_ID.into(),
-            subject: String::new(),
             payload: serde_json::from_str(DEPLOY_ENDED).unwrap(),
-            faq: Vec::new(),
         }
     );
 }

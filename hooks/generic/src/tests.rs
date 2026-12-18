@@ -56,9 +56,7 @@ fn a_bearer_token_passes_the_body_on() {
     let event = &output.events[0];
     assert_eq!(event.payload, json!({ "n": 1 }));
     assert_eq!(event.dedup_key, "abc");
-    // The event carries its key, but no subject or faq.
-    assert_eq!((event.subject.as_str(), event.faq.len()), ("", 0));
-
+    // The event carries its key, but no subject.
     let output = handle(&input(
         json!({ "token": "s3cret", "header": "" }),
         &[("authorization", "Bearer s3cret"), ("x-request-id", "r-9")],

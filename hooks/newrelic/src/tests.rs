@@ -48,8 +48,6 @@ fn send(body: impl AsRef<[u8]>, inputs: &Value) -> Output {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert_eq!(event.subject, "");
-    assert_eq!(event.faq, []);
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -128,9 +126,7 @@ fn an_activated_issue() {
         EventOut {
             name: "issue.activated".into(),
             dedup_key: "9c0a8e74-3b1f-4f7e-9f0e-6d1f2b5c8a31/open".into(),
-            subject: String::new(),
             payload: serde_json::from_str(ACTIVATED).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -142,9 +138,7 @@ fn an_acknowledged_issue() {
         EventOut {
             name: "issue.acknowledged".into(),
             dedup_key: "9c0a8e74-3b1f-4f7e-9f0e-6d1f2b5c8a31/acknowledged".into(),
-            subject: String::new(),
             payload: serde_json::from_str(ACKNOWLEDGED).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -156,9 +150,7 @@ fn a_closed_issue() {
         EventOut {
             name: "issue.closed".into(),
             dedup_key: "9c0a8e74-3b1f-4f7e-9f0e-6d1f2b5c8a31/closed".into(),
-            subject: String::new(),
             payload: serde_json::from_str(CLOSED).unwrap(),
-            faq: Vec::new(),
         }
     );
 }
@@ -171,9 +163,7 @@ fn a_bare_issue_is_named_by_its_state() {
         EventOut {
             name: "issue.activated".into(),
             dedup_key: "42/open".into(),
-            subject: String::new(),
             payload: body,
-            faq: Vec::new(),
         }
     );
     let event = one(send(

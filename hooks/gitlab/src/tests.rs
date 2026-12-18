@@ -106,8 +106,6 @@ fn accepted(output: Output) -> Vec<EventOut> {
             "{} is not in the manifest",
             event.name
         );
-        assert_eq!(event.subject, "");
-        assert_eq!(event.faq, []);
     }
     output.events
 }
@@ -342,9 +340,7 @@ fn a_pipeline_that_succeeded() {
         EventOut {
             name: "pipeline.succeeded".into(),
             dedup_key: format!("{ID}/pipeline.succeeded"),
-            subject: String::new(),
             payload: parsed(PIPELINE),
-            faq: Vec::new(),
         }
     );
 }
@@ -398,9 +394,7 @@ fn a_job_that_failed() {
         EventOut {
             name: "job.failed".into(),
             dedup_key: format!("{ID}/job.failed"),
-            subject: String::new(),
             payload: parsed(&body),
-            faq: Vec::new(),
         }
     );
 
@@ -431,9 +425,7 @@ fn a_merge_request_opened() {
         EventOut {
             name: "mr.opened".into(),
             dedup_key: format!("{ID}/mr.opened"),
-            subject: String::new(),
             payload: parsed(MERGE_REQUEST),
-            faq: Vec::new(),
         }
     );
 
@@ -566,9 +558,7 @@ fn an_issue_opened() {
         EventOut {
             name: "issue.opened".into(),
             dedup_key: format!("{ID}/issue.opened"),
-            subject: String::new(),
             payload: parsed(ISSUE),
-            faq: Vec::new(),
         }
     );
     let inputs = json!({"users": ["root"], "projects": ["gitlabhq/gitlab-test"]});
@@ -597,9 +587,7 @@ fn a_release_created() {
         EventOut {
             name: "release.created".into(),
             dedup_key: format!("{ID}/release.created"),
-            subject: String::new(),
             payload: parsed(RELEASE),
-            faq: Vec::new(),
         }
     );
     // No user in a release: a user filter does not hold it back.
@@ -626,9 +614,7 @@ fn a_push() {
         EventOut {
             name: "push".into(),
             dedup_key: format!("{ID}/push"),
-            subject: String::new(),
             payload: parsed(PUSH),
-            faq: Vec::new(),
         }
     );
 
@@ -770,9 +756,7 @@ fn comments() {
         EventOut {
             name: "pr.commented".into(),
             dedup_key: format!("{ID}/pr.commented"),
-            subject: String::new(),
             payload: parsed(NOTE_MR),
-            faq: Vec::new(),
         }
     );
     one(handle(&delivery(
@@ -796,9 +780,7 @@ fn comments() {
         EventOut {
             name: "comment.created".into(),
             dedup_key: format!("{ID}/comment.created"),
-            subject: String::new(),
             payload: parsed(NOTE_ISSUE),
-            faq: Vec::new(),
         }
     );
     // An issue comment names no branch.
@@ -843,9 +825,7 @@ fn deployments() {
         EventOut {
             name: "deploy.succeeded".into(),
             dedup_key: format!("{ID}/deploy.succeeded"),
-            subject: String::new(),
             payload: parsed(DEPLOYMENT),
-            faq: Vec::new(),
         }
     );
     // A deployment names no branch.
@@ -878,9 +858,7 @@ fn tags() {
         EventOut {
             name: "tag.created".into(),
             dedup_key: format!("{ID}/tag.created"),
-            subject: String::new(),
             payload: parsed(TAG_PUSH),
-            faq: Vec::new(),
         }
     );
     // A tag is no branch: the branch filter does not hold it back.
@@ -923,9 +901,7 @@ fn vulnerabilities() {
         EventOut {
             name: "security.alert".into(),
             dedup_key: "vulnerability https://example.com/flightjs/Flight/-/security/vulnerabilities/1 confirmed".into(),
-            subject: String::new(),
             payload: parsed(VULNERABILITY),
-            faq: Vec::new(),
         }
     );
     // No user: `users` does not hold it back. Its project is the path in
