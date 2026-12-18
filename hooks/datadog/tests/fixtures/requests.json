@@ -1,0 +1,15 @@
+{
+  "inputs": {
+    "token": "t0ken"
+  },
+  "requests": [
+    {
+      "file": "monitor.triggered.json",
+      "event": "monitor.triggered",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-Hook-Token": "t0ken"
+      }
+    }
+  ]
+}

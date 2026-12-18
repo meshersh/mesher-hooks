@@ -1,0 +1,14 @@
+{
+  "id": "1234567",
+  "alert_id": "1234",
+  "transition": "Triggered",
+  "priority": "P1",
+  "title": "[Triggered on {host:ip-012345}] Host is Down",
+  "status": "system.load.1 over host:my-host was > 0 at least once during the last 1m",
+  "scope": "availability-zone:us-east-1a, role:computing-node",
+  "query": "avg(last_5m):avg:kubernetes.memory.usage_pct{kube_deployment:rails-storefront-main} by {kube_cluster_name,pod_name} > 0.9",
+  "event_type": "query_alert_monitor",
+  "hostname": "my-host",
+  "tags": "monitor, name:myService, role:computing-node",
+  "link": "https://app.datadoghq.com/event/jump_to?event_id=123456"
+}

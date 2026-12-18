@@ -318,3 +318,74 @@ fn hook_json_setup_shows_exactly_the_payload_template() {
         [TEMPLATE]
     );
 }
+
+// The recorded requests of `tests/fixtures`, which workflows copy (see the
+// README there): each body as its file's exact bytes, with the headers and
+// the registration's inputs `requests.json` gives it.
+
+const REQUESTS: &str = include_str!("../tests/fixtures/requests.json");
+const RECORDED_MONITOR_TRIGGERED: &str = include_str!("../tests/fixtures/monitor.triggered.json");
+
+/// The request `requests.json` records for `file`, carrying `body`, to a
+/// registration with the inputs it names; and the event it says the
+/// request writes.
+fn recorded(file: &str, body: &str) -> (HandleInput, String) {
+    let recorded: Value = serde_json::from_str(REQUESTS).unwrap();
+    let request = recorded["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|request| request["file"] == file)
+        .unwrap_or_else(|| panic!("requests.json records no {file}"));
+    let headers = request["headers"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(name, value)| {
+            let value = value.as_str().unwrap().to_owned();
+            (name.to_ascii_lowercase(), vec![value])
+        })
+        .collect();
+    let input = HandleInput {
+        abi_version: 1,
+        registration_id: "r1".into(),
+        request: Request {
+            method: "POST".into(),
+            path: "/".into(),
+            headers,
+            body: body.as_bytes().to_vec(),
+            ..Request::default()
+        },
+        inputs: recorded["inputs"].as_object().unwrap().clone(),
+        now: String::new(),
+    };
+    (input, request["event"].as_str().unwrap().to_owned())
+}
+
+#[test]
+fn every_recorded_request_writes_its_event_with_the_body_as_sent() {
+    let cases = [(
+        "monitor.triggered.json",
+        RECORDED_MONITOR_TRIGGERED,
+        "monitor.triggered",
+        "1234567",
+    )];
+    let recorded_files: Value = serde_json::from_str(REQUESTS).unwrap();
+    assert_eq!(
+        recorded_files["requests"].as_array().unwrap().len(),
+        cases.len()
+    );
+    for (file, body, name, key) in cases {
+        let (input, event) = recorded(file, body);
+        assert_eq!(event, name, "{file}");
+        assert_eq!(
+            one(handle(&input)),
+            EventOut {
+                name: name.into(),
+                dedup_key: key.into(),
+                payload: serde_json::from_str(body).unwrap(),
+            },
+            "{file}"
+        );
+    }
+}

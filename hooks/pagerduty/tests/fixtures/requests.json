@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "secret": "s3cret"
+  },
+  "requests": [
+    {
+      "file": "incident.triggered.json",
+      "event": "incident.triggered",
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "User-Agent": "PagerDuty-Webhook/V3.0",
+        "X-Webhook-Id": "00000000-0000-4000-8000-000000000001",
+        "X-Webhook-Subscription": "PEXAMPL",
+        "X-PagerDuty-Signature": "v1=0209cccb61b1297775a8e013ae43cfae3fb4eab9214f8cc299f73efe2d6f2650"
+      }
+    }
+  ]
+}

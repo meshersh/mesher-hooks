@@ -55,3 +55,14 @@ Datadog's event, keeps a delivery sent twice from firing twice.
 
 Datadog does not say it escapes the values it fills in: an alert title with a `"` makes a body that
 is not JSON, which the hook refuses.
+
+## Fixtures
+
+Recorded requests, for workflow tests and "Try it" examples: each body as the vendor sends
+it, with its headers in [`tests/fixtures/requests.json`](tests/fixtures/requests.json) and
+where it comes from in [`tests/fixtures/README.md`](tests/fixtures/README.md). A test checks
+that each writes its event.
+
+| Event | Body | Source |
+| --- | --- | --- |
+| `monitor.triggered` | [`monitor.triggered.json`](tests/fixtures/monitor.triggered.json) | the payload above, filled in with the examples of Datadog's docs |

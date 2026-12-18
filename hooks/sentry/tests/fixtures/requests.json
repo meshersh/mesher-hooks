@@ -1,0 +1,18 @@
+{
+  "inputs": {
+    "clientSecret": "s3cret"
+  },
+  "requests": [
+    {
+      "file": "issue.created.json",
+      "event": "issue.created",
+      "headers": {
+        "Content-Type": "application/json",
+        "Request-ID": "00000000-0000-4000-8000-000000000001",
+        "Sentry-Hook-Resource": "issue",
+        "Sentry-Hook-Timestamp": "1762808160",
+        "Sentry-Hook-Signature": "7634193863e1b9509a39357e51741c53925e77a60289aeccf14d6781d3cccf3e"
+      }
+    }
+  ]
+}
