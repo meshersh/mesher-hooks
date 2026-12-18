@@ -145,7 +145,7 @@ fn rejected(output: &Output, reason: &str) {
 fn declares_its_secret_and_agentrqs_event_types() {
     let manifest = manifest();
     assert_eq!(manifest.name, "agentrq");
-    assert_eq!(manifest.version, "1.0.0");
+    assert_eq!(manifest.version, "1.0.1");
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let inputs: Vec<_> = manifest
         .inputs
@@ -162,27 +162,27 @@ fn declares_its_secret_and_agentrqs_event_types() {
             "task.completed",
             "task.approved",
             "task.rejected",
-            "task.titleUpdated",
-            "task.allowAllCommandsToggled",
+            "task.title_updated",
+            "task.allow_all_commands_toggled",
             "task.forked",
-            "task.scheduledRunCreated",
+            "task.scheduled_run_created",
             "task.deleted",
             "message.created",
             "message.updated",
             "workspace.updated",
-            "workspace.idReset",
+            "workspace.id_reset",
             "workspace.forked",
             "workspace.merged",
             "workspace.shared",
             "workspace.deleted",
-            "workspace.siteShared",
-            "workspace.siteUnshared",
-            "workspace.gitSyncUpdated",
-            "workspace.gitSyncPushed",
+            "workspace.site_shared",
+            "workspace.site_unshared",
+            "workspace.git_sync_updated",
+            "workspace.git_sync_pushed",
             "pano.created",
             "pano.updated",
             "pano.commented",
-            "pano.fileAttached",
+            "pano.file_attached",
             "pano.linked",
             "pano.deleted",
             "skill.enabled",
@@ -194,7 +194,7 @@ fn declares_its_secret_and_agentrqs_event_types() {
             "session.started",
             "session.resumed",
             "session.refused",
-            "session.inputRequested",
+            "session.input_requested",
             "session.killed",
             "session.ended",
             "webhook.tested",
@@ -252,7 +252,7 @@ fn every_signed_fixture_writes_its_type_with_the_body_as_sent() {
         (
             "session_input_requested.json",
             SESSION_INPUT_REQUESTED,
-            "session.inputRequested",
+            "session.input_requested",
         ),
         ("webhook_tested.json", WEBHOOK_TESTED, "webhook.tested"),
     ] {
@@ -445,11 +445,48 @@ fn a_verification_reaching_the_hook_writes_nothing() {
 }
 
 #[test]
-fn every_declared_type_is_written_under_its_own_name() {
-    for (name, _) in EVENTS {
-        let body = json!({"type": name, "timestamp": "2026-01-01T00:00:00Z", "data": {}});
+fn event_names_are_agentrqs_types_in_snake_case() {
+    let renamed = [
+        ("task.titleUpdated", "task.title_updated"),
+        (
+            "task.allowAllCommandsToggled",
+            "task.allow_all_commands_toggled",
+        ),
+        ("task.scheduledRunCreated", "task.scheduled_run_created"),
+        ("workspace.idReset", "workspace.id_reset"),
+        ("workspace.siteShared", "workspace.site_shared"),
+        ("workspace.siteUnshared", "workspace.site_unshared"),
+        ("workspace.gitSyncUpdated", "workspace.git_sync_updated"),
+        ("workspace.gitSyncPushed", "workspace.git_sync_pushed"),
+        ("pano.fileAttached", "pano.file_attached"),
+        ("session.inputRequested", "session.input_requested"),
+    ];
+    for (kind, _) in TYPES {
+        let name = event_name(kind);
+        let expected = renamed
+            .iter()
+            .find(|(camel, _)| *camel == kind)
+            .map_or(kind, |(_, snake)| snake);
+        assert_eq!(name, expected, "{kind}");
+        assert!(hook_file::is_event_name(&name), "{name}");
+    }
+    // Each renamed type is one of AgentRQ's, and the only ones with capitals.
+    for (camel, _) in renamed {
+        assert!(TYPES.iter().any(|(kind, _)| *kind == camel), "{camel}");
+    }
+    let capitalised = TYPES
+        .iter()
+        .filter(|(kind, _)| kind.chars().any(|c| c.is_ascii_uppercase()))
+        .count();
+    assert_eq!(capitalised, renamed.len());
+}
+
+#[test]
+fn every_type_is_written_under_its_event_name_with_the_body_as_sent() {
+    for (kind, _) in TYPES {
+        let body = json!({"type": kind, "timestamp": "2026-01-01T00:00:00Z", "data": {}});
         let event = one(send("msg_each", &body.to_string()));
-        assert_eq!((event.name.as_str(), event.payload), (name, body));
+        assert_eq!((event.name, event.payload), (event_name(kind), body));
         assert_eq!(event.dedup_key, "msg_each");
     }
 }
@@ -459,6 +496,8 @@ fn other_or_missing_types_write_nothing() {
     for body in [
         r#"{"type": "task.archived", "data": {}}"#,
         r#"{"type": "Task.Created", "data": {}}"#,
+        // The event name is not a type AgentRQ sends.
+        r#"{"type": "task.title_updated", "data": {}}"#,
         r#"{"type": 1, "data": {}}"#,
         r#"{"data": {}}"#,
         "[]",

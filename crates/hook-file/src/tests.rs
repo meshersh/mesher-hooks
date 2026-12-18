@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use mesher_hook_sdk::{Input, Manifest, png_icon, svg_icon};
 use serde_json::{Value, json};
 
-use super::{HOOK_FILE, INDEX_FILE, assert_matches, check, check_index, setup_templates};
+use super::{
+    HOOK_FILE, INDEX_FILE, assert_matches, check, check_index, is_event_name, setup_templates,
+};
 
 const SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
 
@@ -188,6 +190,69 @@ fn every_other_key_is_what_the_hook_prints() {
     let mut value = file();
     value["extra"] = json!(true);
     assert!(reason("extra", &value).starts_with("hook.json is not what the hook prints"));
+}
+
+#[test]
+fn event_names_follow_meshers_rule() {
+    for name in [
+        "a",
+        "task.created",
+        "task.title_updated",
+        "pull-request.v2",
+        &"a".repeat(64),
+    ] {
+        assert!(is_event_name(name), "{name}");
+    }
+    for name in [
+        "",
+        "task.titleUpdated",
+        "Task.created",
+        "1task",
+        ".task",
+        "_task",
+        "task created",
+        "tâche",
+        "task/created",
+        &"a".repeat(65),
+    ] {
+        assert!(!is_event_name(name), "{name}");
+    }
+}
+
+#[test]
+fn an_event_name_mesher_refuses_fails_with_meshers_words() {
+    let camel = manifest().event("demo.titleUpdated", "Renamed.");
+    let mut value = serde_json::to_value(&camel).unwrap();
+    value["icon"] = json!("icon.svg");
+    value["group"] = json!("software");
+    value["category"] = json!("developer-tools");
+    assert_eq!(
+        check(&camel, &hook("camel", &value))
+            .unwrap_err()
+            .to_string(),
+        "hook.json: event name \"demo.titleUpdated\" must be lowercase letters, digits, '.', '_' and '-', starting with a letter, at most 64"
+    );
+}
+
+/// Every hook's `hook.json` declares only names mesher takes, read from the
+/// file itself, as a hooks catalog reads it.
+#[test]
+fn every_hook_file_declares_event_names_mesher_takes() {
+    let hooks = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../hooks");
+    let mut refused = Vec::new();
+    for entry in fs::read_dir(&hooks).unwrap() {
+        let dir = entry.unwrap().path();
+        let source = fs::read_to_string(dir.join(HOOK_FILE)).unwrap();
+        let file: Value = serde_json::from_str(&source).unwrap();
+        for event in file["events"].as_array().unwrap() {
+            let name = event["name"].as_str().unwrap();
+            if !is_event_name(name) {
+                let hook = dir.file_name().unwrap().to_string_lossy().into_owned();
+                refused.push(format!("hooks/{hook}/{HOOK_FILE}: {name}"));
+            }
+        }
+    }
+    assert_eq!(refused, Vec::<String>::new());
 }
 
 /// Every hook in this repository has a `hook.json` its tests check.

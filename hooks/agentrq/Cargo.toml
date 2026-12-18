@@ -1,7 +1,7 @@
 [package]
 name = "mesher-hook-agentrq"
 description = "The AgentRQ webhook hook: checks webhook-signature (Standard Webhooks), declares the webhook.verification handshake and writes every AgentRQ event under its own name, with the delivery as AgentRQ sent it."
-version = "1.0.0"
+version = "1.0.1"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

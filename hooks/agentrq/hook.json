@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "agentrq",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Tasks, messages, workspaces, Pano docs, skills, presets and agent sessions of AgentRQ workspaces. Checks webhook-signature (Standard Webhooks); answers webhook.verification.",
   "group": "ai",
   "category": "agent-orchestration",
@@ -48,15 +48,15 @@
             ]
           },
           {
-            "name": "task.titleUpdated",
+            "name": "task.title_updated",
             "sends": [
-              "task.titleUpdated"
+              "task.title_updated"
             ]
           },
           {
-            "name": "task.allowAllCommandsToggled",
+            "name": "task.allow_all_commands_toggled",
             "sends": [
-              "task.allowAllCommandsToggled"
+              "task.allow_all_commands_toggled"
             ]
           },
           {
@@ -66,9 +66,9 @@
             ]
           },
           {
-            "name": "task.scheduledRunCreated",
+            "name": "task.scheduled_run_created",
             "sends": [
-              "task.scheduledRunCreated"
+              "task.scheduled_run_created"
             ]
           },
           {
@@ -96,9 +96,9 @@
             ]
           },
           {
-            "name": "workspace.idReset",
+            "name": "workspace.id_reset",
             "sends": [
-              "workspace.idReset"
+              "workspace.id_reset"
             ]
           },
           {
@@ -126,27 +126,27 @@
             ]
           },
           {
-            "name": "workspace.siteShared",
+            "name": "workspace.site_shared",
             "sends": [
-              "workspace.siteShared"
+              "workspace.site_shared"
             ]
           },
           {
-            "name": "workspace.siteUnshared",
+            "name": "workspace.site_unshared",
             "sends": [
-              "workspace.siteUnshared"
+              "workspace.site_unshared"
             ]
           },
           {
-            "name": "workspace.gitSyncUpdated",
+            "name": "workspace.git_sync_updated",
             "sends": [
-              "workspace.gitSyncUpdated"
+              "workspace.git_sync_updated"
             ]
           },
           {
-            "name": "workspace.gitSyncPushed",
+            "name": "workspace.git_sync_pushed",
             "sends": [
-              "workspace.gitSyncPushed"
+              "workspace.git_sync_pushed"
             ]
           },
           {
@@ -168,9 +168,9 @@
             ]
           },
           {
-            "name": "pano.fileAttached",
+            "name": "pano.file_attached",
             "sends": [
-              "pano.fileAttached"
+              "pano.file_attached"
             ]
           },
           {
@@ -240,9 +240,9 @@
             ]
           },
           {
-            "name": "session.inputRequested",
+            "name": "session.input_requested",
             "sends": [
-              "session.inputRequested"
+              "session.input_requested"
             ]
           },
           {
@@ -305,11 +305,11 @@
       "description": "A person rejected a task or its request"
     },
     {
-      "name": "task.titleUpdated",
+      "name": "task.title_updated",
       "description": "A task was renamed"
     },
     {
-      "name": "task.allowAllCommandsToggled",
+      "name": "task.allow_all_commands_toggled",
       "description": "A task's allow-all-commands switch was turned on or off"
     },
     {
@@ -317,7 +317,7 @@
       "description": "A task was forked"
     },
     {
-      "name": "task.scheduledRunCreated",
+      "name": "task.scheduled_run_created",
       "description": "A scheduled task started a run, a new task"
     },
     {
@@ -337,7 +337,7 @@
       "description": "A workspace's settings changed"
     },
     {
-      "name": "workspace.idReset",
+      "name": "workspace.id_reset",
       "description": "A workspace's ID was reset"
     },
     {
@@ -357,19 +357,19 @@
       "description": "A workspace was deleted"
     },
     {
-      "name": "workspace.siteShared",
+      "name": "workspace.site_shared",
       "description": "A workspace's site was shared"
     },
     {
-      "name": "workspace.siteUnshared",
+      "name": "workspace.site_unshared",
       "description": "A workspace's site stopped being shared"
     },
     {
-      "name": "workspace.gitSyncUpdated",
+      "name": "workspace.git_sync_updated",
       "description": "A workspace's git sync settings changed"
     },
     {
-      "name": "workspace.gitSyncPushed",
+      "name": "workspace.git_sync_pushed",
       "description": "A workspace's git sync pushed to its repository"
     },
     {
@@ -385,7 +385,7 @@
       "description": "A Pano doc was commented on"
     },
     {
-      "name": "pano.fileAttached",
+      "name": "pano.file_attached",
       "description": "A file was attached to a Pano doc"
     },
     {
@@ -433,7 +433,7 @@
       "description": "An agent session was refused"
     },
     {
-      "name": "session.inputRequested",
+      "name": "session.input_requested",
       "description": "An agent session is waiting for a person's input"
     },
     {
