@@ -6,8 +6,7 @@
 //! checks `X-Hub-Signature-256` against the registration's webhook secret
 //! and writes `ci.failed`, `ci.succeeded`, `pr.opened`, `pr.review_requested`,
 //! `pr.labeled`, `issue.opened`, `release.published`, `push` and
-//! `dependabot.alert`, as the Go hook it ports names them, and since 1.5.0
-//! `pr.merged`, `pr.closed`, `pr.approved`, `pr.changes_requested`,
+//! `dependabot.alert`, `pr.merged`, `pr.closed`, `pr.approved`, `pr.changes_requested`,
 //! `pr.commented`, `issue.closed`, `issue.reopened`, `comment.created`,
 //! `deploy.succeeded`, `deploy.failed`, `tag.created` and `security.alert`
 //! (named as the GitLab and Bitbucket hooks name the same events). Each

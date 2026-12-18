@@ -17,11 +17,10 @@ fn answers_manifest_on_stdout() {
     assert_eq!(manifest["name"], "sentry");
 }
 
-// Go's TestMainRunsTheHook: another command exits 2.
 #[test]
 fn exits_2_on_an_unknown_command() {
     let output = Command::new(env!("CARGO_BIN_EXE_sentry"))
-        .args(["-test.run=^TestMainRunsTheHook$"])
+        .args(["unknown"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2));

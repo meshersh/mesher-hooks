@@ -10,13 +10,10 @@
 //! project, label, changed field and comment keyword, and writes an event
 //! for each. The event's payload is the body exactly as Jira sent it, for the
 //! routes' tools and workflows to read; the hook only names the event.
-//! The body is read for the checks and filters as the Go hook read it
-//! ([`gojson`]); the payload is the body parsed as JSON, or the body as a
-//! JSON string when serde cannot parse what Go could: bytes that are not
-//! UTF-8, or values nested more than 128 deep.
+//! A body that is not JSON, or not of the shape Jira sends (a known field of
+//! the wrong type), is refused.
 //!
-//! An update writes `jira.issue.updated`, as the Go hook it was ported from
-//! does, and besides it one event for each of what it did that a team routes
+//! An update writes `jira.issue.updated`, and besides it one event for each of what it did that a team routes
 //! on: the issue assigned, moved to another status or given another
 //! priority. Those this hook reads from the update's `changelog.items`
 //! (<https://developer.atlassian.com/cloud/jira/platform/webhooks/>, "Webhook
@@ -35,7 +32,6 @@
 //! event's text, and a host drops the value a registration kept for it.
 
 mod adf;
-mod go;
 mod payload;
 
 use mesher_hook_sdk::{
@@ -43,7 +39,6 @@ use mesher_hook_sdk::{
 };
 use serde_json::Value;
 
-use crate::go::{cut, equal_fold};
 use crate::payload::{Issue, Payload, Person};
 
 /// An Automation rule sent an issue.
@@ -172,8 +167,7 @@ pub fn manifest() -> Manifest {
     with_update_events(manifest)
 }
 
-/// `manifest` with the events of what an update did, which the Go hook does
-/// not have.
+/// `manifest` with the events of what an update did.
 fn with_update_events(manifest: Manifest) -> Manifest {
     manifest
         .event(
@@ -225,7 +219,7 @@ pub fn handle(input: &HandleInput) -> Output {
         // A rule sends no identifier, so a double click would make two
         // tasks; the issue and the window of Jira's timestamp make one key.
         _ if name == ISSUE_SENT && p.timestamp > 0 => {
-            let key = cut(&issue.key, 200, "");
+            let key = &issue.key[..issue.key.floor_char_boundary(200)];
             out = out.dedup_key(format!("sent:{key}:{}", p.timestamp / SEND_WINDOW));
         }
         _ => {}
@@ -266,14 +260,14 @@ fn changed(p: &Payload, fields: &[&str]) -> Vec<&'static str> {
     let items = p
         .changelog
         .as_ref()
-        .map_or(&[][..], |changelog| changelog.items.as_slice());
+        .map_or(&[][..], |changelog| &changelog.items);
     CHANGES
         .iter()
         .filter(|(field, _)| fields.is_empty() || contains_fold(fields, field))
         .filter_map(|(field, name)| {
             let change = items.iter().find(|c| {
                 if c.field_id.is_empty() {
-                    equal_fold(&c.field, field)
+                    same_text(&c.field, field)
                 } else {
                     c.field_id == *field
                 }
@@ -311,8 +305,8 @@ fn authentic(input: &HandleInput) -> Option<&'static str> {
     None
 }
 
-/// The text items of the array input `name`, as Go's `In.Strings` reads
-/// them: an item that is not text is "", and anything but an array none.
+/// The text items of the array input `name`: an item that is not text is "",
+/// and anything but an array none.
 fn list<'a>(input: &'a HandleInput, name: &str) -> Vec<&'a str> {
     input
         .inputs
@@ -372,7 +366,6 @@ fn wanted(input: &HandleInput, p: &Payload, issue: &Issue, name: &str) -> bool {
         && !issue
             .fields
             .labels
-            .as_slice()
             .iter()
             .any(|l| contains_fold(&labels, l))
     {
@@ -385,7 +378,6 @@ fn wanted(input: &HandleInput, p: &Payload, issue: &Issue, name: &str) -> bool {
         && !p.changelog.as_ref().is_some_and(|changelog| {
             changelog
                 .items
-                .as_slice()
                 .iter()
                 .any(|c| contains_fold(&fields, &c.field))
         })
@@ -397,10 +389,10 @@ fn wanted(input: &HandleInput, p: &Payload, issue: &Issue, name: &str) -> bool {
         let body = p
             .comment
             .as_ref()
-            .map_or_default(|comment| go::lower(&adf::text(&comment.body)));
+            .map_or_default(|comment| adf::text(&comment.body).to_lowercase());
         if !keywords
             .iter()
-            .any(|k| !k.is_empty() && body.contains(&go::lower(k)))
+            .any(|k| !k.is_empty() && body.contains(&k.to_lowercase()))
         {
             return false;
         }
@@ -411,7 +403,14 @@ fn wanted(input: &HandleInput, p: &Payload, issue: &Issue, name: &str) -> bool {
 
 /// Whether `list` has `s`, in any case.
 fn contains_fold(list: &[&str], s: &str) -> bool {
-    list.iter().any(|v| equal_fold(v, s))
+    list.iter().any(|v| same_text(v, s))
+}
+
+/// Whether `a` and `b` are equal in any case.
+fn same_text(a: &str, b: &str) -> bool {
+    a.chars()
+        .flat_map(char::to_lowercase)
+        .eq(b.chars().flat_map(char::to_lowercase))
 }
 
 /// Whether one of the people's account ids is in `want`. Never a display

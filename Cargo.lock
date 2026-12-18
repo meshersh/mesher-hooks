@@ -95,10 +95,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gojson"
-version = "0.1.0"
-
-[[package]]
 name = "hmac"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -458,11 +454,11 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-jira"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
- "gojson",
  "hook-file",
  "mesher-hook-sdk",
+ "serde",
  "serde_json",
 ]
 
@@ -583,11 +579,11 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-sentry"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
- "gojson",
  "hook-file",
  "mesher-hook-sdk",
+ "serde",
  "serde_json",
 ]
 
