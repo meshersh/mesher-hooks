@@ -84,7 +84,6 @@ fn events(output: Output) -> Vec<EventOut> {
             event.name
         );
         // Only the name, the body and the key.
-        assert_eq!(event.subject, "");
     }
     output.events
 }
@@ -160,7 +159,6 @@ fn a_new_error_is_a_created_issue() {
         EventOut {
             name: "issue.created".into(),
             dedup_key: "firstException/56b9ca7f17025f8756f69054/staging/issue.created".into(),
-            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
         }
     );
@@ -200,7 +198,6 @@ fn a_collaborators_state_change_is_its_event() {
             EventOut {
                 name: name.into(),
                 dedup_key: String::new(),
-                subject: String::new(),
                 payload: serde_json::from_str(&body).unwrap(),
             }
         );
@@ -234,7 +231,6 @@ fn frequent_errors_milestones_and_comments() {
         EventOut {
             name: "comment.created".into(),
             dedup_key: String::new(),
-            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
         }
     );
@@ -252,7 +248,6 @@ fn a_project_spike() {
         EventOut {
             name: "project.spiking".into(),
             dedup_key: String::new(),
-            subject: String::new(),
             payload: serde_json::from_str(&sent).unwrap(),
         }
     );
@@ -278,7 +273,6 @@ fn a_new_release() {
         EventOut {
             name: "release.created".into(),
             dedup_key: "release/5a8ef30ed1befa487890a0fc/release.created".into(),
-            subject: String::new(),
             payload: serde_json::from_str(&sent).unwrap(),
         }
     );

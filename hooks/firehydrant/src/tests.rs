@@ -88,7 +88,6 @@ fn alert_with(status: &str) -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert!(event.subject.is_empty(), "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -217,7 +216,6 @@ fn writes_a_resolved_incident_from_the_docs_example() {
         EventOut {
             name: "incident.resolved".into(),
             dedup_key: format!("incident/{INCIDENT_ID}/resolved"),
-            subject: String::new(),
             payload: serde_json::from_str(INCIDENT).unwrap(),
         }
     );
@@ -286,7 +284,6 @@ fn writes_an_alert_opened_from_the_docs_example() {
         EventOut {
             name: "alert.opened".into(),
             dedup_key: format!("alert/{ALERT_ID}/opened"),
-            subject: String::new(),
             payload: serde_json::from_str(ALERT).unwrap(),
         }
     );
@@ -305,7 +302,6 @@ fn writes_an_alert_resolved() {
         EventOut {
             name: "alert.resolved".into(),
             dedup_key: format!("alert/{ALERT_ID}/resolved"),
-            subject: String::new(),
             payload: body,
         }
     );

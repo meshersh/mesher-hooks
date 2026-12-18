@@ -84,7 +84,6 @@ fn send(changes: &[(&str, &str)], inputs: &Value) -> Output {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert_eq!(event.subject, "");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -237,7 +236,6 @@ fn a_started_incident() {
         EventOut {
             name: "incident.started".into(),
             dedup_key: "123456789/started/2020-03-09T17:37:56.662Z".into(),
-            subject: String::new(),
             payload: parsed(&filled(&[])),
         }
     );
@@ -250,7 +248,6 @@ fn an_acknowledged_incident() {
         EventOut {
             name: "incident.acknowledged".into(),
             dedup_key: "123456789/acknowledged/2020-03-09T17:40:00Z".into(),
-            subject: String::new(),
             payload: parsed(&filled(&ACKNOWLEDGED)),
         }
     );
@@ -263,7 +260,6 @@ fn a_resolved_incident() {
         EventOut {
             name: "incident.resolved".into(),
             dedup_key: "123456789/resolved/2020-03-09T17:55:00Z".into(),
-            subject: String::new(),
             payload: parsed(&filled(&RESOLVED)),
         }
     );
@@ -342,7 +338,6 @@ fn a_bare_body_is_named_by_its_status() {
         EventOut {
             name: "incident.acknowledged".into(),
             dedup_key: String::new(),
-            subject: String::new(),
             payload: body,
         }
     );

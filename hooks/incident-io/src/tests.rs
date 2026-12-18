@@ -114,7 +114,6 @@ fn one(output: Output) -> EventOut {
         event.name
     );
     assert_eq!(event.dedup_key, "msg_1");
-    assert!(event.subject.is_empty(), "{event:?}");
     event
 }
 
@@ -320,7 +319,6 @@ fn event(name: &str, body: &str) -> EventOut {
     EventOut {
         name: name.into(),
         dedup_key: "msg_1".into(),
-        subject: String::new(),
         payload: serde_json::from_str(body).unwrap(),
     }
 }

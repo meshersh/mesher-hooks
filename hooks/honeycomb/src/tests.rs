@@ -52,7 +52,6 @@ fn send(body: impl AsRef<[u8]>, inputs: &Value) -> Output {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert_eq!(event.subject, "");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -143,7 +142,6 @@ fn a_trigger_that_fired() {
         EventOut {
             name: "trigger.fired".into(),
             dedup_key: DELIVERY.into(),
-            subject: String::new(),
             payload: serde_json::from_str(TRIGGER).unwrap(),
         }
     );
@@ -164,7 +162,6 @@ fn slo_burn_alerts() {
         EventOut {
             name: "slo.burning".into(),
             dedup_key: DELIVERY.into(),
-            subject: String::new(),
             payload: serde_json::from_str(BUDGET_RATE).unwrap(),
         }
     );
@@ -173,7 +170,6 @@ fn slo_burn_alerts() {
         EventOut {
             name: "slo.burning".into(),
             dedup_key: DELIVERY.into(),
-            subject: String::new(),
             payload: serde_json::from_str(EXHAUSTION_TIME).unwrap(),
         }
     );
@@ -214,7 +210,6 @@ fn without_a_delivery_id_the_firing_is_the_key() {
         EventOut {
             name: "trigger.resolved".into(),
             dedup_key: String::new(),
-            subject: String::new(),
             payload: body,
         }
     );

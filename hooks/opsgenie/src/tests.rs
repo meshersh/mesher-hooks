@@ -52,7 +52,6 @@ fn send(body: &str, inputs: &Value) -> Output {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert!(event.subject.is_empty(), "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -153,7 +152,6 @@ fn writes_alert_created_from_the_docs_example() {
         EventOut {
             name: "alert.created".into(),
             dedup_key: "052652ac-5d1c-464a-812a-7dd18bbfba8c/Create/1420452193166002000".into(),
-            subject: String::new(),
             payload: serde_json::from_str(CREATE).unwrap(),
         }
     );
@@ -203,7 +201,6 @@ fn writes_alert_escalated_from_the_docs_example() {
             dedup_key: "7ba97e3a-d328-4b5e-8f9a-39e945a3869a/Escalate/51859f57-7fad-467b-ad79-59acbc69cb6a/\
                         64818849-71d6-40ce-87c6-ed5e588702fd/0/0"
                 .into(),
-            subject: String::new(),
             payload: serde_json::from_str(ESCALATE).unwrap(),
         }
     );

@@ -89,7 +89,6 @@ fn handled(event: &Value) -> Output {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert!(event.subject.is_empty(), "{event:?}");
     assert!(manifest().events.iter().any(|e| e.name == event.name));
     event
 }
@@ -325,7 +324,6 @@ fn a_failed_payment() {
         EventOut {
             name: "payment.failed".into(),
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
-            subject: String::new(),
             payload: sent,
         }
     );
@@ -355,7 +353,6 @@ fn an_invoice_that_could_not_be_paid() {
         EventOut {
             name: "invoice.payment_failed".into(),
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
-            subject: String::new(),
             payload: sent,
         }
     );
@@ -377,7 +374,6 @@ fn disputes_opened_and_closed() {
         EventOut {
             name: "dispute.created".into(),
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
-            subject: String::new(),
             payload: sent,
         }
     );
@@ -397,7 +393,6 @@ fn an_early_fraud_warning() {
         EventOut {
             name: "fraud_warning.created".into(),
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
-            subject: String::new(),
             payload: sent,
         }
     );
@@ -411,7 +406,6 @@ fn a_subscription_created_and_ended() {
         EventOut {
             name: "subscription.created".into(),
             dedup_key: "evt_1NG8Du2eZvKYlo2CUI79vXWy".into(),
-            subject: String::new(),
             payload: sent,
         }
     );
@@ -463,7 +457,6 @@ fn an_event_without_its_object_or_id_is_still_written() {
         EventOut {
             name: "payment.failed".into(),
             dedup_key: String::new(),
-            subject: String::new(),
             payload: sent,
         }
     );

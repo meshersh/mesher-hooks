@@ -88,7 +88,6 @@ fn edited(fixture: &str, edit: impl FnOnce(&mut Value)) -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert_eq!(event.subject, "", "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -242,7 +241,6 @@ fn a_build_succeeded() {
         EventOut {
             name: "build.succeeded".into(),
             dedup_key: "build/d1315ea5-4885-4288-bc99-a470a005bbcc/succeeded".into(),
-            subject: String::new(),
             payload: parsed(BUILD_UPDATE),
         }
     );
@@ -257,7 +255,6 @@ fn a_build_failed() {
         EventOut {
             name: "build.failed".into(),
             dedup_key: "build/d1315ea5-4885-4288-bc99-a470a005bbcc/failed".into(),
-            subject: String::new(),
             payload: parsed(&body),
         }
     );
@@ -271,7 +268,6 @@ fn a_release_succeeded_once_for_its_create_and_update() {
         EventOut {
             name: "release.succeeded".into(),
             dedup_key: "release/5f1463a4-0210-43ba-b906-52599e246482/succeeded".into(),
-            subject: String::new(),
             payload: parsed(RELEASE_CREATE),
         }
     );
@@ -289,7 +285,6 @@ fn a_release_failed() {
         EventOut {
             name: "release.failed".into(),
             dedup_key: "release/ddc2fba2-b2ad-41f5-bf7c-6e9b4614a53b/failed".into(),
-            subject: String::new(),
             payload: parsed(RELEASE_UPDATE),
         }
     );
@@ -303,7 +298,6 @@ fn a_dyno_crashed() {
         EventOut {
             name: "dyno.crashed".into(),
             dedup_key: "615fbe2a-5add-4658-93e6-a1b905d1c9a1".into(),
-            subject: String::new(),
             payload: parsed(DYNO_CRASHED),
         }
     );

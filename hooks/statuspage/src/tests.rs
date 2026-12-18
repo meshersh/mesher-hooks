@@ -45,7 +45,6 @@ fn send(body: &str) -> Output {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert_eq!(event.subject, "");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -163,7 +162,6 @@ fn the_component_example_is_a_recovery() {
         EventOut {
             name: "component.recovered".into(),
             dedup_key: "component_update/k7730b5v92bv".into(),
-            subject: String::new(),
             payload: parsed(COMPONENT_UPDATE),
         }
     );
@@ -227,7 +225,6 @@ fn the_incident_example_is_an_update() {
         EventOut {
             name: "incident.updated".into(),
             dedup_key: "incident/lbkhbwn21v5q/monitoring/drfcwbnpxnr6".into(),
-            subject: String::new(),
             payload: parsed(INCIDENT_UPDATE),
         }
     );
@@ -327,7 +324,6 @@ fn a_bare_incident_still_makes_an_event() {
         EventOut {
             name: "incident.resolved".into(),
             dedup_key: "incident/i1/resolved/".into(),
-            subject: String::new(),
             payload: parsed(body),
         }
     );

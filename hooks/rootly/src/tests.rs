@@ -97,7 +97,6 @@ fn alert_created() -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert!(event.subject.is_empty(), "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -306,7 +305,6 @@ fn an_incident_created() {
         EventOut {
             name: "incident.created".into(),
             dedup_key: INCIDENT_EVENT_ID.into(),
-            subject: String::new(),
             payload: serde_json::from_str(INCIDENT).unwrap(),
         }
     );
@@ -333,7 +331,6 @@ fn an_incident_with_little_data() {
         EventOut {
             name: "incident.mitigated".into(),
             dedup_key: String::new(),
-            subject: String::new(),
             payload: body,
         }
     );
@@ -348,7 +345,6 @@ fn an_alert_created() {
         EventOut {
             name: "alert.created".into(),
             dedup_key: ALERT_EVENT_ID.into(),
-            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
         }
     );

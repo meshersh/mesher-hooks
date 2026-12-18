@@ -49,7 +49,6 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
-    assert!(event.subject.is_empty(), "{event:?}");
     event
 }
 
@@ -132,7 +131,6 @@ fn the_docs_example_is_a_push() {
         EventOut {
             name: "image.pushed".into(),
             dedup_key: "svendowideit/testhook/latest/1417566161".into(),
-            subject: String::new(),
             payload: serde_json::from_str(PUSH).unwrap(),
         }
     );

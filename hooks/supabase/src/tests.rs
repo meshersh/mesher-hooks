@@ -113,7 +113,6 @@ fn one(output: Output) -> EventOut {
         event.name
     );
     // Only the name, the body and the key.
-    assert_eq!(event.subject, "");
     event
 }
 
@@ -288,7 +287,6 @@ fn a_project_paused_for_inactivity() {
         EventOut {
             name: "project.paused".into(),
             dedup_key: ID.into(),
-            subject: String::new(),
             payload: serde_json::from_str(PAUSED).unwrap(),
         }
     );
@@ -302,7 +300,6 @@ fn a_project_paused_by_a_user() {
         EventOut {
             name: "project.paused".into(),
             dedup_key: "019f3c9c-c758-766d-acb2-94eb089b3f69".into(),
-            subject: String::new(),
             payload: serde_json::from_str(PAUSED_BY_USER).unwrap(),
         }
     );
@@ -317,7 +314,6 @@ fn a_project_restored() {
         EventOut {
             name: "project.restored".into(),
             dedup_key: ID.into(),
-            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
         }
     );
@@ -335,7 +331,6 @@ fn a_project_that_turns_unhealthy_or_fails() {
             EventOut {
                 name: "project.unhealthy".into(),
                 dedup_key: ID.into(),
-                subject: String::new(),
                 payload: serde_json::from_str(&body).unwrap(),
             }
         );
@@ -395,7 +390,6 @@ fn preview_branches_created_and_removed() {
             EventOut {
                 name: name.into(),
                 dedup_key: ID.into(),
-                subject: String::new(),
                 payload: serde_json::from_str(&body).unwrap(),
             }
         );
@@ -411,7 +405,6 @@ fn a_leaked_secret_api_key() {
         EventOut {
             name: "secret.leaked".into(),
             dedup_key: ID.into(),
-            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
         }
     );

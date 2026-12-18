@@ -92,7 +92,6 @@ fn with_signature(mut input: HandleInput, signature: &str) -> HandleInput {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert!(event.subject.is_empty(), "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -292,7 +291,6 @@ fn an_incident_triggered() {
         EventOut {
             name: "incident.triggered".into(),
             dedup_key: EVENT_ID.into(),
-            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
         }
     );
@@ -319,7 +317,6 @@ fn an_incident_with_little_data() {
             name: "incident.resolved".into(),
             // No event id: the delivery's.
             dedup_key: "w-1".into(),
-            subject: String::new(),
             payload: serde_json::from_str(body).unwrap(),
         }
     );
@@ -343,7 +340,6 @@ fn a_note_added() {
         EventOut {
             name: "incident.annotated".into(),
             dedup_key: EVENT_ID.into(),
-            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
         }
     );

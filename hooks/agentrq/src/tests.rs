@@ -126,7 +126,6 @@ fn one(output: Output) -> EventOut {
         event.name
     );
     // Only the name, the body and the key.
-    assert_eq!(event.subject, "");
     event
 }
 
@@ -263,7 +262,6 @@ fn every_signed_fixture_writes_its_type_with_the_body_as_sent() {
             EventOut {
                 name: name.into(),
                 dedup_key: id,
-                subject: String::new(),
                 payload: serde_json::from_str(body).unwrap(),
             },
             "{file}"

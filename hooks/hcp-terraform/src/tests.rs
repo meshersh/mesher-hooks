@@ -90,7 +90,6 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
-    assert_eq!(event.subject, "", "{event:?}");
     assert!(!event.dedup_key.is_empty() && event.dedup_key.len() <= 255);
     event
 }
@@ -218,7 +217,6 @@ fn a_canceled_run() {
         EventOut {
             name: "run.canceled".into(),
             dedup_key: "run/run-FwnENkvDnrpyFC7M/run:run_canceled/2019-01-25T18:37:04.000Z".into(),
-            subject: String::new(),
             payload: parsed(RUN),
         }
     );
@@ -301,7 +299,6 @@ fn several_notifications_in_one_request() {
         let mut want = parsed(&body);
         want["notifications"] = json!([want["notifications"][index].clone()]);
         assert_eq!(event.payload, want);
-        assert_eq!(event.subject, "", "{event:?}");
     }
     let many = edit(RUN, |v| {
         v["notifications"] = json!(vec![v["notifications"][0].clone(); 40]);
@@ -325,7 +322,6 @@ fn drift_detected() {
         EventOut {
             name: "assessment.drifted".into(),
             dedup_key: "assessment/asmtres-vRVQxpqq64EA9V5a/assessment:drifted".into(),
-            subject: String::new(),
             payload: parsed(ASSESSMENT),
         }
     );

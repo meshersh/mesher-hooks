@@ -121,7 +121,6 @@ fn deploy() -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert_eq!(event.subject, "", "{event:?}");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -187,7 +186,6 @@ fn takes_the_docs_example_signed_by_the_docs_node_code() {
         EventOut {
             name: "deploy.succeeded".into(),
             dedup_key: "52465f435803544542000001/deploy.succeeded/2013-09-17T05:13:19Z".into(),
-            subject: String::new(),
             payload: serde_json::from_str(DOCS_DEPLOY).unwrap(),
         }
     );
@@ -218,7 +216,6 @@ fn a_failed_deploy() {
         EventOut {
             name: "deploy.failed".into(),
             dedup_key: "52465f435803544542000001/deploy.failed/2013-09-17T05:13:19Z".into(),
-            subject: String::new(),
             payload: serde_json::from_str(&body).unwrap(),
         }
     );

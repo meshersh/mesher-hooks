@@ -58,7 +58,6 @@ fn changed(fixture: &str, change: impl FnOnce(&mut Value)) -> String {
 fn one(output: Output) -> EventOut {
     assert!(output.accept, "{output:?}");
     let [event] = <[EventOut; 1]>::try_from(output.events).unwrap();
-    assert_eq!(event.subject, "");
     assert!(
         manifest().events.iter().any(|e| e.name == event.name),
         "{} is not in the manifest",
@@ -175,7 +174,6 @@ fn a_failed_quality_gate() {
         EventOut {
             name: "quality_gate.failed".into(),
             dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
-            subject: String::new(),
             payload: parsed(FAILED),
         }
     );
@@ -188,7 +186,6 @@ fn a_passed_quality_gate_from_the_docs_example() {
         EventOut {
             name: "quality_gate.passed".into(),
             dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
-            subject: String::new(),
             payload: parsed(DOCS),
         }
     );
@@ -220,7 +217,6 @@ fn a_failed_background_task_is_a_failed_analysis() {
         EventOut {
             name: "analysis.failed".into(),
             dedup_key: "AVh21JS2JepAEhwQ-b3u".into(),
-            subject: String::new(),
             payload: parsed(&body),
         }
     );

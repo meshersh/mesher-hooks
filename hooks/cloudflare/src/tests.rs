@@ -56,7 +56,6 @@ fn one(output: Output) -> EventOut {
         "{} is not in the manifest",
         event.name
     );
-    assert!(event.subject.is_empty(), "{event:?}");
     event
 }
 
@@ -167,7 +166,6 @@ fn a_health_check_status_change() {
                 "health_check_status_notification/000eaa907ed24e78946d3a93adb2ae57/ALERT_STATE_EVENT_START/1136214245/{}",
                 digest("The description of my Cloudflare notification.")
             ),
-            subject: String::new(),
             payload: serde_json::from_str(HEALTH_CHECK).unwrap(),
         }
     );
@@ -186,7 +184,6 @@ fn each_alert_type_it_reads_writes_its_event() {
             EventOut {
                 name: name.into(),
                 dedup_key: format!("{kind}/string/{END}/1136214245/{}", digest("Down.")),
-                subject: String::new(),
                 payload: serde_json::from_str(&body).unwrap(),
             }
         );

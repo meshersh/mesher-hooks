@@ -106,7 +106,6 @@ fn accepted(output: Output) -> Vec<EventOut> {
             "{} is not in the manifest",
             event.name
         );
-        assert_eq!(event.subject, "");
     }
     output.events
 }
@@ -341,7 +340,6 @@ fn a_pipeline_that_succeeded() {
         EventOut {
             name: "pipeline.succeeded".into(),
             dedup_key: format!("{ID}/pipeline.succeeded"),
-            subject: String::new(),
             payload: parsed(PIPELINE),
         }
     );
@@ -396,7 +394,6 @@ fn a_job_that_failed() {
         EventOut {
             name: "job.failed".into(),
             dedup_key: format!("{ID}/job.failed"),
-            subject: String::new(),
             payload: parsed(&body),
         }
     );
@@ -428,7 +425,6 @@ fn a_merge_request_opened() {
         EventOut {
             name: "mr.opened".into(),
             dedup_key: format!("{ID}/mr.opened"),
-            subject: String::new(),
             payload: parsed(MERGE_REQUEST),
         }
     );
@@ -562,7 +558,6 @@ fn an_issue_opened() {
         EventOut {
             name: "issue.opened".into(),
             dedup_key: format!("{ID}/issue.opened"),
-            subject: String::new(),
             payload: parsed(ISSUE),
         }
     );
@@ -592,7 +587,6 @@ fn a_release_created() {
         EventOut {
             name: "release.created".into(),
             dedup_key: format!("{ID}/release.created"),
-            subject: String::new(),
             payload: parsed(RELEASE),
         }
     );
@@ -620,7 +614,6 @@ fn a_push() {
         EventOut {
             name: "push".into(),
             dedup_key: format!("{ID}/push"),
-            subject: String::new(),
             payload: parsed(PUSH),
         }
     );
@@ -763,7 +756,6 @@ fn comments() {
         EventOut {
             name: "pr.commented".into(),
             dedup_key: format!("{ID}/pr.commented"),
-            subject: String::new(),
             payload: parsed(NOTE_MR),
         }
     );
@@ -788,7 +780,6 @@ fn comments() {
         EventOut {
             name: "comment.created".into(),
             dedup_key: format!("{ID}/comment.created"),
-            subject: String::new(),
             payload: parsed(NOTE_ISSUE),
         }
     );
@@ -834,7 +825,6 @@ fn deployments() {
         EventOut {
             name: "deploy.succeeded".into(),
             dedup_key: format!("{ID}/deploy.succeeded"),
-            subject: String::new(),
             payload: parsed(DEPLOYMENT),
         }
     );
@@ -868,7 +858,6 @@ fn tags() {
         EventOut {
             name: "tag.created".into(),
             dedup_key: format!("{ID}/tag.created"),
-            subject: String::new(),
             payload: parsed(TAG_PUSH),
         }
     );
@@ -912,7 +901,6 @@ fn vulnerabilities() {
         EventOut {
             name: "security.alert".into(),
             dedup_key: "vulnerability https://example.com/flightjs/Flight/-/security/vulnerabilities/1 confirmed".into(),
-            subject: String::new(),
             payload: parsed(VULNERABILITY),
         }
     );
