@@ -1,0 +1,52 @@
+{
+  "inputs": {
+    "webhookSecret": "s3cret"
+  },
+  "requests": [
+    {
+      "file": "pr.opened.json",
+      "event": "pr.opened",
+      "headers": {
+        "Content-Type": "application/json",
+        "User-Agent": "GitHub-Hookshot/044aadd",
+        "X-GitHub-Delivery": "00000000-0000-4000-8000-000000000001",
+        "X-GitHub-Event": "pull_request",
+        "X-GitHub-Hook-ID": "292430182",
+        "X-GitHub-Hook-Installation-Target-ID": "186853002",
+        "X-GitHub-Hook-Installation-Target-Type": "repository",
+        "X-Hub-Signature": "sha1=4998ace96947e2afdfa53f07f1383eabf2136222",
+        "X-Hub-Signature-256": "sha256=4d74ec6632df3a6401138fc528a31197d93986ce4b23b3fc57d4a4d1d7777dcb"
+      }
+    },
+    {
+      "file": "pr.review_requested.json",
+      "event": "pr.review_requested",
+      "headers": {
+        "Content-Type": "application/json",
+        "User-Agent": "GitHub-Hookshot/044aadd",
+        "X-GitHub-Delivery": "00000000-0000-4000-8000-000000000002",
+        "X-GitHub-Event": "pull_request",
+        "X-GitHub-Hook-ID": "292430182",
+        "X-GitHub-Hook-Installation-Target-ID": "186853002",
+        "X-GitHub-Hook-Installation-Target-Type": "repository",
+        "X-Hub-Signature": "sha1=ab43274da9730c4cdbfffcb5a80b30e46f971c94",
+        "X-Hub-Signature-256": "sha256=7e1dcb4a48a16a6539b24691c8e913b916da244d8e6735ab6fec1a5ee98ded78"
+      }
+    },
+    {
+      "file": "release.published.json",
+      "event": "release.published",
+      "headers": {
+        "Content-Type": "application/json",
+        "User-Agent": "GitHub-Hookshot/044aadd",
+        "X-GitHub-Delivery": "00000000-0000-4000-8000-000000000003",
+        "X-GitHub-Event": "release",
+        "X-GitHub-Hook-ID": "292430182",
+        "X-GitHub-Hook-Installation-Target-ID": "186853002",
+        "X-GitHub-Hook-Installation-Target-Type": "repository",
+        "X-Hub-Signature": "sha1=a04915ce2745810b5f66768816c35e7341faa522",
+        "X-Hub-Signature-256": "sha256=a32315acd0e86c7a1c18cfe5b114436117397f85c014094537a456351df5f42e"
+      }
+    }
+  ]
+}
