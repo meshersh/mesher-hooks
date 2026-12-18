@@ -579,7 +579,8 @@ dependencies = [
 [[package]]
 name = "mesher-hook-sdk"
 version = "0.7.0"
-source = "git+https://github.com/meshersh/mesher-sdks?branch=0noSlDvIdZI%2Fworkflow-settings-packages#aee845c68485b0037fb09b4cbb4076d99326241e"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76c48e19d43fc67fccc4190cfff40765cb92db1a704aef8dbee76b27b869c5fc"
 dependencies = [
  "base64",
  "hmac",
@@ -671,7 +672,8 @@ dependencies = [
 [[package]]
 name = "mesher-manifest"
 version = "0.7.0"
-source = "git+https://github.com/meshersh/mesher-sdks?branch=0noSlDvIdZI%2Fworkflow-settings-packages#aee845c68485b0037fb09b4cbb4076d99326241e"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e005c9c1d3822452cd5b147ced879c0080401a7c8552e54870d18131e4275ef7"
 dependencies = [
  "base64",
  "percent-encoding",
