@@ -15,10 +15,12 @@
 //!
 //! The delivery is `{"type", "timestamp", "data"}`, `data` being what the
 //! event is about as AgentRQ's API returns it (a task, a message, a
-//! session). The hook writes one event, named as AgentRQ names the type
-//! ([`EVENTS`]), whose payload is the delivery exactly as AgentRQ sent it;
+//! session). The hook writes one event, named after the type ([`TYPES`]) in
+//! snake case ([`event_name`]: `task.titleUpdated` becomes
+//! `task.title_updated`, as a mesher host takes only lowercase names), whose
+//! payload is the delivery exactly as AgentRQ sent it, its `type` unchanged;
 //! its dedup key is `webhook-id`, which AgentRQ keeps across retries. A
-//! type the hook does not declare is accepted and writes nothing.
+//! type the hook does not know is accepted and writes nothing.
 //!
 //! Before AgentRQ saves a webhook it sends a [`VERIFICATION`] event, which
 //! the endpoint must answer 2xx with its `data.challenge`. The manifest
@@ -43,9 +45,9 @@ use serde_json::Value;
 /// a webhook.
 pub const VERIFICATION: &str = "webhook.verification";
 
-/// The events the hook writes, AgentRQ's own event types, and what each
-/// means.
-pub const EVENTS: [(&str, &str); 41] = [
+/// AgentRQ's event types, as its deliveries' `type` names them, and what
+/// each means. The hook writes each under its [`event_name`].
+pub const TYPES: [(&str, &str); 41] = [
     ("task.created", "A task was created"),
     (
         "task.updated",
@@ -137,11 +139,28 @@ pub fn manifest() -> Manifest {
             200,
             [("challenge", "/data/challenge")],
         ));
-    EVENTS
+    TYPES
         .iter()
-        .fold(manifest, |manifest, (name, description)| {
-            manifest.event(*name, *description)
+        .fold(manifest, |manifest, (kind, description)| {
+            manifest.event(event_name(kind), *description)
         })
+}
+
+/// The name the hook writes AgentRQ's event type `kind` under: in snake
+/// case, each capital letter lowered after a `_`, so `task.titleUpdated`
+/// becomes `task.title_updated` and `task.created` stays as it is.
+#[must_use]
+pub fn event_name(kind: &str) -> String {
+    let mut name = String::with_capacity(kind.len() + 4);
+    for c in kind.chars() {
+        if c.is_ascii_uppercase() {
+            name.push('_');
+            name.push(c.to_ascii_lowercase());
+        } else {
+            name.push(c);
+        }
+    }
+    name
 }
 
 /// What becomes of one request.
@@ -158,9 +177,10 @@ pub fn handle(input: &HandleInput) -> Output {
     if kind == VERIFICATION {
         return Output::ignore("webhook.verification is the host's handshake");
     }
-    let Some(&(name, _)) = EVENTS.iter().find(|(name, _)| *name == kind) else {
+    if !TYPES.iter().any(|(known, _)| *known == kind) {
         return Output::ignore("the body's type is not an AgentRQ event the hook writes");
-    };
+    }
+    let name = event_name(kind);
     // `auth::check` took the request only with it.
     let id = input.request.header("webhook-id").unwrap_or_default();
     Output::accept(vec![EventOut::new(name, body).dedup_key(id)])

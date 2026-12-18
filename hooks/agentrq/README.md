@@ -2,8 +2,8 @@
 
 Events from an [AgentRQ webhook](https://agentrq.com/features/webhooks): tasks created, updated,
 completed, approved or rejected, messages, workspace changes, Pano docs, skills, presets and agent
-sessions, each under AgentRQ's own event type name. Each event's payload is the delivery as AgentRQ
-sent it: `{"type", "timestamp", "data"}`, with `data` the task, message or session as AgentRQ's API
+sessions, each under AgentRQ's event type in snake case (see [Event names](#event-names)). Each
+event's payload is the delivery as AgentRQ sent it: `{"type", "timestamp", "data"}`, with `data` the task, message or session as AgentRQ's API
 returns it. A workflow such as `task-completion-guard` starts from `task.completed`.
 
 AgentRQ signs every delivery as the [Standard Webhooks](https://www.standardwebhooks.com/)
@@ -43,13 +43,35 @@ it. If a verification reaches the hook anyway, it writes nothing.
 
 | Kind | Events |
 | --- | --- |
-| Tasks | `task.created`, `task.updated`, `task.completed`, `task.approved`, `task.rejected`, `task.titleUpdated`, `task.allowAllCommandsToggled`, `task.forked`, `task.scheduledRunCreated`, `task.deleted` |
+| Tasks | `task.created`, `task.updated`, `task.completed`, `task.approved`, `task.rejected`, `task.title_updated`, `task.allow_all_commands_toggled`, `task.forked`, `task.scheduled_run_created`, `task.deleted` |
 | Messages | `message.created`, `message.updated` |
-| Workspaces | `workspace.updated`, `workspace.idReset`, `workspace.forked`, `workspace.merged`, `workspace.shared`, `workspace.deleted`, `workspace.siteShared`, `workspace.siteUnshared`, `workspace.gitSyncUpdated`, `workspace.gitSyncPushed` |
-| Pano | `pano.created`, `pano.updated`, `pano.commented`, `pano.fileAttached`, `pano.linked`, `pano.deleted` |
+| Workspaces | `workspace.updated`, `workspace.id_reset`, `workspace.forked`, `workspace.merged`, `workspace.shared`, `workspace.deleted`, `workspace.site_shared`, `workspace.site_unshared`, `workspace.git_sync_updated`, `workspace.git_sync_pushed` |
+| Pano | `pano.created`, `pano.updated`, `pano.commented`, `pano.file_attached`, `pano.linked`, `pano.deleted` |
 | Skills and presets | `skill.enabled`, `skill.disabled`, `preset.created`, `preset.updated`, `preset.deleted` |
-| Agent sessions | `session.created`, `session.started`, `session.resumed`, `session.refused`, `session.inputRequested`, `session.killed`, `session.ended` |
+| Agent sessions | `session.created`, `session.started`, `session.resumed`, `session.refused`, `session.input_requested`, `session.killed`, `session.ended` |
 | Tests | `webhook.tested`, sent by the Webhooks tab's test or the `webhook` tool's `test` |
 
-A type the hook does not declare is accepted and writes nothing. A body that is not JSON, and any
+A type the hook does not know is accepted and writes nothing. A body that is not JSON, and any
 request that fails the signature check, is refused.
+
+## Event names
+
+A mesher host takes only event names of lowercase letters, digits, `.`, `_` and `-`, so the hook
+writes each AgentRQ type in snake case: a capital letter becomes `_` and the lowercase letter. The
+names AgentRQ already writes in lowercase stay as they are. These ten change:
+
+| AgentRQ sends `type` | The hook writes |
+| --- | --- |
+| `task.titleUpdated` | `task.title_updated` |
+| `task.allowAllCommandsToggled` | `task.allow_all_commands_toggled` |
+| `task.scheduledRunCreated` | `task.scheduled_run_created` |
+| `workspace.idReset` | `workspace.id_reset` |
+| `workspace.siteShared` | `workspace.site_shared` |
+| `workspace.siteUnshared` | `workspace.site_unshared` |
+| `workspace.gitSyncUpdated` | `workspace.git_sync_updated` |
+| `workspace.gitSyncPushed` | `workspace.git_sync_pushed` |
+| `pano.fileAttached` | `pano.file_attached` |
+| `session.inputRequested` | `session.input_requested` |
+
+The payload keeps AgentRQ's `type` as sent, so `payload.type` of a `task.title_updated` event is
+`task.titleUpdated`. A workflow starts from the event name, the right-hand column.

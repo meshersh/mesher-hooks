@@ -56,6 +56,22 @@ pub const HOOK_FILE: &str = "hook.json";
 /// The most bytes an icon file may have.
 pub const ICON_MAX_BYTES: u64 = 64 * 1024;
 
+/// The most characters of an event name.
+pub const EVENT_NAME_MAX_LEN: usize = 64;
+
+/// Whether `name` is an event name a mesher host takes: lowercase letters,
+/// digits, `.`, `_` and `-`, starting with a letter, at most
+/// [`EVENT_NAME_MAX_LEN`]. mesher refuses a whole manifest with one other
+/// name (`HookManifest::check`), and a hooks catalog leaves its hook out.
+#[must_use]
+pub fn is_event_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase())
+        && chars
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-'))
+        && name.len() <= EVENT_NAME_MAX_LEN
+}
+
 /// The keys `hook.json` adds to, or changes in, what the hook prints.
 const CATALOG_KEYS: [&str; 4] = ["group", "category", "icon", "setup"];
 
@@ -77,8 +93,9 @@ fn mismatch(why: impl Into<String>) -> Mismatch {
 
 /// Checks that `<dir>/hook.json` describes the hook whose manifest is
 /// `manifest`: filed under a group and category from the table, its `icon`
-/// a PNG or SVG file next to it that the hook embeds, and every other key
-/// exactly what the hook prints.
+/// a PNG or SVG file next to it that the hook embeds, every event name one
+/// mesher takes ([`is_event_name`]), and every other key exactly what the
+/// hook prints.
 ///
 /// # Errors
 ///
@@ -100,6 +117,13 @@ pub fn check(manifest: &Manifest, dir: &Path) -> Result<(), Mismatch> {
     Classification::parse(&group, &category)
         .map_err(|err| mismatch(format!("{HOOK_FILE}: {err}")))?;
     icon(manifest, dir, &text(&file, "icon")?)?;
+    // `hook.json` must hold what the hook prints, so its names are these.
+    if let Some(event) = manifest.events.iter().find(|e| !is_event_name(&e.name)) {
+        return Err(mismatch(format!(
+            "{HOOK_FILE}: event name {:?} must be lowercase letters, digits, '.', '_' and '-', starting with a letter, at most {EVENT_NAME_MAX_LEN}",
+            event.name
+        )));
+    }
 
     let mut printed: Map<String, Value> = serde_json::to_value(manifest)
         .ok()
