@@ -1,0 +1,203 @@
+{
+  "abiVersion": 1,
+  "name": "zoho-projects",
+  "version": "1.0.0",
+  "description": "Tasks, issues, phases and projects created, updated, closed or deleted, and comments, from the webhooks of Zoho Projects rules. Checks X-ZP-WEBHOOK-SIGNATURE.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Zoho Projects",
+    "docs": "https://help.zoho.com/portal/en/kb/projects/settings-in-zoho-projects/automation/project-automation/articles/webhook-security-hmac-signature",
+    "steps": [
+      {
+        "text": "Go to **Settings › Automation › Webhooks**, select the **Tasks**, **Projects** or **Phases** tab (for issues, go to **Settings › Issue Tracker › Webhooks**), then **Add Webhook**. Add one webhook for each event you want."
+      },
+      {
+        "text": "Set **URL to notify** to this, then the webhook's event, such as `task.created`, `issue.closed` or `comment.created`: the hook's list of events has them all.",
+        "copy": "{{url}}&event="
+      },
+      {
+        "text": "Set **Method** to `POST`."
+      },
+      {
+        "text": "Turn on **Security Settings** and enter the hook's HMAC key, the same in each webhook.",
+        "input": "hmacKey"
+      },
+      {
+        "text": "Append the parameters your workflows need, such as `task_id` with the value Task System ID and `project_name` with Project Name. Then **Save**."
+      },
+      {
+        "text": "For tasks, projects and phases, go to **Settings › Automation › Workflow Rules**, select the tab, then **New Workflow Rule**. Add one rule for each event, with one of these triggers. A trashed phase is `phase.deleted`; for `comment.created`, take a rule that runs on a comment.",
+        "events": [
+          {
+            "name": "Task: Created",
+            "sends": [
+              "task.created"
+            ]
+          },
+          {
+            "name": "Task: Updated",
+            "sends": [
+              "task.updated"
+            ]
+          },
+          {
+            "name": "Task: Deleted",
+            "sends": [
+              "task.deleted"
+            ]
+          },
+          {
+            "name": "Task: Commented",
+            "sends": [
+              "comment.created"
+            ]
+          },
+          {
+            "name": "Project: Created",
+            "sends": [
+              "project.created"
+            ]
+          },
+          {
+            "name": "Project: Updated",
+            "sends": [
+              "project.updated"
+            ]
+          },
+          {
+            "name": "Project: Deleted",
+            "sends": [
+              "project.deleted"
+            ]
+          },
+          {
+            "name": "Project: Commented",
+            "sends": [
+              "comment.created"
+            ]
+          },
+          {
+            "name": "Phase: created",
+            "sends": [
+              "phase.created"
+            ]
+          },
+          {
+            "name": "Phase: updated",
+            "sends": [
+              "phase.updated"
+            ]
+          },
+          {
+            "name": "Phase: trashed",
+            "sends": [
+              "phase.deleted"
+            ]
+          },
+          {
+            "name": "Phase: commented on",
+            "sends": [
+              "comment.created"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "For issues, use the **Issues** tab there, or **Settings › Issue Tracker › Business Rules**, with one of these triggers.",
+        "events": [
+          {
+            "name": "Issue: created",
+            "sends": [
+              "issue.created"
+            ]
+          },
+          {
+            "name": "Issue: field updated",
+            "sends": [
+              "issue.updated"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "For `task.completed` and `issue.closed`, take a rule that runs when the status is updated, with the criteria that the status is a closed one."
+      },
+      {
+        "text": "In each rule, add the action **Associate Webhook** (**Call Webhooks** in a business rule) with the webhook of that event, then **Save Rule**."
+      }
+    ],
+    "sendsUnticked": [
+      "task.completed",
+      "issue.closed"
+    ]
+  },
+  "inputs": [
+    {
+      "name": "hmacKey",
+      "label": "HMAC key: 16 to 128 characters, the same in the Security Settings of each webhook, whose URL ends with &event= and its event",
+      "type": "string",
+      "secret": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "task.created",
+      "description": "A task was created"
+    },
+    {
+      "name": "task.updated",
+      "description": "A task was updated"
+    },
+    {
+      "name": "task.completed",
+      "description": "A task's status became a closed one"
+    },
+    {
+      "name": "task.deleted",
+      "description": "A task was deleted"
+    },
+    {
+      "name": "issue.created",
+      "description": "An issue was created"
+    },
+    {
+      "name": "issue.updated",
+      "description": "A field of an issue was updated"
+    },
+    {
+      "name": "issue.closed",
+      "description": "An issue's status became a closed one"
+    },
+    {
+      "name": "phase.created",
+      "description": "A phase (milestone) was created"
+    },
+    {
+      "name": "phase.updated",
+      "description": "A phase (milestone) was updated"
+    },
+    {
+      "name": "phase.deleted",
+      "description": "A phase (milestone) was trashed"
+    },
+    {
+      "name": "project.created",
+      "description": "A project was created"
+    },
+    {
+      "name": "project.updated",
+      "description": "A project was updated"
+    },
+    {
+      "name": "project.deleted",
+      "description": "A project was deleted"
+    },
+    {
+      "name": "comment.created",
+      "description": "A comment was added to a task, a phase or a project"
+    }
+  ]
+}

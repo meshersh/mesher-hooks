@@ -1,0 +1,23 @@
+[package]
+name = "mesher-hook-trello"
+description = "The Trello Automation hook: checks a token in a custom header and writes card and comment events, each with the body its payload template rendered, as Trello sent it."
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mesher-hook-sdk.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "trello"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true

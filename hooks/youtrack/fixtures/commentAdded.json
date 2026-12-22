@@ -1,0 +1,18 @@
+{
+    "event": "commentAdded",
+    "timestamp": "2024-12-10T12:00:00.000Z",
+    "id": "2-123",
+    "numberInProject": 123,
+    "summary": "Issue title",
+    "project": { "id": "...", "name": "...", "shortName": "..." },
+    "comments": [
+        {
+            "id": "comment-id",
+            "text": "Full comment text",
+            "textPreview": "Comment preview...",
+            "created": 1732708800000,
+            "updated": 1732708800000,
+            "author": { "id": "...", "login": "...", "fullName": "...", "email": "..." }
+        }
+    ]
+}

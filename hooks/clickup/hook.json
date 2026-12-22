@@ -1,0 +1,323 @@
+{
+  "abiVersion": 1,
+  "name": "clickup",
+  "version": "1.0.0",
+  "description": "ClickUp tasks created, updated, assigned, moved, tagged and deleted, their status, priority, dates and time, comments on them, and lists, folders, spaces, goals and key results. Checks X-Signature.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "ClickUp",
+    "docs": "https://developer.clickup.com/docs/webhooks",
+    "steps": [
+      {
+        "text": "Create the webhook with ClickUp's API: `POST https://api.clickup.com/api/v2/team/{team_id}/webhook`, where `team_id` is the Workspace's id, with your API token in the `Authorization` header. Its `endpoint` is the hook URL.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "In `events`, list the ones you need of these. A change to a task also sends `taskUpdated`, so leave that one out unless you route `task.updated`.",
+        "events": [
+          {
+            "name": "taskCreated",
+            "sends": [
+              "task.created"
+            ]
+          },
+          {
+            "name": "taskUpdated",
+            "sends": [
+              "task.updated"
+            ]
+          },
+          {
+            "name": "taskDeleted",
+            "sends": [
+              "task.deleted"
+            ]
+          },
+          {
+            "name": "taskStatusUpdated",
+            "sends": [
+              "task.status_changed"
+            ]
+          },
+          {
+            "name": "taskPriorityUpdated",
+            "sends": [
+              "task.priority_changed"
+            ]
+          },
+          {
+            "name": "taskAssigneeUpdated",
+            "sends": [
+              "task.assigned"
+            ]
+          },
+          {
+            "name": "taskDueDateUpdated",
+            "sends": [
+              "task.due_date_changed"
+            ]
+          },
+          {
+            "name": "taskTagUpdated",
+            "sends": [
+              "task.labeled"
+            ]
+          },
+          {
+            "name": "taskMoved",
+            "sends": [
+              "task.moved"
+            ]
+          },
+          {
+            "name": "taskTimeEstimateUpdated",
+            "sends": [
+              "task.time_estimate_changed"
+            ]
+          },
+          {
+            "name": "taskTimeTrackedUpdated",
+            "sends": [
+              "task.time_tracked"
+            ]
+          },
+          {
+            "name": "taskCommentPosted",
+            "sends": [
+              "comment.created"
+            ]
+          },
+          {
+            "name": "taskCommentUpdated",
+            "sends": [
+              "comment.updated"
+            ]
+          },
+          {
+            "name": "listCreated",
+            "sends": [
+              "list.created"
+            ]
+          },
+          {
+            "name": "listUpdated",
+            "sends": [
+              "list.updated"
+            ]
+          },
+          {
+            "name": "listDeleted",
+            "sends": [
+              "list.deleted"
+            ]
+          },
+          {
+            "name": "folderCreated",
+            "sends": [
+              "folder.created"
+            ]
+          },
+          {
+            "name": "folderUpdated",
+            "sends": [
+              "folder.updated"
+            ]
+          },
+          {
+            "name": "folderDeleted",
+            "sends": [
+              "folder.deleted"
+            ]
+          },
+          {
+            "name": "spaceCreated",
+            "sends": [
+              "space.created"
+            ]
+          },
+          {
+            "name": "spaceUpdated",
+            "sends": [
+              "space.updated"
+            ]
+          },
+          {
+            "name": "spaceDeleted",
+            "sends": [
+              "space.deleted"
+            ]
+          },
+          {
+            "name": "goalCreated",
+            "sends": [
+              "goal.created"
+            ]
+          },
+          {
+            "name": "goalUpdated",
+            "sends": [
+              "goal.updated"
+            ]
+          },
+          {
+            "name": "goalDeleted",
+            "sends": [
+              "goal.deleted"
+            ]
+          },
+          {
+            "name": "keyResultCreated",
+            "sends": [
+              "key_result.created"
+            ]
+          },
+          {
+            "name": "keyResultUpdated",
+            "sends": [
+              "key_result.updated"
+            ]
+          },
+          {
+            "name": "keyResultDeleted",
+            "sends": [
+              "key_result.deleted"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "To hear only about one place in the Workspace, add one of `space_id`, `folder_id`, `list_id` or `task_id`."
+      },
+      {
+        "text": "Paste `webhook.secret` from the answer: ClickUp signs each request with it.",
+        "input": "secret"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "secret",
+      "label": "Secret of the ClickUp webhook: webhook.secret in the answer that created it",
+      "type": "string",
+      "secret": true,
+      "fromProvider": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "task.created",
+      "description": "A task was created"
+    },
+    {
+      "name": "task.updated",
+      "description": "Anything about a task changed; it also comes with most of the other task and comment events"
+    },
+    {
+      "name": "task.deleted",
+      "description": "A task was deleted"
+    },
+    {
+      "name": "task.status_changed",
+      "description": "A task moved to another status, or got its first one when it was created"
+    },
+    {
+      "name": "task.priority_changed",
+      "description": "A task's priority was set or changed"
+    },
+    {
+      "name": "task.assigned",
+      "description": "Someone was assigned to a task"
+    },
+    {
+      "name": "task.due_date_changed",
+      "description": "A task's due date was set or changed"
+    },
+    {
+      "name": "task.labeled",
+      "description": "A tag was added to a task"
+    },
+    {
+      "name": "task.moved",
+      "description": "A task was moved to another list"
+    },
+    {
+      "name": "task.time_estimate_changed",
+      "description": "A task's time estimate was set or changed"
+    },
+    {
+      "name": "task.time_tracked",
+      "description": "Time tracked on a task was added, changed or deleted"
+    },
+    {
+      "name": "comment.created",
+      "description": "A comment was posted on a task"
+    },
+    {
+      "name": "comment.updated",
+      "description": "A comment on a task was edited"
+    },
+    {
+      "name": "list.created",
+      "description": "A list was created"
+    },
+    {
+      "name": "list.updated",
+      "description": "A list was changed"
+    },
+    {
+      "name": "list.deleted",
+      "description": "A list was deleted"
+    },
+    {
+      "name": "folder.created",
+      "description": "A folder was created"
+    },
+    {
+      "name": "folder.updated",
+      "description": "A folder was changed"
+    },
+    {
+      "name": "folder.deleted",
+      "description": "A folder was deleted"
+    },
+    {
+      "name": "space.created",
+      "description": "A space was created"
+    },
+    {
+      "name": "space.updated",
+      "description": "A space was changed; it also comes when a list or folder is made in it, a folder in it is deleted or a task moved"
+    },
+    {
+      "name": "space.deleted",
+      "description": "A space was deleted"
+    },
+    {
+      "name": "goal.created",
+      "description": "A goal was created"
+    },
+    {
+      "name": "goal.updated",
+      "description": "A goal was changed"
+    },
+    {
+      "name": "goal.deleted",
+      "description": "A goal was deleted"
+    },
+    {
+      "name": "key_result.created",
+      "description": "A goal's target (key result) was created"
+    },
+    {
+      "name": "key_result.updated",
+      "description": "A goal's target (key result) was changed"
+    },
+    {
+      "name": "key_result.deleted",
+      "description": "A goal's target (key result) was deleted"
+    }
+  ]
+}

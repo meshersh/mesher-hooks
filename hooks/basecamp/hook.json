@@ -1,0 +1,186 @@
+{
+  "abiVersion": 1,
+  "name": "basecamp",
+  "version": "1.0.0",
+  "description": "To-dos and cards created, edited, assigned, completed, archived and trashed, and new messages, comments, documents, uploads, to-do lists, schedule entries and answers in Basecamp projects. Checks a token in the payload URL.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Basecamp",
+    "docs": "https://github.com/basecamp/bc3-api/blob/master/sections/webhooks.md",
+    "steps": [
+      {
+        "text": "Open the project's **•••** menu at the top right and select **Set up webhooks**, then add a new webhook. A webhook is about one project: add one in each project to watch."
+      },
+      {
+        "text": "Its payload URL is this URL with the hook's token added at its end. Basecamp signs nothing, so the token is only as private as this URL, which everyone in the project who can use webhooks can see: keep it secret.",
+        "copy": "{{url}}&token=",
+        "input": "token"
+      },
+      {
+        "text": "Choose the types of content to hear about; these are their names in the API. With the API instead, send `POST /buckets/{project id}/webhooks.json` with the `payload_url` and these as `types` (all types when left out).",
+        "events": [
+          {
+            "name": "Todo",
+            "sends": [
+              "todo.created",
+              "todo.updated",
+              "todo.completed",
+              "todo.reopened",
+              "todo.assigned",
+              "todo.archived",
+              "todo.trashed"
+            ]
+          },
+          {
+            "name": "Kanban::Card",
+            "sends": [
+              "card.created",
+              "card.updated",
+              "card.assigned",
+              "card.archived",
+              "card.trashed"
+            ]
+          },
+          {
+            "name": "Message",
+            "sends": [
+              "message.created"
+            ]
+          },
+          {
+            "name": "Comment",
+            "sends": [
+              "comment.created"
+            ]
+          },
+          {
+            "name": "Document",
+            "sends": [
+              "document.created"
+            ]
+          },
+          {
+            "name": "Upload",
+            "sends": [
+              "upload.created"
+            ]
+          },
+          {
+            "name": "Todolist",
+            "sends": [
+              "todolist.created"
+            ]
+          },
+          {
+            "name": "Schedule::Entry",
+            "sends": [
+              "schedule_entry.created"
+            ]
+          },
+          {
+            "name": "Question::Answer",
+            "sends": [
+              "question_answer.created"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "token",
+      "label": "Token: the webhook's payload URL ends with &token= and this token (letters and digits, or URL-encoded). Basecamp signs nothing, so the token is only as private as that URL: anyone with it can post, so keep it secret",
+      "type": "string",
+      "secret": true,
+      "required": true
+    },
+    {
+      "name": "projects",
+      "label": "Projects: names or ids (empty is every project that has the webhook)",
+      "placeholder": "The Leto Laptop, 2085958498",
+      "type": "array",
+      "items": "string"
+    }
+  ],
+  "events": [
+    {
+      "name": "todo.created",
+      "description": "A to-do was created"
+    },
+    {
+      "name": "todo.updated",
+      "description": "A to-do's title or content was edited"
+    },
+    {
+      "name": "todo.completed",
+      "description": "A to-do was completed"
+    },
+    {
+      "name": "todo.reopened",
+      "description": "A completed to-do was marked as not completed"
+    },
+    {
+      "name": "todo.assigned",
+      "description": "Someone was assigned to a to-do"
+    },
+    {
+      "name": "todo.archived",
+      "description": "A to-do was archived"
+    },
+    {
+      "name": "todo.trashed",
+      "description": "A to-do was put in the trash"
+    },
+    {
+      "name": "card.created",
+      "description": "A card was created on a card table"
+    },
+    {
+      "name": "card.updated",
+      "description": "A card's title or content was edited"
+    },
+    {
+      "name": "card.assigned",
+      "description": "Someone was assigned to a card"
+    },
+    {
+      "name": "card.archived",
+      "description": "A card was archived"
+    },
+    {
+      "name": "card.trashed",
+      "description": "A card was put in the trash"
+    },
+    {
+      "name": "message.created",
+      "description": "A message was created"
+    },
+    {
+      "name": "comment.created",
+      "description": "A comment was added to anything"
+    },
+    {
+      "name": "document.created",
+      "description": "A document was created"
+    },
+    {
+      "name": "upload.created",
+      "description": "A file was uploaded"
+    },
+    {
+      "name": "todolist.created",
+      "description": "A to-do list was created"
+    },
+    {
+      "name": "schedule_entry.created",
+      "description": "A schedule entry was created"
+    },
+    {
+      "name": "question_answer.created",
+      "description": "A question was answered"
+    }
+  ]
+}

@@ -13,6 +13,12 @@
 //! required property, valued by the schema's own `example` where it has
 //! one; `fixtures/spec.json` names the webhook and sets the values the tests
 //! read.
+//!
+//! The `projects_v2_item` fixtures are GitHub's own examples, copied as they
+//! are from `payload-examples/api.github.com/projects_v2_item` of
+//! <https://github.com/octokit/webhooks>, which has none for `deleted`,
+//! `projects_v2` and `projects_v2_status_update`: those are built like the
+//! rest.
 
 use mesher_hook_sdk::{Request, hmac_sha256_hex};
 use serde_json::{Map, json};
@@ -102,7 +108,7 @@ fn the_manifest_declares_its_inputs_and_events() {
     let manifest = manifest();
     assert_eq!(
         (manifest.name.as_str(), manifest.version.as_str()),
-        ("github", "3.0.0")
+        ("github", "3.1.0")
     );
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let secret = &manifest.inputs[0];
@@ -119,7 +125,7 @@ fn the_manifest_declares_its_inputs_and_events() {
         ]
     );
     assert_eq!(manifest.inputs[1].placeholder, "main, release/*");
-    assert_eq!(manifest.events.len(), 21);
+    assert_eq!(manifest.events.len(), 36);
 }
 
 #[test]
@@ -781,6 +787,138 @@ fn an_unmapped_event_writes_nothing() {
         &with(PR_MERGED, "action", json!("synchronize")),
         &[],
     )));
+}
+
+/// Every GitHub Projects delivery: its `X-GitHub-Event`, its body and the
+/// event it becomes.
+const PROJECT_DELIVERIES: [(&str, &str, &str); 15] = [
+    (
+        "projects_v2_item",
+        include_str!("../fixtures/projects_v2_item_archived.json"),
+        "project_item.archived",
+    ),
+    (
+        "projects_v2_item",
+        include_str!("../fixtures/projects_v2_item_converted.json"),
+        "project_item.converted",
+    ),
+    (
+        "projects_v2_item",
+        include_str!("../fixtures/projects_v2_item_created.json"),
+        "project_item.created",
+    ),
+    (
+        "projects_v2_item",
+        include_str!("../fixtures/projects_v2_item_deleted.json"),
+        "project_item.deleted",
+    ),
+    (
+        "projects_v2_item",
+        include_str!("../fixtures/projects_v2_item_edited.json"),
+        "project_item.updated",
+    ),
+    (
+        "projects_v2_item",
+        include_str!("../fixtures/projects_v2_item_reordered.json"),
+        "project_item.reordered",
+    ),
+    (
+        "projects_v2_item",
+        include_str!("../fixtures/projects_v2_item_restored.json"),
+        "project_item.restored",
+    ),
+    (
+        "projects_v2",
+        include_str!("../fixtures/projects_v2_closed.json"),
+        "project.closed",
+    ),
+    (
+        "projects_v2",
+        include_str!("../fixtures/projects_v2_created.json"),
+        "project.created",
+    ),
+    (
+        "projects_v2",
+        include_str!("../fixtures/projects_v2_deleted.json"),
+        "project.deleted",
+    ),
+    (
+        "projects_v2",
+        include_str!("../fixtures/projects_v2_edited.json"),
+        "project.updated",
+    ),
+    (
+        "projects_v2",
+        include_str!("../fixtures/projects_v2_reopened.json"),
+        "project.reopened",
+    ),
+    (
+        "projects_v2_status_update",
+        include_str!("../fixtures/projects_v2_status_update_created.json"),
+        "project_status_update.created",
+    ),
+    (
+        "projects_v2_status_update",
+        include_str!("../fixtures/projects_v2_status_update_edited.json"),
+        "project_status_update.updated",
+    ),
+    (
+        "projects_v2_status_update",
+        include_str!("../fixtures/projects_v2_status_update_deleted.json"),
+        "project_status_update.deleted",
+    ),
+];
+
+#[test]
+fn every_projects_delivery_writes_its_event() {
+    for (kind, body, name) in PROJECT_DELIVERIES {
+        assert_eq!(
+            one(handle(&delivery(kind, body, &[]))),
+            event(name, body),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn projects_events_name_no_repository_and_pass_every_filter() {
+    for (kind, body, name) in PROJECT_DELIVERIES {
+        let mut input = delivery(kind, body, &["release/*"]);
+        for (filter, value) in [
+            ("repositories", "other/*"),
+            ("labels", "bug"),
+            ("authors", "hubot"),
+        ] {
+            input.inputs.insert(filter.into(), json!([value]));
+        }
+        assert_eq!(one(handle(&input)).name, name);
+    }
+}
+
+#[test]
+fn a_projects_delivery_is_read_by_its_event_action_and_object() {
+    let (_, item, _) = PROJECT_DELIVERIES[4];
+    // An action GitHub does not document for the event.
+    none(&handle(&delivery(
+        "projects_v2_item",
+        &with(item, "action", json!("closed")),
+        &[],
+    )));
+    // Another event's body: classic projects, and a project without its own.
+    none(&handle(&delivery("project", item, &[])));
+    none(&handle(&delivery("projects_v2", item, &[])));
+    none(&handle(&delivery(
+        "projects_v2_item",
+        &with(item, "projects_v2_item", Value::Null),
+        &[],
+    )));
+    // The signature is checked first, as for every event.
+    let mut input = delivery("projects_v2_item", item, &[]);
+    input.request.body.push(b' ');
+    assert_eq!(
+        handle(&input),
+        Output::reject("X-Hub-Signature-256 does not match the webhook secret")
+    );
 }
 
 // The recorded requests of `tests/fixtures`, which workflows copy (see the

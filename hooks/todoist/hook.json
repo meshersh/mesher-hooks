@@ -1,0 +1,316 @@
+{
+  "abiVersion": 1,
+  "name": "todoist",
+  "version": "1.0.0",
+  "description": "Todoist tasks, comments, projects, sections, labels and filters added, changed or deleted, tasks completed, and reminders. Checks X-Todoist-Hmac-SHA256.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Todoist",
+    "docs": "https://developer.todoist.com/api/v1/#tag/Webhooks",
+    "steps": [
+      {
+        "text": "In Todoist's App Management Console, create an app and give it an OAuth redirect URL, one of your own that you will read a code from (step 6)."
+      },
+      {
+        "text": "Paste the hook URL as the app's webhook callback URL.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "Choose the events to receive.",
+        "events": [
+          {
+            "name": "item:added",
+            "sends": [
+              "task.created"
+            ]
+          },
+          {
+            "name": "item:updated",
+            "sends": [
+              "task.updated"
+            ]
+          },
+          {
+            "name": "item:deleted",
+            "sends": [
+              "task.deleted"
+            ]
+          },
+          {
+            "name": "item:completed",
+            "sends": [
+              "task.completed"
+            ]
+          },
+          {
+            "name": "item:uncompleted",
+            "sends": [
+              "task.reopened"
+            ]
+          },
+          {
+            "name": "note:added",
+            "sends": [
+              "comment.created"
+            ]
+          },
+          {
+            "name": "note:updated",
+            "sends": [
+              "comment.updated"
+            ]
+          },
+          {
+            "name": "note:deleted",
+            "sends": [
+              "comment.deleted"
+            ]
+          },
+          {
+            "name": "project:added",
+            "sends": [
+              "project.created"
+            ]
+          },
+          {
+            "name": "project:updated",
+            "sends": [
+              "project.updated"
+            ]
+          },
+          {
+            "name": "project:deleted",
+            "sends": [
+              "project.deleted"
+            ]
+          },
+          {
+            "name": "project:archived",
+            "sends": [
+              "project.archived"
+            ]
+          },
+          {
+            "name": "project:unarchived",
+            "sends": [
+              "project.restored"
+            ]
+          },
+          {
+            "name": "section:added",
+            "sends": [
+              "section.created"
+            ]
+          },
+          {
+            "name": "section:updated",
+            "sends": [
+              "section.updated"
+            ]
+          },
+          {
+            "name": "section:deleted",
+            "sends": [
+              "section.deleted"
+            ]
+          },
+          {
+            "name": "section:archived",
+            "sends": [
+              "section.archived"
+            ]
+          },
+          {
+            "name": "section:unarchived",
+            "sends": [
+              "section.restored"
+            ]
+          },
+          {
+            "name": "label:added",
+            "sends": [
+              "label.created"
+            ]
+          },
+          {
+            "name": "label:updated",
+            "sends": [
+              "label.updated"
+            ]
+          },
+          {
+            "name": "label:deleted",
+            "sends": [
+              "label.deleted"
+            ]
+          },
+          {
+            "name": "filter:added",
+            "sends": [
+              "filter.created"
+            ]
+          },
+          {
+            "name": "filter:updated",
+            "sends": [
+              "filter.updated"
+            ]
+          },
+          {
+            "name": "filter:deleted",
+            "sends": [
+              "filter.deleted"
+            ]
+          },
+          {
+            "name": "reminder:fired",
+            "sends": [
+              "reminder.fired"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Paste the app's **Client Secret**: it signs the webhook's requests.",
+        "input": "clientSecret"
+      },
+      {
+        "text": "The webhook sends nothing for a user, you included, until that user completes the app's OAuth flow. Once per user: open this URL in a browser, with the app's Client ID for `CLIENT_ID` and a random text for `STATE`, and agree.",
+        "copy": "https://app.todoist.com/oauth/authorize?client_id=CLIENT_ID&scope=data:read&state=STATE"
+      },
+      {
+        "text": "Todoist sends the browser to the redirect URL with a `code` parameter: exchange it for an access token, which completes the flow. The hook does not need the token.",
+        "template": "curl \"https://api.todoist.com/oauth/access_token\" \\\n    -d \"client_id=CLIENT_ID\" \\\n    -d \"client_secret=CLIENT_SECRET\" \\\n    -d \"code=CODE\"\n",
+        "language": "sh"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "clientSecret",
+      "label": "Client secret of the Todoist app",
+      "type": "string",
+      "secret": true,
+      "fromProvider": true,
+      "required": true
+    },
+    {
+      "name": "projects",
+      "label": "Project ids (empty is every project; with any, events that name no project, such as a comment on a task, write nothing)",
+      "placeholder": "6XR4H993xv8H5qCR",
+      "type": "array",
+      "items": "string"
+    },
+    {
+      "name": "labels",
+      "label": "Labels, one of which a task must have (empty is every task; other events always pass)",
+      "placeholder": "Food, Shopping",
+      "type": "array",
+      "items": "string"
+    }
+  ],
+  "events": [
+    {
+      "name": "task.created",
+      "description": "A task was added"
+    },
+    {
+      "name": "task.updated",
+      "description": "A task was updated"
+    },
+    {
+      "name": "task.deleted",
+      "description": "A task was deleted"
+    },
+    {
+      "name": "task.completed",
+      "description": "A task was completed"
+    },
+    {
+      "name": "task.reopened",
+      "description": "A completed task was uncompleted"
+    },
+    {
+      "name": "comment.created",
+      "description": "A comment was added"
+    },
+    {
+      "name": "comment.updated",
+      "description": "A comment was updated"
+    },
+    {
+      "name": "comment.deleted",
+      "description": "A comment was deleted"
+    },
+    {
+      "name": "project.created",
+      "description": "A project was added"
+    },
+    {
+      "name": "project.updated",
+      "description": "A project was updated"
+    },
+    {
+      "name": "project.deleted",
+      "description": "A project was deleted"
+    },
+    {
+      "name": "project.archived",
+      "description": "A project was archived"
+    },
+    {
+      "name": "project.restored",
+      "description": "A project was unarchived"
+    },
+    {
+      "name": "section.created",
+      "description": "A section was added"
+    },
+    {
+      "name": "section.updated",
+      "description": "A section was updated"
+    },
+    {
+      "name": "section.deleted",
+      "description": "A section was deleted"
+    },
+    {
+      "name": "section.archived",
+      "description": "A section was archived"
+    },
+    {
+      "name": "section.restored",
+      "description": "A section was unarchived"
+    },
+    {
+      "name": "label.created",
+      "description": "A label was added"
+    },
+    {
+      "name": "label.updated",
+      "description": "A label was updated"
+    },
+    {
+      "name": "label.deleted",
+      "description": "A label was deleted"
+    },
+    {
+      "name": "filter.created",
+      "description": "A filter was added"
+    },
+    {
+      "name": "filter.updated",
+      "description": "A filter was updated"
+    },
+    {
+      "name": "filter.deleted",
+      "description": "A filter was deleted"
+    },
+    {
+      "name": "reminder.fired",
+      "description": "A reminder has fired"
+    }
+  ]
+}

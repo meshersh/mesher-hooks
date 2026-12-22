@@ -282,6 +282,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesher-hook-basecamp"
+version = "1.0.0"
+dependencies = [
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mesher-hook-betterstack"
 version = "3.0.0"
 dependencies = [
@@ -339,6 +349,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesher-hook-clickup"
+version = "1.0.0"
+dependencies = [
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mesher-hook-cloudflare"
 version = "3.0.0"
 dependencies = [
@@ -387,7 +407,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-github"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -495,6 +515,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesher-hook-microsoft-planner"
+version = "1.0.0"
+dependencies = [
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+]
+
+[[package]]
 name = "mesher-hook-netlify"
 version = "0.3.0"
 dependencies = [
@@ -516,6 +545,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesher-hook-notion"
+version = "1.0.0"
+dependencies = [
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "mesher-hook-openproject"
+version = "1.0.0"
+dependencies = [
+ "hmac",
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+ "sha1",
+]
+
+[[package]]
 name = "mesher-hook-opsgenie"
 version = "3.0.0"
 dependencies = [
@@ -532,6 +581,15 @@ dependencies = [
  "hook-file",
  "mesher-hook-sdk",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mesher-hook-plane"
+version = "1.0.0"
+dependencies = [
+ "hook-file",
+ "mesher-hook-sdk",
  "serde_json",
 ]
 
@@ -600,6 +658,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesher-hook-shortcut"
+version = "1.0.0"
+dependencies = [
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "mesher-hook-snyk"
 version = "3.0.0"
 dependencies = [
@@ -659,6 +727,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesher-hook-todoist"
+version = "1.0.0"
+dependencies = [
+ "base64",
+ "hmac",
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "mesher-hook-trello"
+version = "1.0.0"
+dependencies = [
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+]
+
+[[package]]
 name = "mesher-hook-vercel"
 version = "0.3.0"
 dependencies = [
@@ -667,6 +756,36 @@ dependencies = [
  "mesher-hook-sdk",
  "serde_json",
  "sha1",
+]
+
+[[package]]
+name = "mesher-hook-wrike"
+version = "1.0.0"
+dependencies = [
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "mesher-hook-youtrack"
+version = "1.0.0"
+dependencies = [
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "mesher-hook-zoho-projects"
+version = "1.0.0"
+dependencies = [
+ "base64",
+ "hmac",
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

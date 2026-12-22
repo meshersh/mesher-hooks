@@ -1,0 +1,149 @@
+{
+  "abiVersion": 1,
+  "name": "trello",
+  "version": "1.0.0",
+  "description": "Cards created, moved, completed, archived, labeled, assigned and due, and comments, from Trello Automation rules. Checks the X-Hook-Token custom header.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Trello",
+    "docs": "https://support.atlassian.com/trello/docs/issuing-http-requests/",
+    "steps": [
+      {
+        "text": "Open the board's menu and select **Automation**, then **Rule**, then **Create automation**. Make one automation for each event you want, with one of these triggers, by anyone. Trello's API webhooks do not work here: use automations.",
+        "events": [
+          {
+            "name": "when a card is added to the board",
+            "sends": [
+              "card.created"
+            ]
+          },
+          {
+            "name": "when a card is moved into list",
+            "sends": [
+              "card.moved"
+            ]
+          },
+          {
+            "name": "when the card is marked as complete",
+            "sends": [
+              "card.completed"
+            ]
+          },
+          {
+            "name": "when a card is archived",
+            "sends": [
+              "card.archived"
+            ]
+          },
+          {
+            "name": "when a label is added to a card",
+            "sends": [
+              "card.labeled"
+            ]
+          },
+          {
+            "name": "when someone is added to a card",
+            "sends": [
+              "card.assigned"
+            ]
+          },
+          {
+            "name": "when a due date is added",
+            "sends": [
+              "card.due_date_changed"
+            ]
+          },
+          {
+            "name": "when the due date is moved in a card",
+            "sends": [
+              "card.due_date_changed"
+            ]
+          },
+          {
+            "name": "when a comment is posted",
+            "sends": [
+              "comment.created"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "For `card.due`, make a **Due Date** automation instead, such as 1 days before a card is due."
+      },
+      {
+        "text": "As the action, find the HTTP request action in the **Content** tab and choose **post to**. Its URL is this, then the automation's event: `card.created`, `card.moved`, `card.completed`, `card.archived`, `card.labeled`, `card.assigned`, `card.due_date_changed`, `card.due` or `comment.created`.",
+        "copy": "{{url}}&event="
+      },
+      {
+        "text": "Choose **with headers** and set the headers to this, with the hook's token in place of `TOKEN`.",
+        "copy": "{\"X-Hook-Token\": \"TOKEN\"}",
+        "input": "token"
+      },
+      {
+        "text": "Set the payload to exactly this, but for `comment.created`.",
+        "template": "{\n  \"card_id\": \"{cardidlong}\",\n  \"card_short_id\": \"{cardid}\",\n  \"card_name\": \"{cardname}\",\n  \"card_url\": \"{cardlink}\",\n  \"card_description\": \"{carddescription}\",\n  \"list_id\": \"{cardlistid}\",\n  \"list_name\": \"{cardlistname}\",\n  \"board_id\": \"{cardboardid}\",\n  \"board_name\": \"{boardname}\",\n  \"board_url\": \"{cardboardlink}\",\n  \"labels\": \"{cardlabelnames}\",\n  \"members\": \"{cardmemberusernames}\",\n  \"due_date\": \"{cardduedateisodatetime}\",\n  \"due_complete\": \"{cardduecomplete}\",\n  \"username\": \"{username}\"\n}",
+        "language": "json"
+      },
+      {
+        "text": "For `comment.created`, set the payload to exactly this.",
+        "template": "{\n  \"comment_text\": \"{commenttext}\",\n  \"comment_url\": \"{commentlink}\",\n  \"card_id\": \"{cardidlong}\",\n  \"card_short_id\": \"{cardid}\",\n  \"card_name\": \"{cardname}\",\n  \"card_url\": \"{cardlink}\",\n  \"card_description\": \"{carddescription}\",\n  \"list_id\": \"{cardlistid}\",\n  \"list_name\": \"{cardlistname}\",\n  \"board_id\": \"{cardboardid}\",\n  \"board_name\": \"{boardname}\",\n  \"board_url\": \"{cardboardlink}\",\n  \"labels\": \"{cardlabelnames}\",\n  \"members\": \"{cardmemberusernames}\",\n  \"due_date\": \"{cardduedateisodatetime}\",\n  \"due_complete\": \"{cardduecomplete}\",\n  \"username\": \"{username}\"\n}",
+        "language": "json"
+      },
+      {
+        "text": "Select the plus button (**+**) next to the action, then **Save**. The automation's log shows each run and its errors."
+      }
+    ],
+    "sendsUnticked": [
+      "card.due"
+    ]
+  },
+  "inputs": [
+    {
+      "name": "token",
+      "label": "Token: each automation's \"post to\" action sends it in the header X-Hook-Token, to a URL ending with &event= and the event",
+      "type": "string",
+      "secret": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "card.created",
+      "description": "A card was added to the board"
+    },
+    {
+      "name": "card.moved",
+      "description": "A card was moved into a list"
+    },
+    {
+      "name": "card.completed",
+      "description": "A card was marked as complete"
+    },
+    {
+      "name": "card.archived",
+      "description": "A card was archived"
+    },
+    {
+      "name": "card.labeled",
+      "description": "A label was added to a card"
+    },
+    {
+      "name": "card.assigned",
+      "description": "Someone was added to a card"
+    },
+    {
+      "name": "card.due_date_changed",
+      "description": "A card's due date was added or moved"
+    },
+    {
+      "name": "card.due",
+      "description": "A card's due date is near, as its due date automation says"
+    },
+    {
+      "name": "comment.created",
+      "description": "A comment was posted on a card"
+    }
+  ]
+}

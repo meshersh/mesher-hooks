@@ -1,0 +1,179 @@
+{
+  "abiVersion": 1,
+  "name": "youtrack",
+  "version": "1.0.0",
+  "description": "YouTrack issues, comments, work items and attachments, from the Webhook Triggers app. Checks its token header, X-YouTrack-Token.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "YouTrack",
+    "docs": "https://www.jetbrains.com/help/youtrack/server/webhook-triggers.html",
+    "steps": [
+      {
+        "text": "As an administrator, open **Administration › Apps › Webhook Triggers**, select the **Projects** tab, click **Manage projects**, select the projects and click **Save**."
+      },
+      {
+        "text": "In each project, open **Settings › Apps**, select **Webhook Triggers** and open its **Settings** tab."
+      },
+      {
+        "text": "Keep the header name `X-YouTrack-Token`, or give the hook the name you set.",
+        "input": "tokenHeader"
+      },
+      {
+        "text": "Add a trigger for each event to receive, or one trigger for **All Events**.",
+        "events": [
+          {
+            "name": "Issue Created",
+            "sends": [
+              "issue.created"
+            ]
+          },
+          {
+            "name": "Issue Updated",
+            "sends": [
+              "issue.updated"
+            ]
+          },
+          {
+            "name": "Issue Deleted",
+            "sends": [
+              "issue.deleted"
+            ]
+          },
+          {
+            "name": "Comment Added",
+            "sends": [
+              "comment.created"
+            ]
+          },
+          {
+            "name": "Comment Updated",
+            "sends": [
+              "comment.updated"
+            ]
+          },
+          {
+            "name": "Comment Deleted",
+            "sends": [
+              "comment.deleted"
+            ]
+          },
+          {
+            "name": "Work Item Added",
+            "sends": [
+              "work_item.created"
+            ]
+          },
+          {
+            "name": "Work Item Updated",
+            "sends": [
+              "work_item.updated"
+            ]
+          },
+          {
+            "name": "Work Item Deleted",
+            "sends": [
+              "work_item.deleted"
+            ]
+          },
+          {
+            "name": "Attachment Added",
+            "sends": [
+              "attachment.created"
+            ]
+          },
+          {
+            "name": "Attachment Deleted",
+            "sends": [
+              "attachment.deleted"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Add an endpoint to each trigger, with the hook URL.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "Give each endpoint the hook's token as its webhook token: at least 32 characters. YouTrack recommends 64 hexadecimal ones, such as `openssl rand -hex 32` prints.",
+        "input": "token"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "token",
+      "label": "Token: the webhook token of the endpoint in the Webhook Triggers app (YouTrack takes no fewer than 32 characters)",
+      "type": "string",
+      "secret": true,
+      "required": true
+    },
+    {
+      "name": "tokenHeader",
+      "label": "Header name in the app's settings (empty is X-YouTrack-Token)",
+      "placeholder": "X-YouTrack-Token",
+      "type": "string"
+    },
+    {
+      "name": "projects",
+      "label": "Projects, as short names, the PROJECT of PROJECT-123 (empty is every project)",
+      "placeholder": "PROJECT",
+      "type": "array",
+      "items": "string"
+    },
+    {
+      "name": "fields",
+      "label": "Fields, one of which an updated issue must have changed (empty is any; other events always pass)",
+      "placeholder": "State, Assignee, summary",
+      "type": "array",
+      "items": "string"
+    }
+  ],
+  "events": [
+    {
+      "name": "issue.created",
+      "description": "An issue was created"
+    },
+    {
+      "name": "issue.updated",
+      "description": "Fields of an issue changed"
+    },
+    {
+      "name": "issue.deleted",
+      "description": "An issue was deleted"
+    },
+    {
+      "name": "comment.created",
+      "description": "A comment was added to an issue"
+    },
+    {
+      "name": "comment.updated",
+      "description": "A comment on an issue was updated"
+    },
+    {
+      "name": "comment.deleted",
+      "description": "A comment on an issue was deleted"
+    },
+    {
+      "name": "work_item.created",
+      "description": "A work item (time spent) was added to an issue"
+    },
+    {
+      "name": "work_item.updated",
+      "description": "A work item of an issue was updated"
+    },
+    {
+      "name": "work_item.deleted",
+      "description": "A work item of an issue was deleted"
+    },
+    {
+      "name": "attachment.created",
+      "description": "An attachment was added to an issue"
+    },
+    {
+      "name": "attachment.deleted",
+      "description": "An attachment was deleted from an issue"
+    }
+  ]
+}

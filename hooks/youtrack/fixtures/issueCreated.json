@@ -1,0 +1,11 @@
+{
+    "event": "issueCreated",
+    "timestamp": "2024-12-10T12:00:00.000Z",
+    "id": "2-123",
+    "numberInProject": 123,
+    "summary": "Issue title",
+    "project": { "id": "...", "name": "...", "shortName": "..." },
+    "description": "Issue description text",
+    "created": 1732708800000,
+    "reporter": { "login": "...", "fullName": "...", "email": "..." }
+}

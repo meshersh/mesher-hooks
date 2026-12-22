@@ -1,0 +1,23 @@
+[package]
+name = "mesher-hook-plane"
+description = "The Plane hook: checks X-Plane-Signature and writes every event of a workspace's v2 webhook (work items, comments, projects, cycles, modules, pages) under Plane's own name, with the delivery as Plane sent it."
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mesher-hook-sdk.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "plane"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true

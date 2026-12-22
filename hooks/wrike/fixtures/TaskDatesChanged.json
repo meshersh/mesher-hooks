@@ -1,0 +1,18 @@
+{
+    "oldValue": {
+        "type": "Backlog",
+        "workOnWeekends": false
+    },
+    "dates": {
+        "type": "Planned",
+        "startDate": "2024-09-02T09:00:00",
+        "duration": 960,
+        "dueDate": "2024-09-03T17:00:00",
+        "workOnWeekends": false
+    },
+    "taskId": "IEAAABDBKQAB5FK7",
+    "webhookId": "IEAAABDBJAAAABAV",
+    "eventAuthorId": "KUAAABKX",
+    "eventType": "TaskDatesChanged",
+    "lastUpdatedDate": "2024-09-05T07:19:37Z"
+}

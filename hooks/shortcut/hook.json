@@ -1,0 +1,76 @@
+{
+  "abiVersion": 1,
+  "name": "shortcut",
+  "version": "1.0.0",
+  "description": "Shortcut stories created, updated, moved to another state, completed, assigned and deleted, and epics created, updated and deleted. Checks Payload-Signature.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Shortcut",
+    "docs": "https://developer.shortcut.com/api/webhook/v1",
+    "steps": [
+      {
+        "text": "Go to **Settings** > **Integrations** > **Webhooks** and click **+ Add New Webhook**."
+      },
+      {
+        "text": "Paste the hook URL as its **Payload URL**.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "Give it a secret of at most 128 characters, the hook's secret: without one Shortcut signs nothing, and the hook refuses what is not signed. With the API instead, send `POST https://api.app.shortcut.com/api/v3/integrations/webhook` with `webhook_url` and `secret`.",
+        "input": "secret"
+      },
+      {
+        "text": "Click **Add New Webhook**. There are no events to choose: Shortcut sends every change of a story or epic in the workspace."
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "secret",
+      "label": "Secret given to the Shortcut webhook when it was made (at most 128 characters)",
+      "type": "string",
+      "secret": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "story.created",
+      "description": "A story was created"
+    },
+    {
+      "name": "story.updated",
+      "description": "Anything about a story changed; it also comes with the three events below"
+    },
+    {
+      "name": "story.state_changed",
+      "description": "A story moved to another workflow state, such as Ready for Deploy"
+    },
+    {
+      "name": "story.completed",
+      "description": "A story was completed"
+    },
+    {
+      "name": "story.assigned",
+      "description": "An owner was added to a story"
+    },
+    {
+      "name": "story.deleted",
+      "description": "A story was deleted"
+    },
+    {
+      "name": "epic.created",
+      "description": "An epic was created"
+    },
+    {
+      "name": "epic.updated",
+      "description": "Anything about an epic changed"
+    },
+    {
+      "name": "epic.deleted",
+      "description": "An epic was deleted"
+    }
+  ]
+}

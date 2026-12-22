@@ -1,0 +1,12 @@
+{
+    "approvalId": "IEAAABD3MEAAAACN",
+    "approverIds": [
+        "KUAAABL7",
+        "KUAAABMA"
+    ],
+    "folderId": "IEAAABD3I4AB5FOI",
+    "webhookId": "IEAAABD3JAAAABBO",
+    "eventAuthorId": "KUAAABL7",
+    "eventType": "FolderApprovalDecisionReset",
+    "lastUpdatedDate": "2024-09-05T08:20:13Z"
+}

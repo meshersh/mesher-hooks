@@ -1,0 +1,17 @@
+{
+    "oldValue": {
+        "type": "Backlog",
+        "workOnWeekends": false
+    },
+    "dates": {
+        "type": "Planned",
+        "startDate": "2024-09-02T00:00:00",
+        "dueDate": "2024-09-03T00:00:00",
+        "workOnWeekends": false
+    },
+    "folderId": "IEAAABDWI4AB5FNP",
+    "webhookId": "IEAAABDWJAAAABBJ",
+    "eventAuthorId": "KUAAABLS",
+    "eventType": "ProjectDatesChanged",
+    "lastUpdatedDate": "2024-09-05T08:03:04Z"
+}

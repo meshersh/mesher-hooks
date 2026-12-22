@@ -1,0 +1,23 @@
+[package]
+name = "mesher-hook-microsoft-planner"
+description = "The Microsoft Planner hook: checks a token in the custom header of a Power Automate flow's HTTP action and writes task events (created, completed, assigned), each with the task as the Planner connector gave it."
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mesher-hook-sdk.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "microsoft-planner"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true

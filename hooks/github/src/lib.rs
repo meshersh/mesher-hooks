@@ -9,11 +9,18 @@
 //! `dependabot.alert`, `pr.merged`, `pr.closed`, `pr.approved`, `pr.changes_requested`,
 //! `pr.commented`, `issue.closed`, `issue.reopened`, `comment.created`,
 //! `deploy.succeeded`, `deploy.failed`, `tag.created` and `security.alert`
-//! (named as the GitLab and Bitbucket hooks name the same events). Each
-//! event's payload is the delivery's body exactly as GitHub sent it, for the
-//! routes' tools and workflows to read; the hook only names the event and
-//! keys it by `X-GitHub-Delivery`. Optional inputs narrow them by
-//! repository, branch, label and author.
+//! (named as the GitLab and Bitbucket hooks name the same events), and what
+//! happens in GitHub Projects ([`PROJECTS`]): `project.*`, `project_item.*`
+//! and `project_status_update.*`. Each event's payload is the delivery's
+//! body exactly as GitHub sent it, for the routes' tools and workflows to
+//! read; the hook only names the event and keys it by `X-GitHub-Delivery`.
+//! Optional inputs narrow them by repository, branch, label and author.
+//!
+//! Only an organisation's webhook sends the events of GitHub Projects, for
+//! its organisation-level projects, and GitHub calls its project webhooks a
+//! public preview, subject to change. Their deliveries name no repository,
+//! branch, label or pull request author, so none of those inputs applies to
+//! them: they always pass.
 //!
 //! The events and the payload fields read are those of
 //! <https://docs.github.com/en/webhooks/webhook-events-and-payloads>, as
@@ -29,12 +36,109 @@ use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
+/// The events of GitHub Projects: the `X-GitHub-Event`, which is also the
+/// key of the delivery's object, its `action`, the hook's event and what it
+/// means. GitHub's `edited` is `updated`, this repository's word for a
+/// change; the other actions keep GitHub's names.
+pub const PROJECTS: [(&str, &str, &str, &str); 15] = [
+    (
+        "projects_v2_item",
+        "archived",
+        "project_item.archived",
+        "An item of an organization's project was archived",
+    ),
+    (
+        "projects_v2_item",
+        "converted",
+        "project_item.converted",
+        "A draft issue in an organization's project was converted to an issue",
+    ),
+    (
+        "projects_v2_item",
+        "created",
+        "project_item.created",
+        "An item was added to an organization's project",
+    ),
+    (
+        "projects_v2_item",
+        "deleted",
+        "project_item.deleted",
+        "An item was deleted from an organization's project",
+    ),
+    (
+        "projects_v2_item",
+        "edited",
+        "project_item.updated",
+        "An item of an organization's project changed: a field's value, such as its status, or a draft issue's body",
+    ),
+    (
+        "projects_v2_item",
+        "reordered",
+        "project_item.reordered",
+        "An item of an organization's project was moved above or below another",
+    ),
+    (
+        "projects_v2_item",
+        "restored",
+        "project_item.restored",
+        "An archived item of an organization's project was restored",
+    ),
+    (
+        "projects_v2",
+        "closed",
+        "project.closed",
+        "An organization's project was closed",
+    ),
+    (
+        "projects_v2",
+        "created",
+        "project.created",
+        "An organization's project was created",
+    ),
+    (
+        "projects_v2",
+        "deleted",
+        "project.deleted",
+        "An organization's project was deleted",
+    ),
+    (
+        "projects_v2",
+        "edited",
+        "project.updated",
+        "The title, description or README of an organization's project changed",
+    ),
+    (
+        "projects_v2",
+        "reopened",
+        "project.reopened",
+        "An organization's project was reopened",
+    ),
+    (
+        "projects_v2_status_update",
+        "created",
+        "project_status_update.created",
+        "A status update was added to an organization's project",
+    ),
+    (
+        "projects_v2_status_update",
+        "edited",
+        "project_status_update.updated",
+        "A status update of an organization's project was edited",
+    ),
+    (
+        "projects_v2_status_update",
+        "deleted",
+        "project_status_update.deleted",
+        "A status update was removed from an organization's project",
+    ),
+];
+
 /// What the hook is.
 #[must_use]
 pub fn manifest() -> Manifest {
-    Manifest::new("github", env!("CARGO_PKG_VERSION"))
+    let manifest = Manifest::new("github", env!("CARGO_PKG_VERSION"))
         .description(
-            "CI runs, pull requests and reviews, issues, comments, deployments, releases, tags, pushes and security alerts. Checks X-Hub-Signature-256.",
+            "CI runs, pull requests and reviews, issues, comments, deployments, releases, tags, pushes, security alerts and an organization's Projects. Checks X-Hub-Signature-256.",
         )
         .icon(svg_icon(include_str!("../icon.svg")))
         .input(
@@ -53,7 +157,7 @@ pub fn manifest() -> Manifest {
         .input(
             Input::array(
                 "repositories",
-                "Repositories, as globs such as meshersh/* (empty is all)",
+                "Repositories, as globs such as meshersh/* (empty is all; Projects events name none and always pass)",
                 InputType::String,
             )
             .placeholder("meshersh/mesher"),
@@ -115,7 +219,12 @@ pub fn manifest() -> Manifest {
         .event(
             "security.alert",
             "A code scanning or secret scanning alert was opened or reopened, or a secret was found public",
-        )
+        );
+    PROJECTS
+        .iter()
+        .fold(manifest, |manifest, (_, _, name, description)| {
+            manifest.event(*name, *description)
+        })
 }
 
 /// What becomes of one delivery.
@@ -136,6 +245,13 @@ pub fn handle(input: &HandleInput) -> Output {
     let Ok(payload) = Payload::deserialize(&body) else {
         return Output::reject("the body is not JSON");
     };
+    let kind = request.header("x-github-event").unwrap_or_default();
+    let delivery = request.header("x-github-delivery").unwrap_or_default();
+    // A project is an organisation's: its deliveries name no repository for
+    // the inputs to narrow.
+    if let Some(name) = project(kind, &payload.action, &body) {
+        return Output::accept(vec![EventOut::new(name, body).dedup_key(delivery)]);
+    }
     // GitHub repository names are case-insensitive.
     let repositories: Vec<String> = input
         .input_strs("repositories")
@@ -150,14 +266,22 @@ pub fn handle(input: &HandleInput) -> Output {
         labels: input.input_strs("labels"),
         authors: input.input_strs("authors"),
     };
-    let kind = request.header("x-github-event").unwrap_or_default();
-    let delivery = request.header("x-github-delivery").unwrap_or_default();
     // A ping, an action of no interest, or a branch, label or author not
     // watched, fires nothing.
     let Some(name) = event(kind, &payload, body.get("alert"), &filters) else {
         return Output::accept(Vec::new());
     };
     Output::accept(vec![EventOut::new(name, body).dedup_key(delivery)])
+}
+
+/// The name of the GitHub Projects event a delivery of the kind `kind`
+/// stands for, if any: one of [`PROJECTS`], with its object in the body.
+fn project(kind: &str, action: &str, body: &Value) -> Option<&'static str> {
+    let (key, _, name, _) = PROJECTS
+        .iter()
+        .find(|(event, verb, _, _)| *event == kind && *verb == action)?;
+    body.get(key).filter(|object| object.is_object())?;
+    Some(name)
 }
 
 /// The registration's inputs that narrow what fires.
