@@ -1,8 +1,8 @@
 {
   "abiVersion": 1,
   "name": "linear",
-  "version": "3.0.0",
-  "description": "Issues created, assigned, moved, reprioritized, added to a cycle, labeled and deleted, SLAs at risk or breached, comments on issues and project updates. Checks Linear-Signature.",
+  "version": "3.1.0",
+  "description": "Issues, their SLAs and comments, projects and their updates, cycles, initiatives, documents, attachments, reactions, labels, customers and users in Linear. Checks Linear-Signature.",
   "group": "software",
   "category": "developer-tools",
   "icon": "icon.svg",
@@ -18,12 +18,13 @@
         "copy": "{{url}}"
       },
       {
-        "text": "Select these events.",
+        "text": "Select the events to hear about, of these.",
         "events": [
           {
             "name": "Issues",
             "sends": [
               "issue.created",
+              "issue.updated",
               "issue.assigned",
               "issue.status_changed",
               "issue.labeled",
@@ -36,20 +37,112 @@
             "name": "Issue comments",
             "sends": [
               "comment.created",
-              "comment.updated"
+              "comment.updated",
+              "comment.deleted"
             ]
           },
           {
             "name": "Project updates",
             "sends": [
-              "project_update.created"
+              "project_update.created",
+              "project_update.updated",
+              "project_update.deleted"
             ]
           },
           {
             "name": "Issue SLA",
             "sends": [
+              "issue.sla_set",
               "issue.sla_high_risk",
               "issue.sla_breached"
+            ]
+          },
+          {
+            "name": "Projects",
+            "sends": [
+              "project.created",
+              "project.updated",
+              "project.deleted"
+            ]
+          },
+          {
+            "name": "Cycles",
+            "sends": [
+              "cycle.created",
+              "cycle.updated",
+              "cycle.deleted"
+            ]
+          },
+          {
+            "name": "Initiatives",
+            "sends": [
+              "initiative.created",
+              "initiative.updated",
+              "initiative.deleted"
+            ]
+          },
+          {
+            "name": "Initiative Updates",
+            "sends": [
+              "initiative_update.created",
+              "initiative_update.updated",
+              "initiative_update.deleted"
+            ]
+          },
+          {
+            "name": "Documents",
+            "sends": [
+              "document.created",
+              "document.updated",
+              "document.deleted"
+            ]
+          },
+          {
+            "name": "Issue attachments",
+            "sends": [
+              "attachment.created",
+              "attachment.updated",
+              "attachment.deleted"
+            ]
+          },
+          {
+            "name": "Comment reactions",
+            "sends": [
+              "reaction.created",
+              "reaction.updated",
+              "reaction.deleted"
+            ]
+          },
+          {
+            "name": "Issue labels",
+            "sends": [
+              "label.created",
+              "label.updated",
+              "label.deleted"
+            ]
+          },
+          {
+            "name": "Customers",
+            "sends": [
+              "customer.created",
+              "customer.updated",
+              "customer.deleted"
+            ]
+          },
+          {
+            "name": "Customer Requests",
+            "sends": [
+              "customer_request.created",
+              "customer_request.updated",
+              "customer_request.deleted"
+            ]
+          },
+          {
+            "name": "Users",
+            "sends": [
+              "user.created",
+              "user.updated",
+              "user.deleted"
             ]
           }
         ]
@@ -71,28 +164,28 @@
     },
     {
       "name": "teams",
-      "label": "Team keys, such as ENG (empty is every team; project updates are not narrowed)",
+      "label": "Team keys, such as ENG (empty is every team; only issues and comments are narrowed)",
       "placeholder": "ENG, OPS",
       "type": "array",
       "items": "string"
     },
     {
       "name": "assignees",
-      "label": "Assignees: Linear user ids or emails; an issue event's issue must be assigned to one (empty is any issue; comments and project updates are not narrowed)",
+      "label": "Assignees: Linear user ids or emails; an issue event's issue must be assigned to one (empty is any issue; other events are not narrowed)",
       "placeholder": "agent@example.com",
       "type": "array",
       "items": "string"
     },
     {
       "name": "labels",
-      "label": "Labels; an issue event's issue must have one, a labeled event must add one (empty is any issue; comments and project updates are not narrowed)",
+      "label": "Labels; an issue event's issue must have one, a labeled event must add one (empty is any issue; other events are not narrowed)",
       "placeholder": "agent, bug",
       "type": "array",
       "items": "string"
     },
     {
       "name": "commentKeywords",
-      "label": "Comment keywords; a comment added or edited must contain one (empty is any comment)",
+      "label": "Comment keywords; a comment on an issue must contain one (empty is any comment)",
       "placeholder": "/agent",
       "type": "array",
       "items": "string"
@@ -109,6 +202,10 @@
     {
       "name": "issue.created",
       "description": "An issue was created"
+    },
+    {
+      "name": "issue.updated",
+      "description": "An issue was changed in any way; the payload's updatedFrom says what"
     },
     {
       "name": "issue.assigned",
@@ -135,6 +232,10 @@
       "description": "An issue was deleted"
     },
     {
+      "name": "issue.sla_set",
+      "description": "An issue was given an SLA"
+    },
+    {
       "name": "issue.sla_high_risk",
       "description": "An issue's SLA is at high risk of being breached"
     },
@@ -151,8 +252,152 @@
       "description": "A comment on an issue was edited"
     },
     {
+      "name": "comment.deleted",
+      "description": "A comment on an issue was deleted"
+    },
+    {
       "name": "project_update.created",
       "description": "A project update was posted, with the project's health"
+    },
+    {
+      "name": "project.created",
+      "description": "A project was created"
+    },
+    {
+      "name": "project.updated",
+      "description": "A project was changed"
+    },
+    {
+      "name": "project.deleted",
+      "description": "A project was deleted"
+    },
+    {
+      "name": "project_update.updated",
+      "description": "A project update was edited"
+    },
+    {
+      "name": "project_update.deleted",
+      "description": "A project update was deleted"
+    },
+    {
+      "name": "cycle.created",
+      "description": "A cycle was created"
+    },
+    {
+      "name": "cycle.updated",
+      "description": "A cycle was changed"
+    },
+    {
+      "name": "cycle.deleted",
+      "description": "A cycle was deleted"
+    },
+    {
+      "name": "initiative.created",
+      "description": "An initiative was created"
+    },
+    {
+      "name": "initiative.updated",
+      "description": "An initiative was changed"
+    },
+    {
+      "name": "initiative.deleted",
+      "description": "An initiative was deleted"
+    },
+    {
+      "name": "initiative_update.created",
+      "description": "An initiative update was posted"
+    },
+    {
+      "name": "initiative_update.updated",
+      "description": "An initiative update was edited"
+    },
+    {
+      "name": "initiative_update.deleted",
+      "description": "An initiative update was deleted"
+    },
+    {
+      "name": "document.created",
+      "description": "A document was created"
+    },
+    {
+      "name": "document.updated",
+      "description": "A document was changed"
+    },
+    {
+      "name": "document.deleted",
+      "description": "A document was deleted"
+    },
+    {
+      "name": "attachment.created",
+      "description": "An attachment of an issue was added"
+    },
+    {
+      "name": "attachment.updated",
+      "description": "An attachment of an issue was changed"
+    },
+    {
+      "name": "attachment.deleted",
+      "description": "An attachment of an issue was deleted"
+    },
+    {
+      "name": "reaction.created",
+      "description": "An emoji reaction was added"
+    },
+    {
+      "name": "reaction.updated",
+      "description": "An emoji reaction was changed"
+    },
+    {
+      "name": "reaction.deleted",
+      "description": "An emoji reaction was removed"
+    },
+    {
+      "name": "label.created",
+      "description": "An issue label was created"
+    },
+    {
+      "name": "label.updated",
+      "description": "An issue label was changed"
+    },
+    {
+      "name": "label.deleted",
+      "description": "An issue label was deleted"
+    },
+    {
+      "name": "customer.created",
+      "description": "A customer was created"
+    },
+    {
+      "name": "customer.updated",
+      "description": "A customer was changed"
+    },
+    {
+      "name": "customer.deleted",
+      "description": "A customer was deleted"
+    },
+    {
+      "name": "customer_request.created",
+      "description": "A customer request was created"
+    },
+    {
+      "name": "customer_request.updated",
+      "description": "A customer request was changed"
+    },
+    {
+      "name": "customer_request.deleted",
+      "description": "A customer request was deleted"
+    },
+    {
+      "name": "user.created",
+      "description": "A user joined the workspace"
+    },
+    {
+      "name": "user.updated",
+      "description": "A user was changed"
+    },
+    {
+      "name": "user.deleted",
+      "description": "A user was removed"
     }
   ]
 }

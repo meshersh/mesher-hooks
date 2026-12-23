@@ -1,8 +1,8 @@
 {
   "abiVersion": 1,
   "name": "jira",
-  "version": "3.1.0",
-  "description": "Jira Cloud issues and comments, from an admin webhook (checks X-Hub-Signature) or an Automation rule's Send web request (checks a bearer token).",
+  "version": "3.2.0",
+  "description": "Jira Cloud issues, comments, worklogs, attachments, issue links, sprints, versions, projects and boards, from an admin webhook (checks X-Hub-Signature), or issues from an Automation rule's Send web request (checks a bearer token).",
   "group": "productivity",
   "category": "project-management",
   "icon": "icon.svg",
@@ -25,7 +25,7 @@
         "text": "Optionally, limit it to some issues with a JQL query, such as `project = ABC`."
       },
       {
-        "text": "Select these events.",
+        "text": "Select the events to hear about, of these.",
         "events": [
           {
             "name": "Issue: created",
@@ -59,6 +59,187 @@
             "sends": [
               "jira.comment.updated"
             ]
+          },
+          {
+            "name": "Comment: deleted",
+            "sends": [
+              "jira.comment.deleted"
+            ]
+          },
+          {
+            "name": "Issue link: created",
+            "sends": [
+              "jira.issue_link.created"
+            ]
+          },
+          {
+            "name": "Issue link: deleted",
+            "sends": [
+              "jira.issue_link.deleted"
+            ]
+          },
+          {
+            "name": "Worklog: created",
+            "sends": [
+              "jira.worklog.created"
+            ]
+          },
+          {
+            "name": "Worklog: updated",
+            "sends": [
+              "jira.worklog.updated"
+            ]
+          },
+          {
+            "name": "Worklog: deleted",
+            "sends": [
+              "jira.worklog.deleted"
+            ]
+          },
+          {
+            "name": "Attachment: created",
+            "sends": [
+              "jira.attachment.created"
+            ]
+          },
+          {
+            "name": "Attachment: deleted",
+            "sends": [
+              "jira.attachment.deleted"
+            ]
+          },
+          {
+            "name": "Sprint: created",
+            "sends": [
+              "jira.sprint.created"
+            ]
+          },
+          {
+            "name": "Sprint: updated",
+            "sends": [
+              "jira.sprint.updated"
+            ]
+          },
+          {
+            "name": "Sprint: started",
+            "sends": [
+              "jira.sprint.started"
+            ]
+          },
+          {
+            "name": "Sprint: closed",
+            "sends": [
+              "jira.sprint.closed"
+            ]
+          },
+          {
+            "name": "Sprint: deleted",
+            "sends": [
+              "jira.sprint.deleted"
+            ]
+          },
+          {
+            "name": "Version: created",
+            "sends": [
+              "jira.version.created"
+            ]
+          },
+          {
+            "name": "Version: updated",
+            "sends": [
+              "jira.version.updated"
+            ]
+          },
+          {
+            "name": "Version: released",
+            "sends": [
+              "jira.version.released"
+            ]
+          },
+          {
+            "name": "Version: unreleased",
+            "sends": [
+              "jira.version.unreleased"
+            ]
+          },
+          {
+            "name": "Version: moved",
+            "sends": [
+              "jira.version.moved"
+            ]
+          },
+          {
+            "name": "Version: deleted",
+            "sends": [
+              "jira.version.deleted",
+              "jira.version.merged"
+            ]
+          },
+          {
+            "name": "Project: created",
+            "sends": [
+              "jira.project.created"
+            ]
+          },
+          {
+            "name": "Project: updated",
+            "sends": [
+              "jira.project.updated"
+            ]
+          },
+          {
+            "name": "Project: archived",
+            "sends": [
+              "jira.project.archived"
+            ]
+          },
+          {
+            "name": "Project: moved to trash",
+            "sends": [
+              "jira.project.trashed"
+            ]
+          },
+          {
+            "name": "Project: deleted",
+            "sends": [
+              "jira.project.deleted"
+            ]
+          },
+          {
+            "name": "Project: restored from archive",
+            "sends": [
+              "jira.project.restored"
+            ]
+          },
+          {
+            "name": "Project: restored from trash",
+            "sends": [
+              "jira.project.restored"
+            ]
+          },
+          {
+            "name": "Board: created",
+            "sends": [
+              "jira.board.created"
+            ]
+          },
+          {
+            "name": "Board: updated",
+            "sends": [
+              "jira.board.updated"
+            ]
+          },
+          {
+            "name": "Board: configuration changed",
+            "sends": [
+              "jira.board.configuration_changed"
+            ]
+          },
+          {
+            "name": "Board: deleted",
+            "sends": [
+              "jira.board.deleted"
+            ]
           }
         ]
       },
@@ -84,7 +265,7 @@
     },
     {
       "name": "assignees",
-      "label": "Assignees: Jira account ids; the issue must be assigned to one",
+      "label": "Assignees: Jira account ids; the issue must be assigned to one (only issues and their comments are narrowed)",
       "placeholder": "5b10ac8d82e05b22cc7d4ef5",
       "type": "array",
       "items": "string",
@@ -92,7 +273,7 @@
     },
     {
       "name": "actors",
-      "label": "Actors: Jira account ids; one must have run the rule, changed the issue or commented",
+      "label": "Actors: Jira account ids; one must have run the rule, changed the issue or commented (only issues and their comments are narrowed)",
       "placeholder": "5b10ac8d82e05b22cc7d4ef5",
       "type": "array",
       "items": "string",
@@ -100,7 +281,7 @@
     },
     {
       "name": "projects",
-      "label": "Project keys, such as ABC (empty is every project)",
+      "label": "Project keys, such as ABC (empty is every project; only issues, their comments and projects are narrowed)",
       "placeholder": "ABC, OPS",
       "type": "array",
       "items": "string"
@@ -160,6 +341,10 @@
       "description": "A comment on an issue was edited"
     },
     {
+      "name": "jira.comment.deleted",
+      "description": "A comment on an issue was deleted"
+    },
+    {
       "name": "jira.issue.assigned",
       "description": "An issue was assigned to someone (also sent as jira.issue.updated)"
     },
@@ -170,6 +355,122 @@
     {
       "name": "jira.issue.priority_changed",
       "description": "An issue was given another priority (also sent as jira.issue.updated)"
+    },
+    {
+      "name": "jira.issue_link.created",
+      "description": "Two issues were linked"
+    },
+    {
+      "name": "jira.issue_link.deleted",
+      "description": "A link between two issues was removed"
+    },
+    {
+      "name": "jira.worklog.created",
+      "description": "Work was logged on an issue"
+    },
+    {
+      "name": "jira.worklog.updated",
+      "description": "Work logged on an issue was edited"
+    },
+    {
+      "name": "jira.worklog.deleted",
+      "description": "Work logged on an issue was deleted"
+    },
+    {
+      "name": "jira.attachment.created",
+      "description": "A file was attached to an issue"
+    },
+    {
+      "name": "jira.attachment.deleted",
+      "description": "A file attached to an issue was deleted"
+    },
+    {
+      "name": "jira.sprint.created",
+      "description": "A sprint was created"
+    },
+    {
+      "name": "jira.sprint.updated",
+      "description": "A sprint was changed"
+    },
+    {
+      "name": "jira.sprint.started",
+      "description": "A sprint was started"
+    },
+    {
+      "name": "jira.sprint.closed",
+      "description": "A sprint was closed"
+    },
+    {
+      "name": "jira.sprint.deleted",
+      "description": "A sprint was deleted"
+    },
+    {
+      "name": "jira.version.created",
+      "description": "A version of a project was created"
+    },
+    {
+      "name": "jira.version.updated",
+      "description": "A version was changed"
+    },
+    {
+      "name": "jira.version.released",
+      "description": "A version was released"
+    },
+    {
+      "name": "jira.version.unreleased",
+      "description": "A version was marked as not released"
+    },
+    {
+      "name": "jira.version.moved",
+      "description": "A version was moved in the order of versions"
+    },
+    {
+      "name": "jira.version.merged",
+      "description": "A version was merged into another"
+    },
+    {
+      "name": "jira.version.deleted",
+      "description": "A version was deleted"
+    },
+    {
+      "name": "jira.project.created",
+      "description": "A project was created"
+    },
+    {
+      "name": "jira.project.updated",
+      "description": "A project was changed"
+    },
+    {
+      "name": "jira.project.archived",
+      "description": "A project was archived"
+    },
+    {
+      "name": "jira.project.trashed",
+      "description": "A project was moved to the trash"
+    },
+    {
+      "name": "jira.project.deleted",
+      "description": "A project was deleted"
+    },
+    {
+      "name": "jira.project.restored",
+      "description": "A project was taken out of the archive or the trash"
+    },
+    {
+      "name": "jira.board.created",
+      "description": "A board was created"
+    },
+    {
+      "name": "jira.board.updated",
+      "description": "A board was changed"
+    },
+    {
+      "name": "jira.board.configuration_changed",
+      "description": "A board's configuration was changed"
+    },
+    {
+      "name": "jira.board.deleted",
+      "description": "A board was deleted"
     }
   ]
 }

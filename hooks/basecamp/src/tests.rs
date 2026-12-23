@@ -166,67 +166,121 @@ fn the_assignment_example_is_a_card_assigned() {
 }
 
 #[test]
-fn an_assignment_change_that_adds_no_one_writes_nothing() {
-    for kind in ["todo_assignment_changed", "kanban_card_assignment_changed"] {
-        for details in [
-            json!({"added_person_ids": [], "removed_person_ids": [1]}),
-            json!({}),
-            json!(null),
-        ] {
-            nothing(&send(&edited(&of_kind(kind), |v| v["details"] = details)));
+fn an_assignment_change_that_only_removes_people_is_a_recording_unassigned() {
+    for kind in ["todo", "kanban_card", "kanban_step"] {
+        let kind = format!("{kind}_assignment_changed");
+        let body = edited(&of_kind(&kind), |v| {
+            v["details"] = json!({"added_person_ids": [], "removed_person_ids": [1]});
+        });
+        assert_eq!(one(send(&body)).name, "recording.unassigned");
+        for details in [json!({}), json!(null)] {
+            nothing(&send(&edited(&of_kind(&kind), |v| v["details"] = details)));
         }
     }
 }
 
 #[test]
-fn each_kind_has_its_event_and_every_event_a_kind() {
-    let kinds = [
-        ("todo_created", "todo.created"),
-        ("todo_title_updated", "todo.updated"),
-        ("todo_content_updated", "todo.updated"),
+fn a_type_has_its_own_events_and_shares_the_rarer_ones() {
+    for (start, noun) in TYPES {
+        if start == "question" {
+            continue;
+        }
+        for (end, action) in [
+            ("created", "created"),
+            ("title_updated", "updated"),
+            ("content_updated", "updated"),
+            ("changed", "updated"),
+            ("archived", "archived"),
+            ("trashed", "trashed"),
+        ] {
+            let kind = format!("{start}_{end}");
+            let name = format!("{noun}.{action}");
+            assert_eq!(one(send(&of_kind(&kind))).name, name, "{kind}");
+        }
+        shares_the_rarer_events(start);
+    }
+}
+
+/// Asserts that what is rarer is a `recording.*` for the type `start`.
+#[track_caller]
+fn shares_the_rarer_events(start: &str) {
+    for (end, name) in [
+        ("active", "recording.activated"),
+        ("copied", "recording.copied"),
+        ("inserted", "recording.inserted"),
+        ("unarchived", "recording.restored"),
+        ("untrashed", "recording.restored"),
+        ("deleted", "recording.deleted"),
+        ("subscribers_changed", "recording.subscribers_changed"),
+        ("publicized", "recording.publicized"),
+    ] {
+        let kind = format!("{start}_{end}");
+        assert_eq!(one(send(&of_kind(&kind))).name, name, "{kind}");
+    }
+}
+
+#[test]
+fn a_type_without_events_of_its_own_is_a_recording() {
+    for start in [
+        "vault",
+        "question",
+        "cloud_file",
+        "client_approval_response",
+    ] {
+        for (end, name) in [
+            ("created", "recording.created"),
+            ("title_updated", "recording.updated"),
+            ("content_updated", "recording.updated"),
+            ("archived", "recording.archived"),
+            ("trashed", "recording.trashed"),
+        ] {
+            let kind = format!("{start}_{end}");
+            assert_eq!(one(send(&of_kind(&kind))).name, name, "{kind}");
+        }
+        shares_the_rarer_events(start);
+    }
+}
+
+#[test]
+fn what_only_one_type_does_has_its_event() {
+    for (kind, name) in [
         ("todo_completed", "todo.completed"),
         ("todo_uncompleted", "todo.reopened"),
         ("todo_assignment_changed", "todo.assigned"),
-        ("todo_archived", "todo.archived"),
-        ("todo_trashed", "todo.trashed"),
-        ("kanban_card_created", "card.created"),
-        ("kanban_card_title_updated", "card.updated"),
-        ("kanban_card_content_updated", "card.updated"),
         ("kanban_card_assignment_changed", "card.assigned"),
-        ("kanban_card_archived", "card.archived"),
-        ("kanban_card_trashed", "card.trashed"),
-        ("message_created", "message.created"),
-        ("comment_created", "comment.created"),
-        ("document_created", "document.created"),
-        ("upload_created", "upload.created"),
-        ("todolist_created", "todolist.created"),
-        ("schedule_entry_created", "schedule_entry.created"),
-        ("question_answer_created", "question_answer.created"),
-    ];
-    let mut written = Vec::new();
-    for (kind, name) in kinds {
+        ("kanban_step_assignment_changed", "step.assigned"),
+        ("question_paused", "question.paused"),
+        ("question_resumed", "question.resumed"),
+    ] {
         assert_eq!(one(send(&of_kind(kind))).name, name, "{kind}");
-        written.push(name);
     }
-    written.dedup();
-    let declared: Vec<String> = manifest().events.into_iter().map(|e| e.name).collect();
-    assert_eq!(written, declared);
+}
+
+#[test]
+fn every_declared_event_has_a_kind() {
+    let mut kinds: Vec<String> = Vec::new();
+    for start in TYPES.map(|(start, _)| start).into_iter().chain(["vault"]) {
+        kinds.extend(ACTIONS.map(|(end, _)| format!("{start}{end}")));
+        kinds.push(format!("{start}_assignment_changed"));
+    }
+    let removed = edited(&of_kind("todo_assignment_changed"), |v| {
+        v["details"] = json!({"removed_person_ids": [1]});
+    });
+    let written: Vec<String> = kinds
+        .iter()
+        .map(|kind| of_kind(kind))
+        .chain([removed])
+        .flat_map(|body| send(&body).events)
+        .map(|event| event.name)
+        .collect();
+    for event in manifest().events {
+        assert!(written.contains(&event.name), "{}", event.name);
+    }
 }
 
 #[test]
 fn other_kinds_write_nothing() {
-    for kind in [
-        "todo_copied",
-        "todo_unarchived",
-        "todo_deleted",
-        "todo_subscribers_changed",
-        "message_active",
-        "message_content_updated",
-        "kanban_step_created",
-        "question_paused",
-        "vault_created",
-        "",
-    ] {
+    for kind in ["vault_completed", "message_read", "_created", "created", ""] {
         nothing(&send(&of_kind(kind)));
     }
 }

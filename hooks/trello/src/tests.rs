@@ -18,7 +18,7 @@ use super::*;
 const TOKEN: &str = "t0ken";
 
 /// Values for the templates' variables.
-const EXAMPLES: [(&str, &str); 17] = [
+const EXAMPLES: [(&str, &str); 21] = [
     ("{cardidlong}", "571d07b591c8b68aeb4f6acc"),
     ("{cardid}", "FY2OWrnc"),
     ("{cardname}", "Security training"),
@@ -34,6 +34,10 @@ const EXAMPLES: [(&str, &str); 17] = [
     ("{cardduedateisodatetime}", "2021-05-08T12:17:01+03:00"),
     ("{cardduecomplete}", "False"),
     ("{username}", "ada"),
+    ("{listid}", "5f2b8c0e1d3a4b5c6d7e8f90"),
+    ("{listname}", "In progress"),
+    ("{boardid}", "5f2b8c0e1d3a4b5c6d7e8f91"),
+    ("{boardlink}", "https://trello.com/b/aB3dE5fG"),
     ("{commenttext}", "Looks good"),
     (
         "{commentlink}",
@@ -96,14 +100,28 @@ fn declares_a_required_secret_token_and_its_events() {
         events,
         [
             "card.created",
+            "card.copied",
             "card.moved",
+            "card.updated",
             "card.completed",
             "card.archived",
             "card.labeled",
             "card.assigned",
+            "card.unassigned",
             "card.due_date_changed",
             "card.due",
+            "card.custom_field_changed",
+            "card.voted",
+            "card.mentioned",
+            "member.mentioned",
             "comment.created",
+            "attachment.created",
+            "checklist.created",
+            "checklist.completed",
+            "checklist_item.created",
+            "checklist_item.completed",
+            "checklist_item.reopened",
+            "list.created",
         ]
     );
 }
@@ -117,7 +135,7 @@ fn hook_json_describes_this_hook() {
 fn hook_json_setup_shows_exactly_the_payload_templates() {
     assert_eq!(
         hook_file::setup_templates(env!("CARGO_MANIFEST_DIR")),
-        [TEMPLATE, COMMENT_TEMPLATE]
+        [TEMPLATE, COMMENT_TEMPLATE, LIST_TEMPLATE]
     );
 }
 
@@ -127,6 +145,7 @@ fn the_readme_gives_the_templates_header_and_each_url() {
     let readme = lines(include_str!("../README.md"));
     assert!(readme.contains(&lines(TEMPLATE)));
     assert!(readme.contains(&lines(COMMENT_TEMPLATE)));
+    assert!(readme.contains(&lines(LIST_TEMPLATE)));
     assert!(readme.contains(&format!("{{\"{TOKEN_HEADER}\": \"<token>\"}}")));
     for (name, _) in EVENTS {
         assert!(readme.contains(&format!("&event={name}`")), "{name}");
@@ -149,11 +168,12 @@ fn the_comment_template_is_the_template_and_the_comment() {
 #[test]
 fn each_event_is_the_one_its_url_names_with_the_body_as_sent() {
     for (name, _) in EVENTS {
-        let body = filled(if name == "comment.created" {
-            COMMENT_TEMPLATE
-        } else {
-            TEMPLATE
+        let body = filled(match name {
+            "comment.created" => COMMENT_TEMPLATE,
+            "list.created" => LIST_TEMPLATE,
+            _ => TEMPLATE,
         });
+        assert!(!body.contains("\"{"), "{body}");
         assert_eq!(
             handle(&delivery(Some(TOKEN), Some(name), &body)),
             Output::accept(vec![EventOut {

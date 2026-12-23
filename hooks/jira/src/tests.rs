@@ -250,10 +250,7 @@ fn comment_created() {
 #[test]
 fn events_of_no_interest() {
     none(&handle(&webhook(&format!(
-        r#"{{"webhookEvent":"comment_deleted",{ACTOR},"issue":{ISSUE}}}"#
-    ))));
-    none(&handle(&webhook(&format!(
-        r#"{{"webhookEvent":"issuelink_created",{ACTOR},"issueLink":{{"id":1}}}}"#
+        r#"{{"webhookEvent":"issue_property_set",{ACTOR},"issue":{ISSUE}}}"#
     ))));
     none(&handle(&webhook(
         r#"{"webhookEvent":"jira:issue_created"}"#,
@@ -757,19 +754,18 @@ fn the_manifest() {
     assert_eq!(manifest.icon, svg_icon(include_str!("../icon.svg")));
     let mut json = serde_json::to_value(&manifest).unwrap();
     json.as_object_mut().unwrap().remove("icon");
-    let ids = "5b10ac8d82e05b22cc7d4ef5";
     assert_eq!(
         json,
         json!({
             "abiVersion": 1,
             "name": "jira",
-            "version": "3.1.0",
-            "description": "Jira Cloud issues and comments, from an admin webhook (checks X-Hub-Signature) or an Automation rule's Send web request (checks a bearer token).",
+            "version": "3.2.0",
+            "description": "Jira Cloud issues, comments, worklogs, attachments, issue links, sprints, versions, projects and boards, from an admin webhook (checks X-Hub-Signature), or issues from an Automation rule's Send web request (checks a bearer token).",
             "inputs": [
                 {"name": "webhookSecret", "label": "Secret (the webhook's secret, or the rule's Authorization: Bearer token)", "type": "string", "secret": true, "required": true},
-                {"name": "assignees", "label": "Assignees: Jira account ids; the issue must be assigned to one", "placeholder": ids, "type": "array", "items": "string", "required": true},
-                {"name": "actors", "label": "Actors: Jira account ids; one must have run the rule, changed the issue or commented", "placeholder": ids, "type": "array", "items": "string", "required": true},
-                {"name": "projects", "label": "Project keys, such as ABC (empty is every project)", "placeholder": "ABC, OPS", "type": "array", "items": "string"},
+                {"name": "assignees", "label": "Assignees: Jira account ids; the issue must be assigned to one (only issues and their comments are narrowed)", "placeholder": "5b10ac8d82e05b22cc7d4ef5", "type": "array", "items": "string", "required": true},
+                {"name": "actors", "label": "Actors: Jira account ids; one must have run the rule, changed the issue or commented (only issues and their comments are narrowed)", "placeholder": "5b10ac8d82e05b22cc7d4ef5", "type": "array", "items": "string", "required": true},
+                {"name": "projects", "label": "Project keys, such as ABC (empty is every project; only issues, their comments and projects are narrowed)", "placeholder": "ABC, OPS", "type": "array", "items": "string"},
                 {"name": "labels", "label": "Labels; the issue must have one (empty is any issue)", "placeholder": "bug, backend", "type": "array", "items": "string"},
                 {"name": "ignore", "label": "Ignore: Jira account ids whose own changes and comments never fire, such as the agent's", "placeholder": "712020:5c8f3d2a-9b1e-4c6d-8f7a-2e4b6d8a0c1f", "type": "array", "items": "string"},
                 {"name": "fields", "label": "Changed fields; an update must change one (empty is any change)", "placeholder": "status, assignee", "type": "array", "items": "string"},
@@ -782,9 +778,39 @@ fn the_manifest() {
                 {"name": "jira.issue.deleted", "description": "An issue was deleted"},
                 {"name": "jira.comment.created", "description": "A comment was added to an issue"},
                 {"name": "jira.comment.updated", "description": "A comment on an issue was edited"},
+                {"name": "jira.comment.deleted", "description": "A comment on an issue was deleted"},
                 {"name": "jira.issue.assigned", "description": "An issue was assigned to someone (also sent as jira.issue.updated)"},
                 {"name": "jira.issue.status_changed", "description": "An issue moved to another status, such as In Progress (also sent as jira.issue.updated)"},
                 {"name": "jira.issue.priority_changed", "description": "An issue was given another priority (also sent as jira.issue.updated)"},
+                {"name": "jira.issue_link.created", "description": "Two issues were linked"},
+                {"name": "jira.issue_link.deleted", "description": "A link between two issues was removed"},
+                {"name": "jira.worklog.created", "description": "Work was logged on an issue"},
+                {"name": "jira.worklog.updated", "description": "Work logged on an issue was edited"},
+                {"name": "jira.worklog.deleted", "description": "Work logged on an issue was deleted"},
+                {"name": "jira.attachment.created", "description": "A file was attached to an issue"},
+                {"name": "jira.attachment.deleted", "description": "A file attached to an issue was deleted"},
+                {"name": "jira.sprint.created", "description": "A sprint was created"},
+                {"name": "jira.sprint.updated", "description": "A sprint was changed"},
+                {"name": "jira.sprint.started", "description": "A sprint was started"},
+                {"name": "jira.sprint.closed", "description": "A sprint was closed"},
+                {"name": "jira.sprint.deleted", "description": "A sprint was deleted"},
+                {"name": "jira.version.created", "description": "A version of a project was created"},
+                {"name": "jira.version.updated", "description": "A version was changed"},
+                {"name": "jira.version.released", "description": "A version was released"},
+                {"name": "jira.version.unreleased", "description": "A version was marked as not released"},
+                {"name": "jira.version.moved", "description": "A version was moved in the order of versions"},
+                {"name": "jira.version.merged", "description": "A version was merged into another"},
+                {"name": "jira.version.deleted", "description": "A version was deleted"},
+                {"name": "jira.project.created", "description": "A project was created"},
+                {"name": "jira.project.updated", "description": "A project was changed"},
+                {"name": "jira.project.archived", "description": "A project was archived"},
+                {"name": "jira.project.trashed", "description": "A project was moved to the trash"},
+                {"name": "jira.project.deleted", "description": "A project was deleted"},
+                {"name": "jira.project.restored", "description": "A project was taken out of the archive or the trash"},
+                {"name": "jira.board.created", "description": "A board was created"},
+                {"name": "jira.board.updated", "description": "A board was changed"},
+                {"name": "jira.board.configuration_changed", "description": "A board's configuration was changed"},
+                {"name": "jira.board.deleted", "description": "A board was deleted"},
             ],
         })
     );
@@ -959,18 +985,130 @@ fn an_updates_changes_need_a_key_that_fits() {
     assert!(output.events.iter().all(|e| e.dedup_key.is_empty()));
 }
 
+/// A body of the webhook event `event` with `rest`, what it is about.
+fn about(event: &str, rest: &str) -> String {
+    format!(r#"{{"timestamp":1606480436302,"webhookEvent":"{event}",{rest}}}"#)
+}
+
+#[test]
+fn every_other_entity_has_its_event() {
+    for (event, name, _) in ENTITIES {
+        let body = about(event, r#""sprint":{"id":6,"name":"EX1 Sprint 1"}"#);
+        // None of the registration's assignees and actors, nor its labels
+        // and fields, is in such a body to narrow it.
+        let input = with(webhook(&body), "labels", &["docs"]);
+        assert_eq!(
+            one(&handle(&with(input, "fields", &["status"]))),
+            &EventOut {
+                name: name.into(),
+                dedup_key: "w-1".into(),
+                payload: parsed(&body),
+            }
+        );
+    }
+}
+
+#[test]
+fn a_version_deleted_by_a_merge_is_merged() {
+    let version = r#""version":{"id":"10000","name":"1.0"}"#;
+    for (rest, name) in [
+        (version.to_owned(), "jira.version.deleted"),
+        (
+            format!(r#"{version},"mergedTo":null"#),
+            "jira.version.deleted",
+        ),
+        (
+            format!(r#"{version},"mergedTo":{{"id":"10001"}}"#),
+            VERSION_MERGED,
+        ),
+        (
+            r#""version":{"id":"10000","mergedTo":10001}"#.to_owned(),
+            VERSION_MERGED,
+        ),
+    ] {
+        let output = handle(&webhook(&about("jira:version_deleted", &rest)));
+        assert_eq!(one(&output).name, name, "{rest}");
+    }
+    // Only a deletion is a merge.
+    let rest = format!(r#"{version},"mergedTo":{{"id":"10001"}}"#);
+    let output = handle(&webhook(&about("jira:version_updated", &rest)));
+    assert_eq!(one(&output).name, "jira.version.updated");
+}
+
+#[test]
+fn projects_narrow_a_projects_events() {
+    let project = about("project_updated", r#""project":{"id":1,"key":"ABC"}"#);
+    one(&handle(&with(webhook(&project), "projects", &["abc"])));
+    none(&handle(&with(webhook(&project), "projects", &["OPS"])));
+    // A sprint names no project.
+    let sprint = about("sprint_started", r#""sprint":{"id":6}"#);
+    one(&handle(&with(webhook(&sprint), "projects", &["OPS"])));
+}
+
+#[test]
+fn ignored_accounts_log_no_work_and_attach_nothing() {
+    let author = r#""author":{"accountId":"g-1"}"#;
+    for (event, rest) in [
+        ("worklog_created", format!(r#""worklog":{{{author}}}"#)),
+        (
+            "attachment_created",
+            format!(r#""attachment":{{{author}}}"#),
+        ),
+        (
+            "project_created",
+            r#""user":{"accountId":"g-1"}"#.to_owned(),
+        ),
+        (
+            "worklog_updated",
+            r#""worklog":{"author":{"accountId":"c-1"},"updateAuthor":{"accountId":"g-1"}}"#
+                .to_owned(),
+        ),
+    ] {
+        let body = about(event, &rest);
+        none(&handle(&with(webhook(&body), "ignore", &["g-1"])));
+        one(&handle(&with(webhook(&body), "ignore", &["c-1", ""])));
+    }
+}
+
+#[test]
+fn another_entitys_event_needs_a_key_that_fits() {
+    let mut input = webhook(&about("sprint_started", r#""sprint":{"id":6}"#));
+    set_header(
+        &mut input,
+        "x-atlassian-webhook-identifier",
+        &"x".repeat(MAX_KEY + 1),
+    );
+    assert_eq!(one(&handle(&input)).dedup_key, "");
+}
+
+// Its body names who wrote the comment, not who deleted it.
+#[test]
+fn comment_deleted() {
+    let body = format!(
+        r#"{{"webhookEvent":"comment_deleted","comment":{{"body":"/agent hi","author":{{"accountId":"c-1"}}}},"issue":{ISSUE}}}"#
+    );
+    let output = handle(&webhook(&body));
+    let e = one(&output);
+    assert_eq!(e.name, COMMENT_DELETED);
+    assert_eq!(e.dedup_key, "w-1");
+    assert_eq!(e.payload, parsed(&body));
+    let keywords = |word| with(webhook(&body), "commentKeywords", &[word]);
+    one(&handle(&keywords("/agent")));
+    none(&handle(&keywords("/deploy")));
+    none(&handle(&with(webhook(&body), "assignees", &["z-9"])));
+}
+
 #[test]
 fn unmapped_events_write_nothing() {
-    // Jira's other webhook events, a comment's update of its issue, and an
+    // The site's administration, a comment's update of its issue, and an
     // update of other fields than the ones with their own events.
     for event in [
-        "issuelink_created",
-        "worklog_created",
-        "attachment_created",
-        "comment_deleted",
-        "sprint_started",
-        "jira:version_released",
-        "project_created",
+        "issue_property_set",
+        "issuetype_created",
+        "filter_updated",
+        "user_deleted",
+        "option_voting_changed",
+        "jira_expression_evaluation_failed",
     ] {
         let body = STATUS.replace("jira:issue_updated", event);
         none(&handle(&docs(&body)));

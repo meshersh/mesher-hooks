@@ -2,7 +2,7 @@
   "abiVersion": 1,
   "name": "trello",
   "version": "1.0.0",
-  "description": "Cards created, moved, completed, archived, labeled, assigned and due, and comments, from Trello Automation rules. Checks the X-Hook-Token custom header.",
+  "description": "Cards created, copied, moved, edited, completed, archived, labeled, assigned, voted on, mentioned and due, custom fields, comments, attachments, checklists and lists, from Trello Automation rules. Checks the X-Hook-Token custom header.",
   "group": "productivity",
   "category": "project-management",
   "icon": "icon.svg",
@@ -66,6 +66,90 @@
             "sends": [
               "comment.created"
             ]
+          },
+          {
+            "name": "when a card is copied",
+            "sends": [
+              "card.copied"
+            ]
+          },
+          {
+            "name": "when the name or the description of a card starts with",
+            "sends": [
+              "card.updated"
+            ]
+          },
+          {
+            "name": "when someone is removed from a card",
+            "sends": [
+              "card.unassigned"
+            ]
+          },
+          {
+            "name": "when a custom field is set",
+            "sends": [
+              "card.custom_field_changed"
+            ]
+          },
+          {
+            "name": "when a vote is added to a card",
+            "sends": [
+              "card.voted"
+            ]
+          },
+          {
+            "name": "when a card is mentioned",
+            "sends": [
+              "card.mentioned"
+            ]
+          },
+          {
+            "name": "when a member is mentioned",
+            "sends": [
+              "member.mentioned"
+            ]
+          },
+          {
+            "name": "when an attachment is added to a card",
+            "sends": [
+              "attachment.created"
+            ]
+          },
+          {
+            "name": "when a checklist is added",
+            "sends": [
+              "checklist.created"
+            ]
+          },
+          {
+            "name": "when all checklists are completed in a card",
+            "sends": [
+              "checklist.completed"
+            ]
+          },
+          {
+            "name": "when an item is added to checklist",
+            "sends": [
+              "checklist_item.created"
+            ]
+          },
+          {
+            "name": "when a checklist item is checked",
+            "sends": [
+              "checklist_item.completed"
+            ]
+          },
+          {
+            "name": "when a checklist item is unchecked",
+            "sends": [
+              "checklist_item.reopened"
+            ]
+          },
+          {
+            "name": "when a list is created",
+            "sends": [
+              "list.created"
+            ]
           }
         ]
       },
@@ -73,7 +157,7 @@
         "text": "For `card.due`, make a **Due Date** automation instead, such as 1 days before a card is due."
       },
       {
-        "text": "As the action, find the HTTP request action in the **Content** tab and choose **post to**. Its URL is this, then the automation's event: `card.created`, `card.moved`, `card.completed`, `card.archived`, `card.labeled`, `card.assigned`, `card.due_date_changed`, `card.due` or `comment.created`.",
+        "text": "As the action, find the HTTP request action in the **Content** tab and choose **post to**. Its URL is this, then the automation's event, such as `card.created`, `checklist_item.completed` or `comment.created`: the hook's list of events has them all.",
         "copy": "{{url}}&event="
       },
       {
@@ -82,7 +166,7 @@
         "input": "token"
       },
       {
-        "text": "Set the payload to exactly this, but for `comment.created`.",
+        "text": "Set the payload to exactly this, but for `comment.created` and `list.created`.",
         "template": "{\n  \"card_id\": \"{cardidlong}\",\n  \"card_short_id\": \"{cardid}\",\n  \"card_name\": \"{cardname}\",\n  \"card_url\": \"{cardlink}\",\n  \"card_description\": \"{carddescription}\",\n  \"list_id\": \"{cardlistid}\",\n  \"list_name\": \"{cardlistname}\",\n  \"board_id\": \"{cardboardid}\",\n  \"board_name\": \"{boardname}\",\n  \"board_url\": \"{cardboardlink}\",\n  \"labels\": \"{cardlabelnames}\",\n  \"members\": \"{cardmemberusernames}\",\n  \"due_date\": \"{cardduedateisodatetime}\",\n  \"due_complete\": \"{cardduecomplete}\",\n  \"username\": \"{username}\"\n}",
         "language": "json"
       },
@@ -90,6 +174,14 @@
         "text": "For `comment.created`, set the payload to exactly this.",
         "template": "{\n  \"comment_text\": \"{commenttext}\",\n  \"comment_url\": \"{commentlink}\",\n  \"card_id\": \"{cardidlong}\",\n  \"card_short_id\": \"{cardid}\",\n  \"card_name\": \"{cardname}\",\n  \"card_url\": \"{cardlink}\",\n  \"card_description\": \"{carddescription}\",\n  \"list_id\": \"{cardlistid}\",\n  \"list_name\": \"{cardlistname}\",\n  \"board_id\": \"{cardboardid}\",\n  \"board_name\": \"{boardname}\",\n  \"board_url\": \"{cardboardlink}\",\n  \"labels\": \"{cardlabelnames}\",\n  \"members\": \"{cardmemberusernames}\",\n  \"due_date\": \"{cardduedateisodatetime}\",\n  \"due_complete\": \"{cardduecomplete}\",\n  \"username\": \"{username}\"\n}",
         "language": "json"
+      },
+      {
+        "text": "For `list.created`, set the payload to exactly this.",
+        "template": "{\n  \"list_id\": \"{listid}\",\n  \"list_name\": \"{listname}\",\n  \"board_id\": \"{boardid}\",\n  \"board_name\": \"{boardname}\",\n  \"board_url\": \"{boardlink}\",\n  \"username\": \"{username}\"\n}",
+        "language": "json"
+      },
+      {
+        "text": "Optionally, add to the payload what the trigger alone knows, such as `\"checklist_name\": \"{checklistname}\"` for `checklist.completed` or `\"attachment_url\": \"{attachmentlink}\"` for `attachment.created`: the hook's README lists the variables."
       },
       {
         "text": "Select the plus button (**+**) next to the action, then **Save**. The automation's log shows each run and its errors."
@@ -114,8 +206,16 @@
       "description": "A card was added to the board"
     },
     {
+      "name": "card.copied",
+      "description": "A card was copied"
+    },
+    {
       "name": "card.moved",
       "description": "A card was moved into a list"
+    },
+    {
+      "name": "card.updated",
+      "description": "A card's name or description was changed to what its automation looks for"
     },
     {
       "name": "card.completed",
@@ -134,6 +234,10 @@
       "description": "Someone was added to a card"
     },
     {
+      "name": "card.unassigned",
+      "description": "Someone was removed from a card"
+    },
+    {
       "name": "card.due_date_changed",
       "description": "A card's due date was added or moved"
     },
@@ -142,8 +246,52 @@
       "description": "A card's due date is near, as its due date automation says"
     },
     {
+      "name": "card.custom_field_changed",
+      "description": "A card's custom field was given a value"
+    },
+    {
+      "name": "card.voted",
+      "description": "Someone voted on a card"
+    },
+    {
+      "name": "card.mentioned",
+      "description": "A card was mentioned"
+    },
+    {
+      "name": "member.mentioned",
+      "description": "A member was mentioned on a card"
+    },
+    {
       "name": "comment.created",
       "description": "A comment was posted on a card"
+    },
+    {
+      "name": "attachment.created",
+      "description": "An attachment was added to a card"
+    },
+    {
+      "name": "checklist.created",
+      "description": "A checklist was added to a card"
+    },
+    {
+      "name": "checklist.completed",
+      "description": "A checklist, or every checklist of a card, was completed"
+    },
+    {
+      "name": "checklist_item.created",
+      "description": "An item was added to a checklist"
+    },
+    {
+      "name": "checklist_item.completed",
+      "description": "A checklist item was checked"
+    },
+    {
+      "name": "checklist_item.reopened",
+      "description": "A checklist item was unchecked"
+    },
+    {
+      "name": "list.created",
+      "description": "A list was created on the board"
     }
   ]
 }

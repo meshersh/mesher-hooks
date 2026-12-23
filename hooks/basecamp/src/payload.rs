@@ -30,14 +30,21 @@ impl Webhook {
     pub(crate) fn assigns(&self) -> bool {
         !self.details.added_person_ids.is_empty()
     }
+
+    /// Whether an assignment change removes someone.
+    pub(crate) fn unassigns(&self) -> bool {
+        !self.details.removed_person_ids.is_empty()
+    }
 }
 
-/// An assignment change's `details`: whom it added.
+/// An assignment change's `details`: whom it added and removed.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct Details {
     #[serde(deserialize_with = "lenient")]
     added_person_ids: Vec<Value>,
+    #[serde(deserialize_with = "lenient")]
+    removed_person_ids: Vec<Value>,
 }
 
 /// The to-do, card, message, ... the event is about.

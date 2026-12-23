@@ -486,7 +486,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-jira"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -506,7 +506,7 @@ dependencies = [
 
 [[package]]
 name = "mesher-hook-linear"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",

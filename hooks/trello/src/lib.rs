@@ -6,8 +6,8 @@
 //! to** sends an HTTP request with the headers and the payload a person
 //! writes, `{variables}` filled in. Trello does not sign that request. So
 //! each automation carries the registration's token in a custom header,
-//! [`TOKEN_HEADER`], sends the payload [`TEMPLATE`] (or
-//! [`COMMENT_TEMPLATE`]), and posts to a hook URL ending with the event it
+//! [`TOKEN_HEADER`], sends the payload [`TEMPLATE`]
+//! ([`COMMENT_TEMPLATE`] for a comment, [`LIST_TEMPLATE`] for a list), and posts to a hook URL ending with the event it
 //! is for (`&event=card.created`, say): no variable says what triggered it.
 //!
 //! Trello's API webhooks do not work here: before it creates one, Trello
@@ -28,14 +28,16 @@
 //!   action, its headers (a JSON object), its payload (`application/json` by
 //!   default, variables escaped to be part of a JSON string).
 //! - <https://support.atlassian.com/trello/docs/automation-variables/>: the
-//!   variables, and triggers they come with.
+//!   variables, and the triggers they come with: most of the events' (a card
+//!   copied, a custom field, a mention, an attachment, a checklist, a list).
 //! - <https://support.atlassian.com/trello/docs/create-and-manage-automations/>:
 //!   rules and due date automations.
 //! - <https://support.atlassian.com/trello/docs/mark-a-card-as-complete/>,
 //!   <https://support.atlassian.com/trello/docs/creating-and-managing-task-dependencies/>
 //!   and <https://www.atlassian.com/blog/trello/butler-power-up-trello-automation>:
-//!   more triggers (a card marked as complete, a due date moved, a card
-//!   archived).
+//!   more triggers (a card marked as complete, all checklists completed, a
+//!   due date moved, an item added to a checklist, a card archived or voted
+//!   on).
 //! - <https://developer.atlassian.com/cloud/trello/guides/rest-api/webhooks/>:
 //!   the `HEAD` request of an API webhook.
 
@@ -45,7 +47,8 @@ use serde_json::{Map, Value};
 /// The custom header that carries the registration's token.
 pub const TOKEN_HEADER: &str = "X-Hook-Token";
 
-/// The payload to give each automation, as is, but the one for a comment.
+/// The payload to give each automation, as is, but those for a comment and
+/// for a list.
 pub const TEMPLATE: &str = r#"{
   "card_id": "{cardidlong}",
   "card_short_id": "{cardid}",
@@ -86,6 +89,17 @@ pub const COMMENT_TEMPLATE: &str = r#"{
   "username": "{username}"
 }"#;
 
+/// The payload to give the automation for a new list, as is: that trigger
+/// has a list, and no card.
+pub const LIST_TEMPLATE: &str = r#"{
+  "list_id": "{listid}",
+  "list_name": "{listname}",
+  "board_id": "{boardid}",
+  "board_name": "{boardname}",
+  "board_url": "{boardlink}",
+  "username": "{username}"
+}"#;
+
 /// Why a request without the token is refused.
 const NO_TOKEN: &str = "X-Hook-Token does not match the token";
 
@@ -98,13 +112,19 @@ const NOT_JSON: &str =
 
 /// The events, by the `event` query parameter that names them, with what
 /// each is.
-const EVENTS: [(&str, &str); 9] = [
+const EVENTS: [(&str, &str); 23] = [
     ("card.created", "A card was added to the board"),
+    ("card.copied", "A card was copied"),
     ("card.moved", "A card was moved into a list"),
+    (
+        "card.updated",
+        "A card's name or description was changed to what its automation looks for",
+    ),
     ("card.completed", "A card was marked as complete"),
     ("card.archived", "A card was archived"),
     ("card.labeled", "A label was added to a card"),
     ("card.assigned", "Someone was added to a card"),
+    ("card.unassigned", "Someone was removed from a card"),
     (
         "card.due_date_changed",
         "A card's due date was added or moved",
@@ -113,7 +133,24 @@ const EVENTS: [(&str, &str); 9] = [
         "card.due",
         "A card's due date is near, as its due date automation says",
     ),
+    (
+        "card.custom_field_changed",
+        "A card's custom field was given a value",
+    ),
+    ("card.voted", "Someone voted on a card"),
+    ("card.mentioned", "A card was mentioned"),
+    ("member.mentioned", "A member was mentioned on a card"),
     ("comment.created", "A comment was posted on a card"),
+    ("attachment.created", "An attachment was added to a card"),
+    ("checklist.created", "A checklist was added to a card"),
+    (
+        "checklist.completed",
+        "A checklist, or every checklist of a card, was completed",
+    ),
+    ("checklist_item.created", "An item was added to a checklist"),
+    ("checklist_item.completed", "A checklist item was checked"),
+    ("checklist_item.reopened", "A checklist item was unchecked"),
+    ("list.created", "A list was created on the board"),
 ];
 
 /// What the hook is.
@@ -121,7 +158,7 @@ const EVENTS: [(&str, &str); 9] = [
 pub fn manifest() -> Manifest {
     let mut manifest = Manifest::new("trello", env!("CARGO_PKG_VERSION"))
         .description(
-            "Cards created, moved, completed, archived, labeled, assigned and due, and comments, from Trello Automation rules. Checks the X-Hook-Token custom header.",
+            "Cards created, copied, moved, edited, completed, archived, labeled, assigned, voted on, mentioned and due, custom fields, comments, attachments, checklists and lists, from Trello Automation rules. Checks the X-Hook-Token custom header.",
         )
         .icon(svg_icon(include_str!("../icon.svg")))
         .input(

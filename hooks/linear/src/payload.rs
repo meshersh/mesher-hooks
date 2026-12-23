@@ -125,6 +125,16 @@ pub(crate) struct Comment {
     pub(crate) updated_at: String,
 }
 
+/// Any other kind of data, as `data` of its delivery: what all of them have.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub(crate) struct Entity {
+    #[serde(deserialize_with = "nullable")]
+    pub(crate) id: String,
+    #[serde(deserialize_with = "nullable")]
+    pub(crate) updated_at: String,
+}
+
 /// A project update, as `data` of a `ProjectUpdate` delivery.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]

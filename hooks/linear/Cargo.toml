@@ -1,7 +1,7 @@
 [package]
 name = "mesher-hook-linear"
 description = "The Linear hook: checks Linear-Signature and writes issue, comment and project update events, each with the delivery as Linear sent it."
-version = "3.0.0"
+version = "3.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
