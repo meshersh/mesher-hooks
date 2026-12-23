@@ -2,6 +2,7 @@
   "type": "webhook.tested",
   "timestamp": "2025-12-31T23:30:00Z",
   "data": {
+    "message": "A test event from AgentRQ. Your endpoint received and can verify it.",
     "webhookId": "0exampleWh1",
     "workspaceId": "0exampleWs1"
   }

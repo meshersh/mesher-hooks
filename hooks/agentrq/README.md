@@ -3,8 +3,8 @@
 Events from an [AgentRQ webhook](https://agentrq.com/features/webhooks): tasks created, updated,
 completed, approved or rejected, messages, workspace changes, Pano docs, skills, presets and agent
 sessions, each under AgentRQ's event type in snake case (see [Event names](#event-names)). Each
-event's payload is the delivery as AgentRQ sent it: `{"type", "timestamp", "data"}`, with `data` the task, message or session as AgentRQ's API
-returns it. A workflow such as `task-completion-guard` starts from `task.completed`.
+event's payload is the delivery as AgentRQ sent it, `{"type", "timestamp", "data"}` (see
+[Payload](#payload)). A workflow such as `task-completion-guard` starts from `task.completed`.
 
 AgentRQ signs every delivery as the [Standard Webhooks](https://www.standardwebhooks.com/)
 specification says: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of
@@ -53,6 +53,41 @@ it. If a verification reaches the hook anyway, it writes nothing.
 
 A type the hook does not know is accepted and writes nothing. A body that is not JSON, and any
 request that fails the signature check, is refused.
+
+## Payload
+
+`data` says where the event happened and who did it, and holds the resource it is about under a
+key named after its kind. A completed task's title is `payload.data.task.title`, not
+`payload.data.title`:
+
+```json
+{
+  "type": "task.completed",
+  "timestamp": "2025-12-31T23:59:58Z",
+  "data": {
+    "actor": "agent",
+    "origin": "mcp",
+    "resourceId": "0exampleTk1",
+    "task": {"id": "0exampleTk1", "title": "Add the agentrq hook", "status": "completed", "…": "…"},
+    "workspaceId": "0exampleWs1"
+  }
+}
+```
+
+| Field of `data` | What it is |
+| --- | --- |
+| `workspaceId` | The workspace whose webhook it is. For an event in a fork, the fork's parent |
+| `forkId` | The fork the event happened in; only for a fork's events |
+| `actor` | Who did it: `human`, `agent`, `extension`, `hook` or `system` |
+| `origin` | How it came in: `api`, `mcp`, `scheduler`, `slack`, or `invalid` when the server did it of its own accord |
+| `resourceId` | The ID of what the event is about; absent when it names nothing |
+| `task`, `message`, `workspace`, `panoDoc` or `session` | That resource, as AgentRQ's API returns it, without a task's conversation or a Pano doc's markdown |
+
+- The resource is absent once it is gone, as after `task.deleted`: read `resourceId`.
+- `skill.*` events carry only the skill's `resourceId`. `preset.*`, `workspace.siteShared`,
+  `workspace.siteUnshared` and the Git Sync events are about the `workspace`, and do not say which
+  preset or site.
+- `webhook.tested` carries `workspaceId`, `webhookId` and a `message` text.
 
 ## Event names
 

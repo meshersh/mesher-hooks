@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2
+
+- The README and the fixtures show the payload as AgentRQ sends it: `data` holds the resource under
+  its kind (`data.task.title`, not `data.title`), beside `workspaceId`, `actor`, `origin`,
+  `resourceId` and `forkId`. What the hook writes is unchanged: the delivery as sent.
+- The events' descriptions say what AgentRQ's own list says, so `workspace.site_shared` is a
+  website's tools shared with the workspace.
+
 ## 1.0.1
 
 - Event names are in snake case, as a mesher host takes them: AgentRQ's ten camelCase types are
