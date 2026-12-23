@@ -1,0 +1,125 @@
+{
+  "abiVersion": 1,
+  "name": "openproject",
+  "version": "1.0.0",
+  "description": "Work packages created and updated, their comments, projects, logged time and attachments of an OpenProject instance. Checks X-OP-Signature.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "OpenProject",
+    "docs": "https://www.openproject.org/docs/system-admin-guide/api-and-webhooks/",
+    "steps": [
+      {
+        "text": "As an administrator, open **Administration → API and webhooks** and press **+ Webhook**."
+      },
+      {
+        "text": "Give it a name and paste the hook URL as **Payload URL**.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "As **Signature secret**, enter the same secret as this hook's. Do not leave it empty: OpenProject then signs nothing and the hook refuses every request.",
+        "input": "secret"
+      },
+      {
+        "text": "Keep **Enabled** checked and, under **Enabled events**, select the events to send.",
+        "events": [
+          {
+            "name": "Projects: Updated",
+            "sends": [
+              "project.updated"
+            ]
+          },
+          {
+            "name": "Projects: Created",
+            "sends": [
+              "project.created"
+            ]
+          },
+          {
+            "name": "Work packages: Updated",
+            "sends": [
+              "work_package.updated"
+            ]
+          },
+          {
+            "name": "Work packages: Created",
+            "sends": [
+              "work_package.created"
+            ]
+          },
+          {
+            "name": "Work package comments: Comment",
+            "sends": [
+              "comment.created"
+            ]
+          },
+          {
+            "name": "Work package comments: Internal comment",
+            "sends": [
+              "comment.internal_created"
+            ]
+          },
+          {
+            "name": "Time entry: Created",
+            "sends": [
+              "time_entry.created"
+            ]
+          },
+          {
+            "name": "Attachments: Created",
+            "sends": [
+              "attachment.created"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Under **Enabled projects**, choose **All projects** or **Selected projects only**, then press **Create**."
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "secret",
+      "label": "Signature secret: the same as the OpenProject webhook's, which must have one (without it OpenProject signs nothing)",
+      "type": "string",
+      "secret": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "work_package.created",
+      "description": "A work package was created"
+    },
+    {
+      "name": "work_package.updated",
+      "description": "A work package changed, or was commented on"
+    },
+    {
+      "name": "comment.created",
+      "description": "A comment was added to a work package"
+    },
+    {
+      "name": "comment.internal_created",
+      "description": "An internal comment was added to a work package"
+    },
+    {
+      "name": "project.created",
+      "description": "A project was created"
+    },
+    {
+      "name": "project.updated",
+      "description": "A project changed"
+    },
+    {
+      "name": "time_entry.created",
+      "description": "Time was logged"
+    },
+    {
+      "name": "attachment.created",
+      "description": "A file was attached"
+    }
+  ]
+}

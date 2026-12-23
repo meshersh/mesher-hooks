@@ -245,5 +245,81 @@
    "alert.number": 42,
    "alert.validity": "active"
   }
+ },
+ {
+  "webhook": "projects-v2-item-deleted",
+  "file": "projects_v2_item_deleted.json",
+  "set": {
+   "action": "deleted"
+  }
+ },
+ {
+  "webhook": "projects-v2-closed",
+  "file": "projects_v2_closed.json",
+  "set": {
+   "action": "closed"
+  }
+ },
+ {
+  "webhook": "projects-v2-created",
+  "file": "projects_v2_created.json",
+  "set": {
+   "action": "created"
+  }
+ },
+ {
+  "webhook": "projects-v2-deleted",
+  "file": "projects_v2_deleted.json",
+  "set": {
+   "action": "deleted"
+  }
+ },
+ {
+  "webhook": "projects-v2-edited",
+  "file": "projects_v2_edited.json",
+  "keep": [
+   "changes.title.from",
+   "changes.title.to"
+  ],
+  "set": {
+   "action": "edited",
+   "changes.title.from": "Roadmap",
+   "changes.title.to": "Team roadmap",
+   "projects_v2.title": "Team roadmap"
+  }
+ },
+ {
+  "webhook": "projects-v2-reopened",
+  "file": "projects_v2_reopened.json",
+  "set": {
+   "action": "reopened"
+  }
+ },
+ {
+  "webhook": "projects-v2-status-update-created",
+  "file": "projects_v2_status_update_created.json",
+  "set": {
+   "action": "created"
+  }
+ },
+ {
+  "webhook": "projects-v2-status-update-edited",
+  "file": "projects_v2_status_update_edited.json",
+  "keep": [
+   "changes.status.from",
+   "changes.status.to"
+  ],
+  "set": {
+   "action": "edited",
+   "changes.status.from": "ON_TRACK",
+   "changes.status.to": "AT_RISK"
+  }
+ },
+ {
+  "webhook": "projects-v2-status-update-deleted",
+  "file": "projects_v2_status_update_deleted.json",
+  "set": {
+   "action": "deleted"
+  }
  }
 ]

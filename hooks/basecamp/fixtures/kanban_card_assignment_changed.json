@@ -1,0 +1,7 @@
+{
+  "kind": "kanban_card_assignment_changed",
+  "details": {
+    "added_person_ids": [ 1049715939 ],
+    "removed_person_ids": [ 1049715913 ]
+  }
+}

@@ -1,0 +1,580 @@
+{
+  "abiVersion": 1,
+  "name": "basecamp",
+  "version": "1.0.0",
+  "description": "To-dos, cards, steps, messages, comments, documents, uploads, to-do lists, schedule entries, answers and anything else in Basecamp projects: created, edited, completed, assigned, archived, trashed, restored and more. Checks a token in the payload URL.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Basecamp",
+    "docs": "https://github.com/basecamp/bc3-api/blob/master/sections/webhooks.md",
+    "steps": [
+      {
+        "text": "Open the project's **•••** menu at the top right and select **Set up webhooks**, then add a new webhook. A webhook is about one project: add one in each project to watch."
+      },
+      {
+        "text": "Its payload URL is this URL with the hook's token added at its end. Basecamp signs nothing, so the token is only as private as this URL, which everyone in the project who can use webhooks can see: keep it secret.",
+        "copy": "{{url}}&token=",
+        "input": "token"
+      },
+      {
+        "text": "Choose the types of content to hear about; these are their names in the API. With the API instead, send `POST /buckets/{project id}/webhooks.json` with the `payload_url` and these as `types` (all types when left out).",
+        "events": [
+          {
+            "name": "Todo",
+            "sends": [
+              "todo.created",
+              "todo.updated",
+              "todo.completed",
+              "todo.reopened",
+              "todo.assigned",
+              "todo.archived",
+              "todo.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized",
+              "recording.unassigned"
+            ]
+          },
+          {
+            "name": "Kanban::Card",
+            "sends": [
+              "card.created",
+              "card.updated",
+              "card.assigned",
+              "card.archived",
+              "card.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized",
+              "recording.unassigned"
+            ]
+          },
+          {
+            "name": "Kanban::Step",
+            "sends": [
+              "step.created",
+              "step.updated",
+              "step.assigned",
+              "step.archived",
+              "step.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized",
+              "recording.unassigned"
+            ]
+          },
+          {
+            "name": "Message",
+            "sends": [
+              "message.created",
+              "message.updated",
+              "message.archived",
+              "message.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Comment",
+            "sends": [
+              "comment.created",
+              "comment.updated",
+              "comment.archived",
+              "comment.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Document",
+            "sends": [
+              "document.created",
+              "document.updated",
+              "document.archived",
+              "document.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Upload",
+            "sends": [
+              "upload.created",
+              "upload.updated",
+              "upload.archived",
+              "upload.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Todolist",
+            "sends": [
+              "todolist.created",
+              "todolist.updated",
+              "todolist.archived",
+              "todolist.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Schedule::Entry",
+            "sends": [
+              "schedule_entry.created",
+              "schedule_entry.updated",
+              "schedule_entry.archived",
+              "schedule_entry.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Question::Answer",
+            "sends": [
+              "question_answer.created",
+              "question_answer.updated",
+              "question_answer.archived",
+              "question_answer.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Question",
+            "sends": [
+              "question.paused",
+              "question.resumed",
+              "recording.created",
+              "recording.updated",
+              "recording.archived",
+              "recording.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Vault",
+            "sends": [
+              "recording.created",
+              "recording.updated",
+              "recording.archived",
+              "recording.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "CloudFile",
+            "sends": [
+              "recording.created",
+              "recording.updated",
+              "recording.archived",
+              "recording.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "GoogleDocument",
+            "sends": [
+              "recording.created",
+              "recording.updated",
+              "recording.archived",
+              "recording.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Inbox::Forward",
+            "sends": [
+              "recording.created",
+              "recording.updated",
+              "recording.archived",
+              "recording.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Client::Forward",
+            "sends": [
+              "recording.created",
+              "recording.updated",
+              "recording.archived",
+              "recording.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Client::Reply",
+            "sends": [
+              "recording.created",
+              "recording.updated",
+              "recording.archived",
+              "recording.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          },
+          {
+            "name": "Client::Approval::Response",
+            "sends": [
+              "recording.created",
+              "recording.updated",
+              "recording.archived",
+              "recording.trashed",
+              "recording.restored",
+              "recording.deleted",
+              "recording.copied",
+              "recording.inserted",
+              "recording.activated",
+              "recording.subscribers_changed",
+              "recording.publicized"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "token",
+      "label": "Token: the webhook's payload URL ends with &token= and this token (letters and digits, or URL-encoded). Basecamp signs nothing, so the token is only as private as that URL: anyone with it can post, so keep it secret",
+      "type": "string",
+      "secret": true,
+      "required": true
+    },
+    {
+      "name": "projects",
+      "label": "Projects: names or ids (empty is every project that has the webhook)",
+      "placeholder": "The Leto Laptop, 2085958498",
+      "type": "array",
+      "items": "string"
+    }
+  ],
+  "events": [
+    {
+      "name": "todo.created",
+      "description": "A to-do was created"
+    },
+    {
+      "name": "todo.updated",
+      "description": "A to-do's title or content was edited"
+    },
+    {
+      "name": "todo.completed",
+      "description": "A to-do was completed"
+    },
+    {
+      "name": "todo.reopened",
+      "description": "A completed to-do was marked as not completed"
+    },
+    {
+      "name": "todo.assigned",
+      "description": "Someone was assigned to a to-do"
+    },
+    {
+      "name": "todo.archived",
+      "description": "A to-do was archived"
+    },
+    {
+      "name": "todo.trashed",
+      "description": "A to-do was put in the trash"
+    },
+    {
+      "name": "card.created",
+      "description": "A card was created on a card table"
+    },
+    {
+      "name": "card.updated",
+      "description": "A card's title or content was edited"
+    },
+    {
+      "name": "card.assigned",
+      "description": "Someone was assigned to a card"
+    },
+    {
+      "name": "card.archived",
+      "description": "A card was archived"
+    },
+    {
+      "name": "card.trashed",
+      "description": "A card was put in the trash"
+    },
+    {
+      "name": "step.created",
+      "description": "A step was added to a card"
+    },
+    {
+      "name": "step.updated",
+      "description": "A step's title or content was edited"
+    },
+    {
+      "name": "step.assigned",
+      "description": "Someone was assigned to a step"
+    },
+    {
+      "name": "step.archived",
+      "description": "A step was archived"
+    },
+    {
+      "name": "step.trashed",
+      "description": "A step was put in the trash"
+    },
+    {
+      "name": "message.created",
+      "description": "A message was created"
+    },
+    {
+      "name": "message.updated",
+      "description": "A message's title or content was edited"
+    },
+    {
+      "name": "message.archived",
+      "description": "A message was archived"
+    },
+    {
+      "name": "message.trashed",
+      "description": "A message was put in the trash"
+    },
+    {
+      "name": "comment.created",
+      "description": "A comment was added to anything"
+    },
+    {
+      "name": "comment.updated",
+      "description": "A comment's text was edited"
+    },
+    {
+      "name": "comment.archived",
+      "description": "A comment was archived"
+    },
+    {
+      "name": "comment.trashed",
+      "description": "A comment was put in the trash"
+    },
+    {
+      "name": "document.created",
+      "description": "A document was created"
+    },
+    {
+      "name": "document.updated",
+      "description": "A document's title or content was edited"
+    },
+    {
+      "name": "document.archived",
+      "description": "A document was archived"
+    },
+    {
+      "name": "document.trashed",
+      "description": "A document was put in the trash"
+    },
+    {
+      "name": "upload.created",
+      "description": "A file was uploaded"
+    },
+    {
+      "name": "upload.updated",
+      "description": "An upload's title or description was edited"
+    },
+    {
+      "name": "upload.archived",
+      "description": "An upload was archived"
+    },
+    {
+      "name": "upload.trashed",
+      "description": "An upload was put in the trash"
+    },
+    {
+      "name": "todolist.created",
+      "description": "A to-do list was created"
+    },
+    {
+      "name": "todolist.updated",
+      "description": "A to-do list's title or description was edited"
+    },
+    {
+      "name": "todolist.archived",
+      "description": "A to-do list was archived"
+    },
+    {
+      "name": "todolist.trashed",
+      "description": "A to-do list was put in the trash"
+    },
+    {
+      "name": "schedule_entry.created",
+      "description": "A schedule entry was created"
+    },
+    {
+      "name": "schedule_entry.updated",
+      "description": "A schedule entry's title or description was edited"
+    },
+    {
+      "name": "schedule_entry.archived",
+      "description": "A schedule entry was archived"
+    },
+    {
+      "name": "schedule_entry.trashed",
+      "description": "A schedule entry was put in the trash"
+    },
+    {
+      "name": "question_answer.created",
+      "description": "A question was answered"
+    },
+    {
+      "name": "question_answer.updated",
+      "description": "An answer to a question was edited"
+    },
+    {
+      "name": "question_answer.archived",
+      "description": "An answer to a question was archived"
+    },
+    {
+      "name": "question_answer.trashed",
+      "description": "An answer to a question was put in the trash"
+    },
+    {
+      "name": "question.paused",
+      "description": "An automatic question was paused"
+    },
+    {
+      "name": "question.resumed",
+      "description": "A paused question was resumed"
+    },
+    {
+      "name": "recording.created",
+      "description": "Something of a type without events of its own was created: a folder, a question, a linked file, a forwarded email, a client reply"
+    },
+    {
+      "name": "recording.updated",
+      "description": "Something of a type without events of its own was edited"
+    },
+    {
+      "name": "recording.archived",
+      "description": "Something of a type without events of its own was archived"
+    },
+    {
+      "name": "recording.trashed",
+      "description": "Something of a type without events of its own was put in the trash"
+    },
+    {
+      "name": "recording.restored",
+      "description": "Anything was taken out of the archive or the trash"
+    },
+    {
+      "name": "recording.deleted",
+      "description": "Anything was deleted for good"
+    },
+    {
+      "name": "recording.copied",
+      "description": "Anything was copied: the payload has the copy"
+    },
+    {
+      "name": "recording.inserted",
+      "description": "Anything was inserted by a copy or move"
+    },
+    {
+      "name": "recording.activated",
+      "description": "Anything became active, by Basecamp's `active` kind"
+    },
+    {
+      "name": "recording.unassigned",
+      "description": "People were only removed from a to-do, a card or a step"
+    },
+    {
+      "name": "recording.subscribers_changed",
+      "description": "The people notified about anything changed"
+    },
+    {
+      "name": "recording.publicized",
+      "description": "Anything was given a public link"
+    }
+  ]
+}

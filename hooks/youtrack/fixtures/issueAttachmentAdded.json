@@ -1,0 +1,17 @@
+{
+    "event": "issueAttachmentAdded",
+    "timestamp": "2024-12-10T12:00:00.000Z",
+    "id": "2-123",
+    "numberInProject": 123,
+    "summary": "Issue title",
+    "project": { "id": "...", "name": "...", "shortName": "..." },
+    "attachments": [
+        {
+            "name": "file.pdf",
+            "mimeType": "application/pdf",
+            "size": 12345,
+            "created": 1732708800000,
+            "author": { "id": "...", "login": "...", "fullName": "...", "email": "..." }
+        }
+    ]
+}

@@ -138,6 +138,15 @@ fn none(output: &Output) {
     assert_eq!(output.reason, "");
 }
 
+/// The events of an issue's update besides `issue.updated`, which comes
+/// first.
+#[track_caller]
+fn changes(output: Output) -> Vec<EventOut> {
+    let mut events = all(output);
+    assert_eq!(events.remove(0).name, "issue.updated");
+    events
+}
+
 fn ignored(output: &Output, reason: &str) {
     assert!(output.accept && output.events.is_empty(), "{output:?}");
     assert_eq!(output.reason, reason);
@@ -162,6 +171,11 @@ fn sent(name: &str, key: &str, body: &str) -> EventOut {
 fn declares_its_inputs_and_events() {
     let mut manifest = serde_json::to_value(manifest()).unwrap();
     let icon = manifest["icon"].take();
+    // The other entities' events come last: one for each of the table.
+    let others = manifest["events"].as_array_mut().unwrap().split_off(15);
+    let table =
+        ENTITIES.map(|(_, _, name, description)| json!({"name": name, "description": description}));
+    assert_eq!(others, table);
     assert_eq!(
         icon,
         json!(svg_icon(include_str!("../icon.svg"))),
@@ -170,28 +184,31 @@ fn declares_its_inputs_and_events() {
     assert_eq!(
         manifest,
         json!({
-            "abiVersion": 1, "name": "linear", "version": "3.0.0", "icon": null,
-            "description": "Issues created, assigned, moved, reprioritized, added to a cycle, labeled and deleted, SLAs at risk or breached, comments on issues and project updates. Checks Linear-Signature.",
+            "abiVersion": 1, "name": "linear", "version": "3.1.0", "icon": null,
+            "description": "Issues, their SLAs and comments, projects and their updates, cycles, initiatives, documents, attachments, reactions, labels, customers and users in Linear. Checks Linear-Signature.",
             "inputs": [
                 {"name": "secret", "label": "Signing secret of the Linear webhook", "type": "string", "secret": true, "fromProvider": true, "required": true},
-                {"name": "teams", "label": "Team keys, such as ENG (empty is every team; project updates are not narrowed)", "placeholder": "ENG, OPS", "type": "array", "items": "string"},
-                {"name": "assignees", "label": "Assignees: Linear user ids or emails; an issue event's issue must be assigned to one (empty is any issue; comments and project updates are not narrowed)", "placeholder": "agent@example.com", "type": "array", "items": "string"},
-                {"name": "labels", "label": "Labels; an issue event's issue must have one, a labeled event must add one (empty is any issue; comments and project updates are not narrowed)", "placeholder": "agent, bug", "type": "array", "items": "string"},
-                {"name": "commentKeywords", "label": "Comment keywords; a comment added or edited must contain one (empty is any comment)", "placeholder": "/agent", "type": "array", "items": "string"},
+                {"name": "teams", "label": "Team keys, such as ENG (empty is every team; only issues and comments are narrowed)", "placeholder": "ENG, OPS", "type": "array", "items": "string"},
+                {"name": "assignees", "label": "Assignees: Linear user ids or emails; an issue event's issue must be assigned to one (empty is any issue; other events are not narrowed)", "placeholder": "agent@example.com", "type": "array", "items": "string"},
+                {"name": "labels", "label": "Labels; an issue event's issue must have one, a labeled event must add one (empty is any issue; other events are not narrowed)", "placeholder": "agent, bug", "type": "array", "items": "string"},
+                {"name": "commentKeywords", "label": "Comment keywords; a comment on an issue must contain one (empty is any comment)", "placeholder": "/agent", "type": "array", "items": "string"},
                 {"name": "ignore", "label": "Ignore: Linear user ids or emails whose own changes and comments never fire, such as the agent's", "placeholder": "agent@example.com", "type": "array", "items": "string"},
             ],
             "events": [
                 {"name": "issue.created", "description": "An issue was created"},
+                {"name": "issue.updated", "description": "An issue was changed in any way; the payload's updatedFrom says what"},
                 {"name": "issue.assigned", "description": "An issue was assigned to someone"},
                 {"name": "issue.status_changed", "description": "An issue moved to another status, such as In Progress or Done"},
                 {"name": "issue.labeled", "description": "An issue was given a label"},
                 {"name": "issue.priority_changed", "description": "An issue was given another priority, such as Urgent"},
                 {"name": "issue.cycle_changed", "description": "An issue was added to a cycle, or moved to another"},
                 {"name": "issue.deleted", "description": "An issue was deleted"},
+                {"name": "issue.sla_set", "description": "An issue was given an SLA"},
                 {"name": "issue.sla_high_risk", "description": "An issue's SLA is at high risk of being breached"},
                 {"name": "issue.sla_breached", "description": "An issue's SLA was breached"},
                 {"name": "comment.created", "description": "A comment was added to an issue"},
                 {"name": "comment.updated", "description": "A comment on an issue was edited"},
+                {"name": "comment.deleted", "description": "A comment on an issue was deleted"},
                 {"name": "project_update.created", "description": "A project update was posted, with the project's health"},
             ],
         })
@@ -369,13 +386,9 @@ fn unmapped_events_write_nothing() {
     for (kind, action) in [
         ("Issue", "archive"),
         ("Comment", "update"),
-        ("Comment", "remove"),
-        ("Project", "create"),
-        ("ProjectUpdate", "update"),
-        ("Cycle", "update"),
-        ("IssueLabel", "create"),
-        ("Reaction", "create"),
-        ("IssueSLA", "set"),
+        ("Project", "archive"),
+        ("IssueSLA", "paused"),
+        ("AuditEntry", "create"),
         ("OAuthApp", "revoked"),
     ] {
         let body = edited(CREATED, |b| {
@@ -384,21 +397,25 @@ fn unmapped_events_write_nothing() {
         });
         none(&handle(&plain(body)));
     }
-    // An update that changes none of what the hook watches.
-    let body = edited(UPDATED, |b| {
+    // A comment on a project update rather than an issue.
+    let body = edited(COMMENT, |b| b["data"]["issueId"] = json!(null));
+    none(&handle(&plain(body)));
+}
+
+#[test]
+fn an_update_of_anything_else_is_only_an_issue_updated() {
+    let title = edited(UPDATED, |b| {
         b["updatedFrom"] = json!({"updatedAt": "2023-02-10T19:22:20.000Z", "title": "Foo"});
     });
-    none(&handle(&plain(body)));
-    // Unassigned, or labels taken away.
-    let body = edited(CREATED, |b| {
+    // Unassigned, and labels taken away.
+    let taken_away = edited(CREATED, |b| {
         b["action"] = json!("update");
         b["updatedFrom"] =
             json!({"assigneeId": ADA, "labelIds": ["f2b1c4a5-3e8d-4c7b-9a6f-1d2e3c4b5a69", "x"]});
     });
-    none(&handle(&plain(body)));
-    // A comment on a project update rather than an issue.
-    let body = edited(COMMENT, |b| b["data"]["issueId"] = json!(null));
-    none(&handle(&plain(body)));
+    for body in [title, taken_away] {
+        assert_eq!(names(handle(&plain(body))), ["issue.updated"]);
+    }
 }
 
 #[test]
@@ -420,6 +437,7 @@ fn an_update_writes_each_change() {
     assert_eq!(
         all(handle(&plain(UPDATED))),
         [
+            sent("issue.updated", &key("issue.updated"), UPDATED),
             sent("issue.assigned", &key("issue.assigned"), UPDATED),
             sent(
                 "issue.status_changed",
@@ -437,8 +455,10 @@ fn labels_count_as_added_when_none_were_there() {
         let body = edited(UPDATED, |b| {
             b["updatedFrom"] = json!({"labelIds": before});
         });
-        let event = one(handle(&plain(body)));
-        assert_eq!(event.name, "issue.labeled");
+        assert_eq!(
+            names(handle(&plain(body))),
+            ["issue.updated", "issue.labeled"]
+        );
     }
 }
 
@@ -464,7 +484,7 @@ fn teams_narrow_issues_and_comments() {
 fn assignees_narrow_issues() {
     for assignee in [ADA, "ADA@example.com"] {
         let inputs = json!({"assignees": [assignee]});
-        assert_eq!(all(handle(&delivery(UPDATED, &inputs))).len(), 3);
+        assert_eq!(all(handle(&delivery(UPDATED, &inputs))).len(), 4);
     }
     none(&handle(&delivery(UPDATED, &json!({"assignees": [ORBIT]}))));
     // Unassigned: no assignee matches, not even an empty one.
@@ -483,12 +503,17 @@ fn labels_narrow_issues() {
     // The issue has `agent` now: every change; `labeled` only adds it.
     assert_eq!(
         names(handle(&delivery(UPDATED, &json!({"labels": ["agent"]})))),
-        ["issue.assigned", "issue.status_changed", "issue.labeled"]
+        [
+            "issue.updated",
+            "issue.assigned",
+            "issue.status_changed",
+            "issue.labeled"
+        ]
     );
     // It had `Bug` before: `labeled` must add one of the labels.
     assert_eq!(
         names(handle(&delivery(UPDATED, &json!({"labels": ["Bug"]})))),
-        ["issue.assigned", "issue.status_changed"]
+        ["issue.updated", "issue.assigned", "issue.status_changed"]
     );
     none(&handle(&delivery(UPDATED, &json!({"labels": ["docs"]}))));
     one(handle(&delivery(COMMENT, &json!({"labels": ["docs"]}))));
@@ -503,13 +528,13 @@ fn ignored_users_never_fire() {
     }
     assert_eq!(
         all(handle(&delivery(UPDATED, &json!({"ignore": [ADA, ""]})))).len(),
-        3
+        4
     );
     // An actor deleted since is null.
     let body = edited(UPDATED, |b| b["actor"] = json!(null));
     assert_eq!(
         all(handle(&delivery(body, &json!({"ignore": [ORBIT]})))).len(),
-        3
+        4
     );
 }
 
@@ -553,33 +578,38 @@ fn missing_fields_read_as_empty() {
         data["title"] = json!(null);
         b["updatedFrom"] = json!({"assigneeId": null, "stateId": "s", "labelIds": ["n"]});
     });
-    let events = all(handle(&plain(body)));
-    let names: Vec<&str> = events.iter().map(|e| e.name.as_str()).collect();
-    assert_eq!(names, ["issue.assigned", "issue.status_changed"]);
+    assert_eq!(
+        names(handle(&plain(body))),
+        ["issue.updated", "issue.assigned", "issue.status_changed"]
+    );
     // A state with no name is no move to name.
     let body = edited(UPDATED, |b| {
         b["data"]["state"] = json!({"name": "", "type": "started"});
         b["data"]["team"] = json!({"key": "", "name": "Linear"});
         b["updatedFrom"] = json!({"stateId": "s", "assigneeId": null});
     });
-    let event = one(handle(&plain(body)));
-    assert_eq!(event.name, "issue.assigned");
+    assert_eq!(
+        names(handle(&plain(body))),
+        ["issue.updated", "issue.assigned"]
+    );
 }
 
 #[test]
 fn a_priority_changed() {
     assert_eq!(
-        one(handle(&plain(PRIORITY))),
-        sent(
+        changes(handle(&plain(PRIORITY))),
+        [sent(
             "issue.priority_changed",
             &format!("issue/{ISSUE_ID}/2023-02-10T19:22:20.400Z/issue.priority_changed"),
             PRIORITY
-        )
+        )]
     );
     // No label: still a change of priority.
     let body = edited(PRIORITY, |b| b["data"]["priorityLabel"] = json!(null));
-    let event = one(handle(&plain(body)));
-    assert_eq!(event.name, "issue.priority_changed");
+    assert_eq!(
+        names(handle(&plain(body))),
+        ["issue.updated", "issue.priority_changed"]
+    );
     // Filters hold: another team.
     none(&handle(&delivery(PRIORITY, &json!({"teams": ["OPS"]}))));
 }
@@ -587,24 +617,26 @@ fn a_priority_changed() {
 #[test]
 fn a_cycle_changed() {
     assert_eq!(
-        one(handle(&plain(CYCLE))),
-        sent(
+        changes(handle(&plain(CYCLE))),
+        [sent(
             "issue.cycle_changed",
             &format!("issue/{ISSUE_ID}/2023-02-10T19:22:20.400Z/issue.cycle_changed"),
             CYCLE
-        )
+        )]
     );
     // A cycle with no name, but a number, is still a cycle.
     let body = edited(CYCLE, |b| b["data"]["cycle"]["name"] = json!(null));
-    let event = one(handle(&plain(body)));
-    assert_eq!(event.name, "issue.cycle_changed");
-    // Taken out of its cycle: nothing to route.
+    assert_eq!(
+        names(handle(&plain(body))),
+        ["issue.updated", "issue.cycle_changed"]
+    );
+    // Taken out of its cycle: no cycle to name.
     let body = edited(CYCLE, |b| {
         b["data"]["cycleId"] = json!(null);
         b["data"]["cycle"] = json!(null);
         b["updatedFrom"]["cycleId"] = json!("8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
     });
-    none(&handle(&plain(body)));
+    assert_eq!(changes(handle(&plain(body))), []);
     // Filters hold: another label.
     none(&handle(&delivery(CYCLE, &json!({"labels": ["docs"]}))));
 }
@@ -650,6 +682,15 @@ fn an_sla_at_high_risk_or_breached() {
             SLA_BREACHED
         )
     );
+    let set = edited(SLA_HIGH_RISK, |b| b["action"] = json!("set"));
+    assert_eq!(
+        one(handle(&plain(&set))),
+        sent(
+            "issue.sla_set",
+            &format!("issue/{ISSUE_ID}/issue.sla_set/2023-02-10T19:22:20.000Z"),
+            &set
+        )
+    );
     // Filters hold: another team, another label.
     none(&handle(&delivery(SLA_BREACHED, &json!({"teams": ["OPS"]}))));
     none(&handle(&delivery(
@@ -689,6 +730,68 @@ fn a_comment_edited() {
         b["updatedFrom"] = json!({"resolvedAt": null});
     });
     none(&handle(&plain(body)));
+}
+
+#[test]
+fn a_comment_deleted() {
+    let body = edited(COMMENT, |b| b["action"] = json!("remove"));
+    assert_eq!(
+        one(handle(&plain(&body))),
+        sent(
+            "comment.deleted",
+            "comment/2174add1-f7c8-44e3-bbf3-2d60b5ea8bc9/deleted",
+            &body
+        )
+    );
+    // Keywords hold for it too.
+    let inputs = json!({"commentKeywords": ["/deploy"]});
+    none(&handle(&delivery(&body, &inputs)));
+}
+
+/// A delivery of `action` on an entity `kind`: the project update's, with
+/// only what every entity has as its `data`.
+fn entity(kind: &str, action: &str) -> String {
+    edited(PROJECT_UPDATE, |b| {
+        b["type"] = json!(kind);
+        b["action"] = json!(action);
+        b["data"] = json!({"id": "e-1", "updatedAt": "2023-02-10T19:22:20.400Z"});
+    })
+}
+
+#[test]
+fn every_other_entity_has_its_events() {
+    for (kind, action, name, _) in ENTITIES {
+        let body = entity(kind, action);
+        let key = if action == "update" {
+            format!("{name}/e-1/2023-02-10T19:22:20.400Z")
+        } else {
+            format!("{name}/e-1")
+        };
+        assert_eq!(one(handle(&plain(&body))), sent(name, &key, &body));
+        // Only issues and comments are narrowed, but for ignored users.
+        let inputs = json!({"teams": ["OPS"], "assignees": [ORBIT], "labels": ["docs"], "commentKeywords": ["/x"]});
+        one(handle(&delivery(&body, &inputs)));
+        none(&handle(&delivery(&body, &json!({"ignore": [ORBIT]}))));
+    }
+}
+
+#[test]
+fn an_entity_without_an_id_or_an_updates_time_has_no_key() {
+    let keyless = |action: &str, data: Value| {
+        let body = edited(&entity("Cycle", action), |b| b["data"] = data);
+        one(handle(&plain(body))).dedup_key
+    };
+    assert_eq!(keyless("create", json!({"id": null})), "");
+    assert_eq!(keyless("update", json!({"id": "e-1"})), "");
+    assert_eq!(
+        keyless("update", json!({"updatedAt": "2023-02-10T19:22:20.400Z"})),
+        ""
+    );
+    let body = edited(&entity("Cycle", "create"), |b| b["data"] = json!("x"));
+    ignored(
+        &handle(&plain(body)),
+        "the data of the Cycle webhook is not a Linear entity",
+    );
 }
 
 #[test]

@@ -1,0 +1,476 @@
+{
+  "abiVersion": 1,
+  "name": "plane",
+  "version": "1.0.0",
+  "description": "Work items, their comments, links and relations, projects, cycles, modules, milestones and pages of a Plane workspace. Checks X-Plane-Signature.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Plane",
+    "docs": "https://developers.plane.so/dev-tools/intro-webhooks",
+    "steps": [
+      {
+        "text": "As a workspace owner or admin, open **Workspace settings → Webhooks** and click **Add webhook**."
+      },
+      {
+        "text": "Enter a **Webhook title** and paste the hook URL as **Payload URL**.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "Check the events to send. The form groups them by type; take the V2 ones, not the deprecated V1.",
+        "events": [
+          {
+            "name": "project.created",
+            "sends": [
+              "project.created"
+            ]
+          },
+          {
+            "name": "project.updated",
+            "sends": [
+              "project.updated"
+            ]
+          },
+          {
+            "name": "project.archived",
+            "sends": [
+              "project.archived"
+            ]
+          },
+          {
+            "name": "project.deleted",
+            "sends": [
+              "project.deleted"
+            ]
+          },
+          {
+            "name": "cycle.created",
+            "sends": [
+              "cycle.created"
+            ]
+          },
+          {
+            "name": "cycle.updated",
+            "sends": [
+              "cycle.updated"
+            ]
+          },
+          {
+            "name": "cycle.archived",
+            "sends": [
+              "cycle.archived"
+            ]
+          },
+          {
+            "name": "cycle.deleted",
+            "sends": [
+              "cycle.deleted"
+            ]
+          },
+          {
+            "name": "module.created",
+            "sends": [
+              "module.created"
+            ]
+          },
+          {
+            "name": "module.updated",
+            "sends": [
+              "module.updated"
+            ]
+          },
+          {
+            "name": "module.archived",
+            "sends": [
+              "module.archived"
+            ]
+          },
+          {
+            "name": "module.deleted",
+            "sends": [
+              "module.deleted"
+            ]
+          },
+          {
+            "name": "milestone.created",
+            "sends": [
+              "milestone.created"
+            ]
+          },
+          {
+            "name": "milestone.updated",
+            "sends": [
+              "milestone.updated"
+            ]
+          },
+          {
+            "name": "milestone.deleted",
+            "sends": [
+              "milestone.deleted"
+            ]
+          },
+          {
+            "name": "page.created",
+            "sends": [
+              "page.created"
+            ]
+          },
+          {
+            "name": "page.updated",
+            "sends": [
+              "page.updated"
+            ]
+          },
+          {
+            "name": "page.archived",
+            "sends": [
+              "page.archived"
+            ]
+          },
+          {
+            "name": "page.deleted",
+            "sends": [
+              "page.deleted"
+            ]
+          },
+          {
+            "name": "page.comment.created",
+            "sends": [
+              "page.comment.created"
+            ]
+          },
+          {
+            "name": "page.comment.updated",
+            "sends": [
+              "page.comment.updated"
+            ]
+          },
+          {
+            "name": "page.comment.deleted",
+            "sends": [
+              "page.comment.deleted"
+            ]
+          },
+          {
+            "name": "workitem.created",
+            "sends": [
+              "workitem.created"
+            ]
+          },
+          {
+            "name": "workitem.updated",
+            "sends": [
+              "workitem.updated"
+            ]
+          },
+          {
+            "name": "workitem.archived",
+            "sends": [
+              "workitem.archived"
+            ]
+          },
+          {
+            "name": "workitem.deleted",
+            "sends": [
+              "workitem.deleted"
+            ]
+          },
+          {
+            "name": "workitem.comment.created",
+            "sends": [
+              "workitem.comment.created"
+            ]
+          },
+          {
+            "name": "workitem.comment.updated",
+            "sends": [
+              "workitem.comment.updated"
+            ]
+          },
+          {
+            "name": "workitem.comment.deleted",
+            "sends": [
+              "workitem.comment.deleted"
+            ]
+          },
+          {
+            "name": "workitem.link.created",
+            "sends": [
+              "workitem.link.created"
+            ]
+          },
+          {
+            "name": "workitem.link.updated",
+            "sends": [
+              "workitem.link.updated"
+            ]
+          },
+          {
+            "name": "workitem.link.deleted",
+            "sends": [
+              "workitem.link.deleted"
+            ]
+          },
+          {
+            "name": "workitem.vote.created",
+            "sends": [
+              "workitem.vote.created"
+            ]
+          },
+          {
+            "name": "workitem.vote.deleted",
+            "sends": [
+              "workitem.vote.deleted"
+            ]
+          },
+          {
+            "name": "workitem.attachment.created",
+            "sends": [
+              "workitem.attachment.created"
+            ]
+          },
+          {
+            "name": "workitem.attachment.updated",
+            "sends": [
+              "workitem.attachment.updated"
+            ]
+          },
+          {
+            "name": "workitem.attachment.deleted",
+            "sends": [
+              "workitem.attachment.deleted"
+            ]
+          },
+          {
+            "name": "workitem.relation.created",
+            "sends": [
+              "workitem.relation.created"
+            ]
+          },
+          {
+            "name": "workitem.relation.deleted",
+            "sends": [
+              "workitem.relation.deleted"
+            ]
+          },
+          {
+            "name": "workitem.dependency.created",
+            "sends": [
+              "workitem.dependency.created"
+            ]
+          },
+          {
+            "name": "workitem.dependency.deleted",
+            "sends": [
+              "workitem.dependency.deleted"
+            ]
+          },
+          {
+            "name": "workitem.page_link.created",
+            "sends": [
+              "workitem.page_link.created"
+            ]
+          },
+          {
+            "name": "workitem.page_link.deleted",
+            "sends": [
+              "workitem.page_link.deleted"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Optionally, expand **Advanced configurations** and add a filter, so that only some work items (of a project, a priority, a label) send their events."
+      },
+      {
+        "text": "Click **Create webhook**. Plane downloads the secret key (`plane_wh_…`) as a CSV file: paste it into the hook. To see it again, choose **Edit** in the webhook's **···** menu and use the eye icon under **Secret key**.",
+        "input": "secret"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "secret",
+      "label": "Secret key (plane_wh_…) of the Plane webhook, from the CSV file Plane downloads when it is created",
+      "type": "string",
+      "secret": true,
+      "fromProvider": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "project.created",
+      "description": "A project is created"
+    },
+    {
+      "name": "project.updated",
+      "description": "A project is updated"
+    },
+    {
+      "name": "project.archived",
+      "description": "A project is archived"
+    },
+    {
+      "name": "project.deleted",
+      "description": "A project is deleted"
+    },
+    {
+      "name": "cycle.created",
+      "description": "A cycle is created"
+    },
+    {
+      "name": "cycle.updated",
+      "description": "A cycle is updated"
+    },
+    {
+      "name": "cycle.archived",
+      "description": "A cycle is archived"
+    },
+    {
+      "name": "cycle.deleted",
+      "description": "A cycle is deleted"
+    },
+    {
+      "name": "module.created",
+      "description": "A module is created"
+    },
+    {
+      "name": "module.updated",
+      "description": "A module is updated"
+    },
+    {
+      "name": "module.archived",
+      "description": "A module is archived"
+    },
+    {
+      "name": "module.deleted",
+      "description": "A module is deleted"
+    },
+    {
+      "name": "milestone.created",
+      "description": "A milestone is created"
+    },
+    {
+      "name": "milestone.updated",
+      "description": "A milestone is updated"
+    },
+    {
+      "name": "milestone.deleted",
+      "description": "A milestone is deleted"
+    },
+    {
+      "name": "page.created",
+      "description": "A page is created"
+    },
+    {
+      "name": "page.updated",
+      "description": "A page is updated"
+    },
+    {
+      "name": "page.archived",
+      "description": "A page is archived"
+    },
+    {
+      "name": "page.deleted",
+      "description": "A page is deleted"
+    },
+    {
+      "name": "page.comment.created",
+      "description": "A comment is added to a page"
+    },
+    {
+      "name": "page.comment.updated",
+      "description": "A page comment is edited"
+    },
+    {
+      "name": "page.comment.deleted",
+      "description": "A page comment is deleted"
+    },
+    {
+      "name": "workitem.created",
+      "description": "A work item is created"
+    },
+    {
+      "name": "workitem.updated",
+      "description": "A work item is updated"
+    },
+    {
+      "name": "workitem.archived",
+      "description": "A work item is archived"
+    },
+    {
+      "name": "workitem.deleted",
+      "description": "A work item is deleted"
+    },
+    {
+      "name": "workitem.comment.created",
+      "description": "A comment is added to a work item"
+    },
+    {
+      "name": "workitem.comment.updated",
+      "description": "A work item comment is edited"
+    },
+    {
+      "name": "workitem.comment.deleted",
+      "description": "A work item comment is deleted"
+    },
+    {
+      "name": "workitem.link.created",
+      "description": "A link is added to a work item"
+    },
+    {
+      "name": "workitem.link.updated",
+      "description": "A work item link is updated"
+    },
+    {
+      "name": "workitem.link.deleted",
+      "description": "A work item link is removed"
+    },
+    {
+      "name": "workitem.vote.created",
+      "description": "A vote is cast on a work item"
+    },
+    {
+      "name": "workitem.vote.deleted",
+      "description": "A vote is removed"
+    },
+    {
+      "name": "workitem.attachment.created",
+      "description": "A file is attached to a work item"
+    },
+    {
+      "name": "workitem.attachment.updated",
+      "description": "A work item attachment is updated"
+    },
+    {
+      "name": "workitem.attachment.deleted",
+      "description": "A work item attachment is removed"
+    },
+    {
+      "name": "workitem.relation.created",
+      "description": "A relation is added between work items"
+    },
+    {
+      "name": "workitem.relation.deleted",
+      "description": "A relation is removed"
+    },
+    {
+      "name": "workitem.dependency.created",
+      "description": "A dependency is added"
+    },
+    {
+      "name": "workitem.dependency.deleted",
+      "description": "A dependency is removed"
+    },
+    {
+      "name": "workitem.page_link.created",
+      "description": "A page link is added to a work item"
+    },
+    {
+      "name": "workitem.page_link.deleted",
+      "description": "A page link is removed"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+    "event": "issueUpdated",
+    "timestamp": "2024-12-10T12:00:00.000Z",
+    "id": "2-123",
+    "numberInProject": 123,
+    "summary": "Issue title",
+    "project": { "id": "...", "name": "...", "shortName": "..." },
+    "description": "Issue description text",
+    "updated": 1732708800000,
+    "updatedBy": { "id": "...", "login": "...", "fullName": "...", "email": "..." },
+    "changedFields": [
+        {
+            "name": "summary",
+            "oldValue": "Old title",
+            "value": "New title"
+        }
+    ]
+}

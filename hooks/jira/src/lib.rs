@@ -13,9 +13,17 @@
 //! A body that is not JSON, or not of the shape Jira sends (a known field of
 //! the wrong type), is refused.
 //!
-//! An update writes `jira.issue.updated`, and besides it one event for each of what it did that a team routes
-//! on: the issue assigned, moved to another status or given another
-//! priority. Those this hook reads from the update's `changelog.items`
+//! The webhook's other events ([`ENTITIES`]) are written too: worklogs,
+//! attachments, issue links, sprints, versions, projects and boards. Their
+//! bodies hold no issue to filter on, so assignees, actors, labels and
+//! fields do not narrow them; `projects` narrows a project's own events, and
+//! `ignore` leaves out what an ignored account did, where the body names it.
+//! The site's administration (issue types, filters, users, issue properties
+//! and system options) writes nothing.
+//!
+//! An update writes `jira.issue.updated`, and besides it one event for each
+//! of what it did that a team routes on: the issue assigned, moved to
+//! another status or given another priority. Those this hook reads from the update's `changelog.items`
 //! (<https://developer.atlassian.com/cloud/jira/platform/webhooks/>, "Webhook
 //! payload"; each item a `ChangeDetails` of the REST API), by `fieldId` (else
 //! `field`) and its new value. The webhooks page shows no change of these
@@ -53,6 +61,10 @@ pub const ISSUE_DELETED: &str = "jira.issue.deleted";
 pub const COMMENT_CREATED: &str = "jira.comment.created";
 /// A comment on an issue was edited.
 pub const COMMENT_UPDATED: &str = "jira.comment.updated";
+/// A comment on an issue was deleted.
+pub const COMMENT_DELETED: &str = "jira.comment.deleted";
+/// A version was merged into another.
+pub const VERSION_MERGED: &str = "jira.version.merged";
 /// An issue was assigned to someone.
 pub const ISSUE_ASSIGNED: &str = "jira.issue.assigned";
 /// An issue moved to another status.
@@ -68,6 +80,147 @@ const CHANGES: [(&str, &str); 3] = [
     ("priority", ISSUE_PRIORITY_CHANGED),
 ];
 
+/// The webhook events about something else than an issue or its comments:
+/// the body's `webhookEvent`, the event it is and what that means, as
+/// <https://developer.atlassian.com/cloud/jira/platform/webhooks/> lists
+/// them.
+pub const ENTITIES: [(&str, &str, &str); 30] = [
+    (
+        "issuelink_created",
+        "jira.issue_link.created",
+        "Two issues were linked",
+    ),
+    (
+        "issuelink_deleted",
+        "jira.issue_link.deleted",
+        "A link between two issues was removed",
+    ),
+    (
+        "worklog_created",
+        "jira.worklog.created",
+        "Work was logged on an issue",
+    ),
+    (
+        "worklog_updated",
+        "jira.worklog.updated",
+        "Work logged on an issue was edited",
+    ),
+    (
+        "worklog_deleted",
+        "jira.worklog.deleted",
+        "Work logged on an issue was deleted",
+    ),
+    (
+        "attachment_created",
+        "jira.attachment.created",
+        "A file was attached to an issue",
+    ),
+    (
+        "attachment_deleted",
+        "jira.attachment.deleted",
+        "A file attached to an issue was deleted",
+    ),
+    (
+        "sprint_created",
+        "jira.sprint.created",
+        "A sprint was created",
+    ),
+    (
+        "sprint_updated",
+        "jira.sprint.updated",
+        "A sprint was changed",
+    ),
+    (
+        "sprint_started",
+        "jira.sprint.started",
+        "A sprint was started",
+    ),
+    ("sprint_closed", "jira.sprint.closed", "A sprint was closed"),
+    (
+        "sprint_deleted",
+        "jira.sprint.deleted",
+        "A sprint was deleted",
+    ),
+    (
+        "jira:version_created",
+        "jira.version.created",
+        "A version of a project was created",
+    ),
+    (
+        "jira:version_updated",
+        "jira.version.updated",
+        "A version was changed",
+    ),
+    (
+        "jira:version_released",
+        "jira.version.released",
+        "A version was released",
+    ),
+    (
+        "jira:version_unreleased",
+        "jira.version.unreleased",
+        "A version was marked as not released",
+    ),
+    (
+        "jira:version_moved",
+        "jira.version.moved",
+        "A version was moved in the order of versions",
+    ),
+    (
+        "jira:version_merged",
+        "jira.version.merged",
+        "A version was merged into another",
+    ),
+    (
+        "jira:version_deleted",
+        "jira.version.deleted",
+        "A version was deleted",
+    ),
+    (
+        "project_created",
+        "jira.project.created",
+        "A project was created",
+    ),
+    (
+        "project_updated",
+        "jira.project.updated",
+        "A project was changed",
+    ),
+    (
+        "project_archived",
+        "jira.project.archived",
+        "A project was archived",
+    ),
+    (
+        "project_soft_deleted",
+        "jira.project.trashed",
+        "A project was moved to the trash",
+    ),
+    (
+        "project_deleted",
+        "jira.project.deleted",
+        "A project was deleted",
+    ),
+    (
+        "project_restored_archived",
+        "jira.project.restored",
+        "A project was taken out of the archive or the trash",
+    ),
+    (
+        "project_restored_deleted",
+        "jira.project.restored",
+        "A project was taken out of the archive or the trash",
+    ),
+    ("board_created", "jira.board.created", "A board was created"),
+    ("board_updated", "jira.board.updated", "A board was changed"),
+    (
+        "board_configuration_changed",
+        "jira.board.configuration_changed",
+        "A board's configuration was changed",
+    ),
+    ("board_deleted", "jira.board.deleted", "A board was deleted"),
+];
+
 /// How close, in milliseconds, two sends of one issue must be for the second
 /// to count as a double click.
 const SEND_WINDOW: i64 = 10_000;
@@ -80,8 +233,9 @@ pub fn manifest() -> Manifest {
     let ids = "5b10ac8d82e05b22cc7d4ef5";
     let manifest = Manifest::new("jira", env!("CARGO_PKG_VERSION"))
         .description(
-            "Jira Cloud issues and comments, from an admin webhook (checks X-Hub-Signature) or an \
-             Automation rule's Send web request (checks a bearer token).",
+            "Jira Cloud issues, comments, worklogs, attachments, issue links, sprints, versions, \
+             projects and boards, from an admin webhook (checks X-Hub-Signature), or issues from \
+             an Automation rule's Send web request (checks a bearer token).",
         )
         .icon(svg_icon(include_str!("../icon.svg")))
         .input(
@@ -95,7 +249,8 @@ pub fn manifest() -> Manifest {
         .input(
             Input::array(
                 "assignees",
-                "Assignees: Jira account ids; the issue must be assigned to one",
+                "Assignees: Jira account ids; the issue must be assigned to one (only issues and \
+                 their comments are narrowed)",
                 InputType::String,
             )
             .placeholder(ids)
@@ -105,7 +260,7 @@ pub fn manifest() -> Manifest {
             Input::array(
                 "actors",
                 "Actors: Jira account ids; one must have run the rule, changed the issue or \
-                 commented",
+                 commented (only issues and their comments are narrowed)",
                 InputType::String,
             )
             .placeholder(ids)
@@ -114,7 +269,8 @@ pub fn manifest() -> Manifest {
         .input(
             Input::array(
                 "projects",
-                "Project keys, such as ABC (empty is every project)",
+                "Project keys, such as ABC (empty is every project; only issues, their comments and \
+                 projects are narrowed)",
                 InputType::String,
             )
             .placeholder("ABC, OPS"),
@@ -163,8 +319,9 @@ pub fn manifest() -> Manifest {
         )
         .event(ISSUE_DELETED, "An issue was deleted")
         .event(COMMENT_CREATED, "A comment was added to an issue")
-        .event(COMMENT_UPDATED, "A comment on an issue was edited");
-    with_update_events(manifest)
+        .event(COMMENT_UPDATED, "A comment on an issue was edited")
+        .event(COMMENT_DELETED, "A comment on an issue was deleted");
+    with_entities(with_update_events(manifest))
 }
 
 /// `manifest` with the events of what an update did.
@@ -185,6 +342,20 @@ fn with_update_events(manifest: Manifest) -> Manifest {
         )
 }
 
+/// `manifest` with the events of [`ENTITIES`]: a project taken out of the
+/// archive and out of the trash is one.
+fn with_entities(manifest: Manifest) -> Manifest {
+    ENTITIES
+        .iter()
+        .fold(manifest, |manifest, (_, name, description)| {
+            if manifest.events.iter().any(|event| event.name == *name) {
+                manifest
+            } else {
+                manifest.event(*name, *description)
+            }
+        })
+}
+
 /// What becomes of one request.
 #[must_use]
 pub fn handle(input: &HandleInput) -> Output {
@@ -203,6 +374,12 @@ pub fn handle(input: &HandleInput) -> Output {
     let Some(p) = payload::parse(&input.request.body) else {
         return Output::reject("the body is not JSON");
     };
+    if let Some((_, name, _)) = ENTITIES
+        .iter()
+        .find(|(event, _, _)| *event == p.webhook_event)
+    {
+        return Output::accept(entity_event(input, name).into_iter().collect());
+    }
     let Some((name, issue)) = event_name(&p) else {
         return Output::accept(Vec::new());
     };
@@ -247,6 +424,54 @@ pub fn handle(input: &HandleInput) -> Output {
         };
     }
     Output::accept(events)
+}
+
+/// The event `name` of one of [`ENTITIES`], unless the registration ignores
+/// who did it or does not watch the project it is about.
+fn entity_event(input: &HandleInput, name: &'static str) -> Option<EventOut> {
+    let body = input.request.body_json();
+    let text = |at: &str| body.pointer(at).and_then(Value::as_str).unwrap_or_default();
+    // An edit's author is who edited it, as a comment's.
+    let edited = text("/worklog/updateAuthor/accountId");
+    let author = if edited.is_empty() {
+        text("/worklog/author/accountId")
+    } else {
+        edited
+    };
+    let ignore = list(input, "ignore");
+    let ignored = [
+        text("/user/accountId"),
+        author,
+        text("/attachment/author/accountId"),
+    ]
+    .iter()
+    .any(|id| !id.is_empty() && ignore.contains(id));
+    let projects = list(input, "projects");
+    let project = text("/project/key");
+    if ignored || !projects.is_empty() && !project.is_empty() && !contains_fold(&projects, project)
+    {
+        return None;
+    }
+    // Jira's own event for a merge is the deletion of the version, with the
+    // one it was merged to.
+    let merged = ["/mergedTo", "/version/mergedTo"]
+        .iter()
+        .any(|at| body.pointer(at).is_some_and(|to| !to.is_null()));
+    let name = if name == "jira.version.deleted" && merged {
+        VERSION_MERGED
+    } else {
+        name
+    };
+    let id = input
+        .request
+        .header("X-Atlassian-Webhook-Identifier")
+        .unwrap_or_default();
+    let event = EventOut::new(name, body);
+    Some(if id.len() <= MAX_KEY {
+        event.dedup_key(id)
+    } else {
+        event
+    })
 }
 
 /// The events of what an update did besides `jira.issue.updated`.
@@ -321,8 +546,7 @@ fn list<'a>(input: &'a HandleInput, name: &str) -> Vec<&'a str> {
 }
 
 /// The event a body stands for and its issue, or none for one of no
-/// interest. Issue links are not taken: their body names no issue to filter
-/// on.
+/// interest.
 fn event_name(p: &Payload) -> Option<(&'static str, &Issue)> {
     let issue = p.issue.as_ref().filter(|issue| !issue.key.is_empty())?;
     let name = match p.webhook_event.as_str() {
@@ -334,6 +558,7 @@ fn event_name(p: &Payload) -> Option<(&'static str, &Issue)> {
         "jira:issue_deleted" => ISSUE_DELETED,
         "comment_created" => COMMENT_CREATED,
         "comment_updated" => COMMENT_UPDATED,
+        "comment_deleted" => COMMENT_DELETED,
         // An Automation rule's "Work item data (Jira format)". Not its
         // "(Automation format)", the bare issue: it names nobody who acted.
         "" => ISSUE_SENT,

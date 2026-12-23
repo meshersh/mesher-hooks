@@ -1,0 +1,372 @@
+{
+  "abiVersion": 1,
+  "name": "notion",
+  "version": "1.0.0",
+  "description": "Pages, databases, data sources, views, comments and file uploads of a Notion workspace. Checks X-Notion-Signature, and shows the verification token Notion sends first.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Notion",
+    "docs": "https://developers.notion.com/reference/webhooks",
+    "steps": [
+      {
+        "text": "Save this hook with any generated value as its verification token. It only holds the place: Notion makes the real token and sends it in a later step."
+      },
+      {
+        "text": "In Notion's connection settings, create a connection or select an existing one, open its **Webhooks** tab and click **+ Create a subscription**.",
+        "copy": "https://app.notion.com/developers/connections"
+      },
+      {
+        "text": "Paste the hook URL as **Webhook URL**. Notion lets you change it only before the subscription is verified.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "Choose the event types to send. Notion sends them only for what the connection has access to, and comment events only if it has the **comment read** capability.",
+        "events": [
+          {
+            "name": "page.content_updated",
+            "sends": [
+              "page.content_updated"
+            ]
+          },
+          {
+            "name": "page.created",
+            "sends": [
+              "page.created"
+            ]
+          },
+          {
+            "name": "page.deleted",
+            "sends": [
+              "page.deleted"
+            ]
+          },
+          {
+            "name": "page.locked",
+            "sends": [
+              "page.locked"
+            ]
+          },
+          {
+            "name": "page.moved",
+            "sends": [
+              "page.moved"
+            ]
+          },
+          {
+            "name": "page.properties_updated",
+            "sends": [
+              "page.properties_updated"
+            ]
+          },
+          {
+            "name": "page.undeleted",
+            "sends": [
+              "page.undeleted"
+            ]
+          },
+          {
+            "name": "page.unlocked",
+            "sends": [
+              "page.unlocked"
+            ]
+          },
+          {
+            "name": "page.permissions_updated",
+            "sends": [
+              "page.permissions_updated"
+            ]
+          },
+          {
+            "name": "page.transcription_block.transcript_deleted",
+            "sends": [
+              "page.transcription_block.transcript_deleted"
+            ]
+          },
+          {
+            "name": "database.content_updated",
+            "sends": [
+              "database.content_updated"
+            ]
+          },
+          {
+            "name": "database.created",
+            "sends": [
+              "database.created"
+            ]
+          },
+          {
+            "name": "database.deleted",
+            "sends": [
+              "database.deleted"
+            ]
+          },
+          {
+            "name": "database.moved",
+            "sends": [
+              "database.moved"
+            ]
+          },
+          {
+            "name": "database.schema_updated",
+            "sends": [
+              "database.schema_updated"
+            ]
+          },
+          {
+            "name": "database.undeleted",
+            "sends": [
+              "database.undeleted"
+            ]
+          },
+          {
+            "name": "data_source.content_updated",
+            "sends": [
+              "data_source.content_updated"
+            ]
+          },
+          {
+            "name": "data_source.created",
+            "sends": [
+              "data_source.created"
+            ]
+          },
+          {
+            "name": "data_source.deleted",
+            "sends": [
+              "data_source.deleted"
+            ]
+          },
+          {
+            "name": "data_source.moved",
+            "sends": [
+              "data_source.moved"
+            ]
+          },
+          {
+            "name": "data_source.schema_updated",
+            "sends": [
+              "data_source.schema_updated"
+            ]
+          },
+          {
+            "name": "data_source.undeleted",
+            "sends": [
+              "data_source.undeleted"
+            ]
+          },
+          {
+            "name": "comment.created",
+            "sends": [
+              "comment.created"
+            ]
+          },
+          {
+            "name": "comment.deleted",
+            "sends": [
+              "comment.deleted"
+            ]
+          },
+          {
+            "name": "comment.updated",
+            "sends": [
+              "comment.updated"
+            ]
+          },
+          {
+            "name": "view.created",
+            "sends": [
+              "view.created"
+            ]
+          },
+          {
+            "name": "view.updated",
+            "sends": [
+              "view.updated"
+            ]
+          },
+          {
+            "name": "view.deleted",
+            "sends": [
+              "view.deleted"
+            ]
+          },
+          {
+            "name": "file_upload.created",
+            "sends": [
+              "file_upload.created"
+            ]
+          },
+          {
+            "name": "file_upload.completed",
+            "sends": [
+              "file_upload.completed"
+            ]
+          },
+          {
+            "name": "file_upload.expired",
+            "sends": [
+              "file_upload.expired"
+            ]
+          },
+          {
+            "name": "file_upload.upload_failed",
+            "sends": [
+              "file_upload.upload_failed"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Click **Create subscription**. Notion sends its token at once: the hook refuses that delivery, and its reason reads `Notion's verification token is secret_…`. Copy the token, only from the delivery that came right after your click: anyone who has the hook URL could post a false one."
+      },
+      {
+        "text": "Back in the **Webhooks** tab, click **Verify**, paste the token and click **Verify subscription**. Notion takes only the token it sent. If no delivery came, click **Resend token** there and take the token of the new delivery."
+      },
+      {
+        "text": "Once Notion took it, replace this hook's verification token with the same token right away: until then the hook refuses Notion's events.",
+        "input": "verificationToken"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "verificationToken",
+      "label": "Verification token: generate any value first, then replace it with the token Notion sends (secret_…), shown as the reason of the refused delivery",
+      "type": "string",
+      "secret": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "page.content_updated",
+      "description": "The content of a page changed, such as a block added or removed"
+    },
+    {
+      "name": "page.created",
+      "description": "A page was created"
+    },
+    {
+      "name": "page.deleted",
+      "description": "A page was moved to the trash"
+    },
+    {
+      "name": "page.locked",
+      "description": "A page was locked from editing"
+    },
+    {
+      "name": "page.moved",
+      "description": "A page was moved to another location"
+    },
+    {
+      "name": "page.properties_updated",
+      "description": "A page's property changed, its title included"
+    },
+    {
+      "name": "page.undeleted",
+      "description": "A page was restored from the trash"
+    },
+    {
+      "name": "page.unlocked",
+      "description": "A page was unlocked"
+    },
+    {
+      "name": "page.permissions_updated",
+      "description": "A page's sharing or access settings changed"
+    },
+    {
+      "name": "page.transcription_block.transcript_deleted",
+      "description": "A transcript was deleted from a page's transcription block"
+    },
+    {
+      "name": "database.content_updated",
+      "description": "A database's content changed (deprecated in API version 2025-09-03)"
+    },
+    {
+      "name": "database.created",
+      "description": "A database was created"
+    },
+    {
+      "name": "database.deleted",
+      "description": "A database was moved to the trash"
+    },
+    {
+      "name": "database.moved",
+      "description": "A database was moved to another location"
+    },
+    {
+      "name": "database.schema_updated",
+      "description": "A database's schema changed (deprecated in API version 2025-09-03)"
+    },
+    {
+      "name": "database.undeleted",
+      "description": "A database was restored from the trash"
+    },
+    {
+      "name": "data_source.content_updated",
+      "description": "A data source's content changed, such as a child page added or removed"
+    },
+    {
+      "name": "data_source.created",
+      "description": "A data source was created in an existing database"
+    },
+    {
+      "name": "data_source.deleted",
+      "description": "A data source was moved to the trash"
+    },
+    {
+      "name": "data_source.moved",
+      "description": "A data source was moved to another database"
+    },
+    {
+      "name": "data_source.schema_updated",
+      "description": "A data source's schema changed, such as a property added or removed"
+    },
+    {
+      "name": "data_source.undeleted",
+      "description": "A data source was restored from the trash"
+    },
+    {
+      "name": "comment.created",
+      "description": "A comment or suggested edit was added to a page or block"
+    },
+    {
+      "name": "comment.deleted",
+      "description": "A comment was deleted"
+    },
+    {
+      "name": "comment.updated",
+      "description": "A comment was edited, or a file attached to it finished uploading"
+    },
+    {
+      "name": "view.created",
+      "description": "A database view was created"
+    },
+    {
+      "name": "view.updated",
+      "description": "A database view changed"
+    },
+    {
+      "name": "view.deleted",
+      "description": "A database view was deleted"
+    },
+    {
+      "name": "file_upload.created",
+      "description": "A file upload was created"
+    },
+    {
+      "name": "file_upload.completed",
+      "description": "A file upload completed"
+    },
+    {
+      "name": "file_upload.expired",
+      "description": "A file upload expired"
+    },
+    {
+      "name": "file_upload.upload_failed",
+      "description": "A file upload failed"
+    }
+  ]
+}

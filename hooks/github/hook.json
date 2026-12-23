@@ -1,8 +1,8 @@
 {
   "abiVersion": 1,
   "name": "github",
-  "version": "3.0.0",
-  "description": "CI runs, pull requests and reviews, issues, comments, deployments, releases, tags, pushes and security alerts. Checks X-Hub-Signature-256.",
+  "version": "3.1.0",
+  "description": "CI runs, pull requests and reviews, issues, comments, deployments, releases, tags, pushes, security alerts and an organization's Projects. Checks X-Hub-Signature-256.",
   "group": "software",
   "category": "developer-tools",
   "icon": "icon.svg",
@@ -25,7 +25,7 @@
         "input": "webhookSecret"
       },
       {
-        "text": "Under **Which events would you like to trigger this webhook?**, choose **Let me select individual events** and tick the events it reads.",
+        "text": "Under **Which events would you like to trigger this webhook?**, choose **Let me select individual events** and tick the events it reads. An organization's webhook also offers the three of its Projects, `projects_v2_item`, `projects_v2` and `projects_v2_status_update` (a public preview); a repository's does not.",
         "events": [
           {
             "name": "workflow_run",
@@ -115,6 +115,36 @@
             "sends": [
               "security.alert"
             ]
+          },
+          {
+            "name": "projects_v2_item",
+            "sends": [
+              "project_item.archived",
+              "project_item.converted",
+              "project_item.created",
+              "project_item.deleted",
+              "project_item.updated",
+              "project_item.reordered",
+              "project_item.restored"
+            ]
+          },
+          {
+            "name": "projects_v2",
+            "sends": [
+              "project.closed",
+              "project.created",
+              "project.deleted",
+              "project.updated",
+              "project.reopened"
+            ]
+          },
+          {
+            "name": "projects_v2_status_update",
+            "sends": [
+              "project_status_update.created",
+              "project_status_update.updated",
+              "project_status_update.deleted"
+            ]
           }
         ]
       },
@@ -140,7 +170,7 @@
     },
     {
       "name": "repositories",
-      "label": "Repositories, as globs such as meshersh/* (empty is all)",
+      "label": "Repositories, as globs such as meshersh/* (empty is all; Projects events name none and always pass)",
       "placeholder": "meshersh/mesher",
       "type": "array",
       "items": "string"
@@ -244,6 +274,66 @@
     {
       "name": "security.alert",
       "description": "A code scanning or secret scanning alert was opened or reopened, or a secret was found public"
+    },
+    {
+      "name": "project_item.archived",
+      "description": "An item of an organization's project was archived"
+    },
+    {
+      "name": "project_item.converted",
+      "description": "A draft issue in an organization's project was converted to an issue"
+    },
+    {
+      "name": "project_item.created",
+      "description": "An item was added to an organization's project"
+    },
+    {
+      "name": "project_item.deleted",
+      "description": "An item was deleted from an organization's project"
+    },
+    {
+      "name": "project_item.updated",
+      "description": "An item of an organization's project changed: a field's value, such as its status, or a draft issue's body"
+    },
+    {
+      "name": "project_item.reordered",
+      "description": "An item of an organization's project was moved above or below another"
+    },
+    {
+      "name": "project_item.restored",
+      "description": "An archived item of an organization's project was restored"
+    },
+    {
+      "name": "project.closed",
+      "description": "An organization's project was closed"
+    },
+    {
+      "name": "project.created",
+      "description": "An organization's project was created"
+    },
+    {
+      "name": "project.deleted",
+      "description": "An organization's project was deleted"
+    },
+    {
+      "name": "project.updated",
+      "description": "The title, description or README of an organization's project changed"
+    },
+    {
+      "name": "project.reopened",
+      "description": "An organization's project was reopened"
+    },
+    {
+      "name": "project_status_update.created",
+      "description": "A status update was added to an organization's project"
+    },
+    {
+      "name": "project_status_update.updated",
+      "description": "A status update of an organization's project was edited"
+    },
+    {
+      "name": "project_status_update.deleted",
+      "description": "A status update was removed from an organization's project"
     }
   ]
 }

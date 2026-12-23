@@ -1,0 +1,95 @@
+{
+  "abiVersion": 1,
+  "name": "microsoft-planner",
+  "version": "1.0.0",
+  "description": "Planner tasks created, completed and assigned, from Power Automate flows (the HTTP action is premium). Checks the X-Hook-Token custom header.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Microsoft Planner",
+    "docs": "https://learn.microsoft.com/en-us/connectors/planner/",
+    "steps": [
+      {
+        "text": "Planner has no webhooks of its own, so Power Automate sends its tasks. In Power Automate, create an automated cloud flow for each event you want, starting with one of these Planner triggers (none marked DEPRECATED).",
+        "events": [
+          {
+            "name": "When a new task is created",
+            "sends": [
+              "task.created"
+            ]
+          },
+          {
+            "name": "When a task is completed",
+            "sends": [
+              "task.completed"
+            ]
+          },
+          {
+            "name": "When a task is assigned to me",
+            "sends": [
+              "task.assigned"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "After the trigger, add the **HTTP** action. It is a premium connector: the flow needs a Power Automate Premium licence. Set its **Method** to `POST`."
+      },
+      {
+        "text": "In the flow for new tasks, put this in the action's **URI**.",
+        "copy": "{{url}}&event=task.created"
+      },
+      {
+        "text": "In the flow for completed tasks, put this in the action's **URI**.",
+        "copy": "{{url}}&event=task.completed"
+      },
+      {
+        "text": "In the flow for tasks assigned to you, put this in the action's **URI**.",
+        "copy": "{{url}}&event=task.assigned"
+      },
+      {
+        "text": "In each action's **Headers**, add `X-Hook-Token`, with the hook's token as its value.",
+        "copy": "X-Hook-Token",
+        "input": "token"
+      },
+      {
+        "text": "Set each action's **Body** to the expression `triggerBody()`, which is this in the flow's code.",
+        "copy": "@triggerBody()"
+      },
+      {
+        "text": "In each action's **Settings**, under **Networking**, turn **Asynchronous pattern** off: the hook answers 202 at once, and the action would keep checking for a status. Then save the flow."
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "token",
+      "label": "Token: each flow's HTTP action sends it in the header X-Hook-Token, to a URL ending with &event=task.created, task.completed or task.assigned",
+      "type": "string",
+      "secret": true,
+      "required": true
+    },
+    {
+      "name": "plans",
+      "label": "Plan ids (empty is every plan the flows send)",
+      "placeholder": "xqQg5FS2LkCp935s-FIFm2QAFkHM",
+      "type": "array",
+      "items": "string"
+    }
+  ],
+  "events": [
+    {
+      "name": "task.created",
+      "description": "A task was created in a plan"
+    },
+    {
+      "name": "task.completed",
+      "description": "A task of a plan was completed"
+    },
+    {
+      "name": "task.assigned",
+      "description": "A task was assigned to the person whose Planner connection the flow uses"
+    }
+  ]
+}

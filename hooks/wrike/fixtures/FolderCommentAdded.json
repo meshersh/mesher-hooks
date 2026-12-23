@@ -1,0 +1,12 @@
+{
+    "commentId": "IEAAABDRIMAAADSY",
+    "comment": {
+        "text": "comment",
+        "html": "<i>comment</i>"
+    },
+    "folderId": "IEAAABDRI4AB5FNA",
+    "webhookId": "IEAAABDRJAAAABBE",
+    "eventAuthorId": "KUAAABLN",
+    "eventType": "FolderCommentAdded",
+    "lastUpdatedDate": "2024-09-05T07:58:46Z"
+}

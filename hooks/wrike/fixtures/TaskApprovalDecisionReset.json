@@ -1,0 +1,9 @@
+{
+    "approvalId" : "IEAAABDYMEAAAACK",
+    "approverIds" : [ "KUAAABLW", "KUAAABLX" ],
+    "taskId" : "IEAAABDYKQAB5FNZ",
+    "webhookId" : "IEAAABDYJAAAABBL",
+    "eventAuthorId" : "KUAAABLW",
+    "eventType" : "TaskApprovalDecisionReset",
+    "lastUpdatedDate" : "2024-09-05T08:15:33Z"
+}

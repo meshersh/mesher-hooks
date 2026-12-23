@@ -1,0 +1,12 @@
+{
+  "taskId": "IEAAAAADJUAAAABB",
+  "webhookId": "IEAAAAADJAAAAANO",
+  "eventType": "TaskCustomFieldChanged",
+  "lastUpdatedDate": "2025-09-20T10:05:30Z",
+  "fields": {
+    "title": "Q4 Marketing Plan",
+    "status": "Active",
+    "customItemTypeId": "IEAAAAADPIAAAAAO",
+    "dependencyIds": ["IEAQLCJBIUAB5BFHKMAB5BFI"]
+  }
+}

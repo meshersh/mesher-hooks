@@ -1,0 +1,11 @@
+{
+    "removedParents": [
+        "IEAAABDCI4AB5FLD",
+        "IEAAABDCI4AB5FLE"
+    ],
+    "taskId": "IEAAABDCKQAB5FLC",
+    "webhookId": "IEAAABDCJAAAABAW",
+    "eventAuthorId": "KUAAABKY",
+    "eventType": "TaskParentsRemoved",
+    "lastUpdatedDate": "2024-09-05T07:22:25Z"
+}

@@ -1,0 +1,495 @@
+{
+  "abiVersion": 1,
+  "name": "wrike",
+  "version": "1.0.0",
+  "description": "Wrike tasks, folders, projects, comments, attachments, approvals and time logs created, changed or deleted. Checks a token in the webhook's URL.",
+  "group": "productivity",
+  "category": "project-management",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Wrike",
+    "docs": "https://developers.wrike.com/docs/webhooks",
+    "steps": [
+      {
+        "text": "Create a webhook with Wrike's API, with an access token in `Authorization: bearer`: `POST https://www.wrike.com/api/v4/webhooks` for the account, `/folders/{folderId}/webhooks` for a folder or project, or `/spaces/{spaceId}/webhooks` for a space. Send its parameters as a JSON body: in a form body the `&` of the URL would end it."
+      },
+      {
+        "text": "As `hookUrl`, give this URL with the hook's token added at its end. The token is only as private as this URL: keep it secret.",
+        "copy": "{{url}}&token=",
+        "input": "token"
+      },
+      {
+        "text": "Leave out the `secret` parameter: Wrike would then check the URL for an answer mesher cannot give."
+      },
+      {
+        "text": "As `events`, list the ones to receive, or leave it out for all of them.",
+        "events": [
+          {
+            "name": "TaskCreated",
+            "sends": [
+              "task.created"
+            ]
+          },
+          {
+            "name": "TaskDeleted",
+            "sends": [
+              "task.deleted"
+            ]
+          },
+          {
+            "name": "TaskTitleChanged",
+            "sends": [
+              "task.title_changed"
+            ]
+          },
+          {
+            "name": "TaskImportanceChanged",
+            "sends": [
+              "task.priority_changed"
+            ]
+          },
+          {
+            "name": "TaskStatusChanged",
+            "sends": [
+              "task.status_changed"
+            ]
+          },
+          {
+            "name": "TaskDatesChanged",
+            "sends": [
+              "task.dates_changed"
+            ]
+          },
+          {
+            "name": "TaskParentsAdded",
+            "sends": [
+              "task.parents_added"
+            ]
+          },
+          {
+            "name": "TaskParentsRemoved",
+            "sends": [
+              "task.parents_removed"
+            ]
+          },
+          {
+            "name": "TaskResponsiblesAdded",
+            "sends": [
+              "task.assigned"
+            ]
+          },
+          {
+            "name": "TaskResponsiblesRemoved",
+            "sends": [
+              "task.unassigned"
+            ]
+          },
+          {
+            "name": "TaskSharedsAdded",
+            "sends": [
+              "task.shared"
+            ]
+          },
+          {
+            "name": "TaskSharedsRemoved",
+            "sends": [
+              "task.unshared"
+            ]
+          },
+          {
+            "name": "TaskDescriptionChanged",
+            "sends": [
+              "task.description_changed"
+            ]
+          },
+          {
+            "name": "TaskCustomFieldChanged",
+            "sends": [
+              "task.custom_field_changed"
+            ]
+          },
+          {
+            "name": "AttachmentAdded",
+            "sends": [
+              "attachment.created"
+            ]
+          },
+          {
+            "name": "AttachmentDeleted",
+            "sends": [
+              "attachment.deleted"
+            ]
+          },
+          {
+            "name": "CommentAdded",
+            "sends": [
+              "comment.created"
+            ]
+          },
+          {
+            "name": "CommentDeleted",
+            "sends": [
+              "comment.deleted"
+            ]
+          },
+          {
+            "name": "CreateFromBlueprintCompleted",
+            "sends": [
+              "blueprint.completed"
+            ]
+          },
+          {
+            "name": "TimelogChanged",
+            "sends": [
+              "timelog.changed"
+            ]
+          },
+          {
+            "name": "FolderCreated",
+            "sends": [
+              "folder.created"
+            ]
+          },
+          {
+            "name": "FolderDeleted",
+            "sends": [
+              "folder.deleted"
+            ]
+          },
+          {
+            "name": "FolderTitleChanged",
+            "sends": [
+              "folder.title_changed"
+            ]
+          },
+          {
+            "name": "FolderParentsAdded",
+            "sends": [
+              "folder.parents_added"
+            ]
+          },
+          {
+            "name": "FolderParentsRemoved",
+            "sends": [
+              "folder.parents_removed"
+            ]
+          },
+          {
+            "name": "FolderSharedsAdded",
+            "sends": [
+              "folder.shared"
+            ]
+          },
+          {
+            "name": "FolderSharedsRemoved",
+            "sends": [
+              "folder.unshared"
+            ]
+          },
+          {
+            "name": "FolderDescriptionChanged",
+            "sends": [
+              "folder.description_changed"
+            ]
+          },
+          {
+            "name": "FolderCommentAdded",
+            "sends": [
+              "folder_comment.created"
+            ]
+          },
+          {
+            "name": "FolderCommentDeleted",
+            "sends": [
+              "folder_comment.deleted"
+            ]
+          },
+          {
+            "name": "FolderAttachmentAdded",
+            "sends": [
+              "folder_attachment.created"
+            ]
+          },
+          {
+            "name": "FolderAttachmentDeleted",
+            "sends": [
+              "folder_attachment.deleted"
+            ]
+          },
+          {
+            "name": "FolderCustomFieldChanged",
+            "sends": [
+              "folder.custom_field_changed"
+            ]
+          },
+          {
+            "name": "ProjectDatesChanged",
+            "sends": [
+              "project.dates_changed"
+            ]
+          },
+          {
+            "name": "ProjectOwnersAdded",
+            "sends": [
+              "project.owners_added"
+            ]
+          },
+          {
+            "name": "ProjectOwnersRemoved",
+            "sends": [
+              "project.owners_removed"
+            ]
+          },
+          {
+            "name": "ProjectStatusChanged",
+            "sends": [
+              "project.status_changed"
+            ]
+          },
+          {
+            "name": "TaskApprovalStatusChanged",
+            "sends": [
+              "task.approval_status_changed"
+            ]
+          },
+          {
+            "name": "TaskApprovalDecisionChanged",
+            "sends": [
+              "task.approval_decision_changed"
+            ]
+          },
+          {
+            "name": "TaskApprovalDecisionReset",
+            "sends": [
+              "task.approval_decision_reset"
+            ]
+          },
+          {
+            "name": "FolderApprovalStatusChanged",
+            "sends": [
+              "folder.approval_status_changed"
+            ]
+          },
+          {
+            "name": "FolderApprovalDecisionChanged",
+            "sends": [
+              "folder.approval_decision_changed"
+            ]
+          },
+          {
+            "name": "FolderApprovalDecisionReset",
+            "sends": [
+              "folder.approval_decision_reset"
+            ]
+          },
+          {
+            "name": "WorkItemTypeChanged",
+            "sends": [
+              "work_item.type_changed"
+            ]
+          },
+          {
+            "name": "ImportFromFileCompleted",
+            "sends": [
+              "import.completed"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "For a folder, project or space, add `recursive` as `true` to watch the folders and projects inside it too."
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "token",
+      "label": "Token: the webhook's hookUrl ends with &token= and this token (letters and digits, or URL-encoded). The token is only as private as that URL: anyone with it can post, so keep it secret",
+      "type": "string",
+      "secret": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "task.created",
+      "description": "A task was created (a request form submitted included)"
+    },
+    {
+      "name": "task.deleted",
+      "description": "A task was deleted"
+    },
+    {
+      "name": "task.title_changed",
+      "description": "A task's title changed"
+    },
+    {
+      "name": "task.priority_changed",
+      "description": "A task's importance changed"
+    },
+    {
+      "name": "task.status_changed",
+      "description": "A task's status changed"
+    },
+    {
+      "name": "task.dates_changed",
+      "description": "A task's start or finish date, duration or work on weekends changed"
+    },
+    {
+      "name": "task.parents_added",
+      "description": "A parent folder, project or space was added to a task"
+    },
+    {
+      "name": "task.parents_removed",
+      "description": "A task was removed from a folder, project or space"
+    },
+    {
+      "name": "task.assigned",
+      "description": "Someone was assigned to a task"
+    },
+    {
+      "name": "task.unassigned",
+      "description": "Someone was unassigned from a task"
+    },
+    {
+      "name": "task.shared",
+      "description": "A task was shared"
+    },
+    {
+      "name": "task.unshared",
+      "description": "A task was unshared"
+    },
+    {
+      "name": "task.description_changed",
+      "description": "A task's description changed (sent about 5 minutes later)"
+    },
+    {
+      "name": "task.custom_field_changed",
+      "description": "A custom field of a task changed"
+    },
+    {
+      "name": "attachment.created",
+      "description": "An attachment was added to a task or its comments"
+    },
+    {
+      "name": "attachment.deleted",
+      "description": "An attachment was deleted from a task or its comments"
+    },
+    {
+      "name": "comment.created",
+      "description": "A comment was added to a task"
+    },
+    {
+      "name": "comment.deleted",
+      "description": "A comment on a task was deleted"
+    },
+    {
+      "name": "blueprint.completed",
+      "description": "A task, folder or project was created from a blueprint"
+    },
+    {
+      "name": "timelog.changed",
+      "description": "A time log record was added, updated or removed"
+    },
+    {
+      "name": "folder.created",
+      "description": "A folder, project or space was created"
+    },
+    {
+      "name": "folder.deleted",
+      "description": "A folder, project or space was deleted"
+    },
+    {
+      "name": "folder.title_changed",
+      "description": "A folder's, project's or space's title changed"
+    },
+    {
+      "name": "folder.parents_added",
+      "description": "A folder or project was added to a folder, project or space"
+    },
+    {
+      "name": "folder.parents_removed",
+      "description": "A folder or project was removed from a folder"
+    },
+    {
+      "name": "folder.shared",
+      "description": "A folder, project or space was shared"
+    },
+    {
+      "name": "folder.unshared",
+      "description": "A folder, project or space was unshared"
+    },
+    {
+      "name": "folder.description_changed",
+      "description": "A folder's or project's description changed"
+    },
+    {
+      "name": "folder_comment.created",
+      "description": "A comment was added to a folder or project"
+    },
+    {
+      "name": "folder_comment.deleted",
+      "description": "A comment on a folder or project was deleted"
+    },
+    {
+      "name": "folder_attachment.created",
+      "description": "An attachment was added to a folder or project"
+    },
+    {
+      "name": "folder_attachment.deleted",
+      "description": "An attachment was removed from a folder or project"
+    },
+    {
+      "name": "folder.custom_field_changed",
+      "description": "A custom field of a folder or project changed"
+    },
+    {
+      "name": "project.dates_changed",
+      "description": "A project's start or end date changed"
+    },
+    {
+      "name": "project.owners_added",
+      "description": "An owner was assigned to a project"
+    },
+    {
+      "name": "project.owners_removed",
+      "description": "An owner was unassigned from a project"
+    },
+    {
+      "name": "project.status_changed",
+      "description": "A project's status changed"
+    },
+    {
+      "name": "task.approval_status_changed",
+      "description": "The status of a task's approval changed"
+    },
+    {
+      "name": "task.approval_decision_changed",
+      "description": "Someone gave a decision on a task's approval"
+    },
+    {
+      "name": "task.approval_decision_reset",
+      "description": "An earlier decision on a task's approval was reset"
+    },
+    {
+      "name": "folder.approval_status_changed",
+      "description": "The status of a folder's or project's approval changed"
+    },
+    {
+      "name": "folder.approval_decision_changed",
+      "description": "The decision on a folder's or project's approval changed"
+    },
+    {
+      "name": "folder.approval_decision_reset",
+      "description": "An earlier decision on a folder's or project's approval was reset"
+    },
+    {
+      "name": "work_item.type_changed",
+      "description": "A work item was changed to another type"
+    },
+    {
+      "name": "import.completed",
+      "description": "An import from an Excel or Microsoft Project file was completed"
+    }
+  ]
+}
