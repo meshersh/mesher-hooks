@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "agentrq",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Tasks, messages, workspaces, Pano docs, skills, presets and agent sessions of AgentRQ workspaces. Checks webhook-signature (Standard Webhooks); answers webhook.verification.",
   "group": "ai",
   "category": "agent-orchestration",
@@ -290,7 +290,7 @@
     },
     {
       "name": "task.updated",
-      "description": "A task changed: its status, assignee, body or another field"
+      "description": "A task changed: its status, body, assignee, order, or a reply to it"
     },
     {
       "name": "task.completed",
@@ -298,11 +298,11 @@
     },
     {
       "name": "task.approved",
-      "description": "A person approved a task's request"
+      "description": "A task's request was approved"
     },
     {
       "name": "task.rejected",
-      "description": "A person rejected a task or its request"
+      "description": "A task's request was rejected"
     },
     {
       "name": "task.title_updated",
@@ -310,15 +310,15 @@
     },
     {
       "name": "task.allow_all_commands_toggled",
-      "description": "A task's allow-all-commands switch was turned on or off"
+      "description": "A task's allow-all-commands switch was flipped"
     },
     {
       "name": "task.forked",
-      "description": "A task was forked"
+      "description": "A task was forked into a new one"
     },
     {
       "name": "task.scheduled_run_created",
-      "description": "A scheduled task started a run, a new task"
+      "description": "A scheduled task started a run"
     },
     {
       "name": "task.deleted",
@@ -330,47 +330,47 @@
     },
     {
       "name": "message.updated",
-      "description": "A task's message was edited"
+      "description": "A task's message changed"
     },
     {
       "name": "workspace.updated",
-      "description": "A workspace's settings changed"
+      "description": "The workspace's settings changed"
     },
     {
       "name": "workspace.id_reset",
-      "description": "A workspace's ID was reset"
+      "description": "The workspace's id was reset"
     },
     {
       "name": "workspace.forked",
-      "description": "A workspace was forked"
+      "description": "The workspace was forked"
     },
     {
       "name": "workspace.merged",
-      "description": "A fork was merged into its workspace"
+      "description": "A fork was merged into the workspace"
     },
     {
       "name": "workspace.shared",
-      "description": "A workspace was shared"
+      "description": "The workspace was shared with a team"
     },
     {
       "name": "workspace.deleted",
-      "description": "A workspace was deleted"
+      "description": "The workspace was deleted"
     },
     {
       "name": "workspace.site_shared",
-      "description": "A workspace's site was shared"
+      "description": "A website's tools were shared with the workspace"
     },
     {
       "name": "workspace.site_unshared",
-      "description": "A workspace's site stopped being shared"
+      "description": "A website's tools were unshared"
     },
     {
       "name": "workspace.git_sync_updated",
-      "description": "A workspace's git sync settings changed"
+      "description": "The workspace's Git Sync settings changed"
     },
     {
       "name": "workspace.git_sync_pushed",
-      "description": "A workspace's git sync pushed to its repository"
+      "description": "The workspace's skills and memory were pushed by Git Sync"
     },
     {
       "name": "pano.created",
@@ -390,7 +390,7 @@
     },
     {
       "name": "pano.linked",
-      "description": "A Pano doc was linked"
+      "description": "A Pano doc was linked to a task"
     },
     {
       "name": "pano.deleted",
@@ -398,15 +398,15 @@
     },
     {
       "name": "skill.enabled",
-      "description": "A skill was turned on in a workspace"
+      "description": "A skill was turned on for the workspace"
     },
     {
       "name": "skill.disabled",
-      "description": "A skill was turned off in a workspace"
+      "description": "A skill was turned off for the workspace"
     },
     {
       "name": "preset.created",
-      "description": "A preset was created"
+      "description": "A preset was added"
     },
     {
       "name": "preset.updated",
@@ -414,35 +414,35 @@
     },
     {
       "name": "preset.deleted",
-      "description": "A preset was deleted"
+      "description": "A preset was removed"
     },
     {
       "name": "session.created",
-      "description": "An agent session was created"
+      "description": "An agent was launched on a machine"
     },
     {
       "name": "session.started",
-      "description": "An agent session started"
+      "description": "A launched agent started running"
     },
     {
       "name": "session.resumed",
-      "description": "An agent session resumed"
+      "description": "An agent's session was resumed"
     },
     {
       "name": "session.refused",
-      "description": "An agent session was refused"
+      "description": "A machine refused to start an agent"
     },
     {
       "name": "session.input_requested",
-      "description": "An agent session is waiting for a person's input"
+      "description": "An agent is waiting for input in its terminal"
     },
     {
       "name": "session.killed",
-      "description": "An agent session was killed"
+      "description": "An agent was stopped by hand"
     },
     {
       "name": "session.ended",
-      "description": "An agent session ended"
+      "description": "An agent's session ended"
     },
     {
       "name": "webhook.tested",

@@ -2,6 +2,8 @@
   "type": "webhook.verification",
   "timestamp": "2025-12-31T23:20:00Z",
   "data": {
-    "challenge": "example-challenge-4f1c2a"
+    "challenge": "example-challenge-4f1c2a",
+    "webhookId": "0exampleWh1",
+    "workspaceId": "0exampleWs1"
   }
 }

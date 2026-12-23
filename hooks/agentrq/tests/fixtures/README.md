@@ -1,11 +1,14 @@
 # Fixtures
 
-AgentRQ documents the delivery's envelope, `{"type", "timestamp", "data"}`, with `data` the
-object the event is about as AgentRQ's API returns it
-(<https://agentrq.com/features/webhooks>), and the `webhook.verification` check, whose
-`data.challenge` the endpoint echoes. It shows no whole delivery, so these are written to that
-shape. Every ID, name and text in them is made up: no real AgentRQ workspace, task, person or
-secret.
+Each file is a delivery in the shape AgentRQ's webhook add-on sends: the envelope
+`{"type", "timestamp", "data"}`, with `data` holding `workspaceId`, `actor`, `origin`,
+`resourceId` and the resource under its kind (`task`, `message`, `session`). The shape is read
+from the add-on's source
+([`webhook/internal/controller`](https://github.com/agentrq/agentrq-pro/tree/main/webhook/internal/controller):
+`dispatch.go`, and `webhook.go` and `verify.go` for the webhook's own two events) and the API views
+of [agentrq/agentrq](https://github.com/agentrq/agentrq) (`backend/internal/data/view/api`). These
+are not recorded deliveries: every ID, name and text in them is made up, with no real AgentRQ
+workspace, task, person or secret.
 
 | File | `type` |
 | --- | --- |

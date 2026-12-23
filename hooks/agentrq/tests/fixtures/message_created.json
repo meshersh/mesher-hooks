@@ -2,11 +2,18 @@
   "type": "message.created",
   "timestamp": "2025-12-31T23:59:30Z",
   "data": {
-    "id": "0exampleMs1",
-    "taskId": "0exampleTk1",
-    "workspaceId": "0exampleWs1",
-    "sender": "agent",
-    "text": "The PR is open and CI is green.",
-    "createdAt": "2025-12-31T23:59:30Z"
+    "actor": "agent",
+    "origin": "mcp",
+    "resourceId": "0exampleMs1",
+    "message": {
+      "id": "0exampleMs1",
+      "createdAt": "2025-12-31T23:59:30Z",
+      "taskId": "0exampleTk1",
+      "userId": "0exampleUs1",
+      "sender": "agent",
+      "text": "The PR is open and CI is green.",
+      "agent": "claude-code"
+    },
+    "workspaceId": "0exampleWs1"
   }
 }
