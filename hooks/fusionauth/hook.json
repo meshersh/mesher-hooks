@@ -1,0 +1,708 @@
+{
+  "abiVersion": 1,
+  "name": "fusionauth",
+  "version": "1.0.0",
+  "description": "Users, logins, two-factor, passwords, registrations, groups, entities and tokens of a FusionAuth instance. Checks X-FusionAuth-Signature-JWT.",
+  "group": "software",
+  "category": "security",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "FusionAuth",
+    "docs": "https://fusionauth.io/docs/events/webhooks/signing",
+    "steps": [
+      {
+        "text": "In **Settings** → **Key Master**, import an HMAC secret with a long random value, or generate one. Paste the same value here. RSA, EC and EdDSA keys do not work: the hook cannot fetch their public keys.",
+        "input": "secret"
+      },
+      {
+        "text": "In **Settings** → **Webhooks**, add a webhook with the hook URL.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "In its **Security** tab, turn on **Sign events** and choose that key as the **Signing key**."
+      },
+      {
+        "text": "In its events, enable the users' events to send.",
+        "events": [
+          {
+            "name": "user.create",
+            "sends": [
+              "user.create"
+            ]
+          },
+          {
+            "name": "user.create.complete",
+            "sends": [
+              "user.create.complete"
+            ]
+          },
+          {
+            "name": "user.update",
+            "sends": [
+              "user.update"
+            ]
+          },
+          {
+            "name": "user.update.complete",
+            "sends": [
+              "user.update.complete"
+            ]
+          },
+          {
+            "name": "user.delete",
+            "sends": [
+              "user.delete"
+            ]
+          },
+          {
+            "name": "user.delete.complete",
+            "sends": [
+              "user.delete.complete"
+            ]
+          },
+          {
+            "name": "user.bulk.create",
+            "sends": [
+              "user.bulk.create"
+            ]
+          },
+          {
+            "name": "user.deactivate",
+            "sends": [
+              "user.deactivate"
+            ]
+          },
+          {
+            "name": "user.reactivate",
+            "sends": [
+              "user.reactivate"
+            ]
+          },
+          {
+            "name": "user.action",
+            "sends": [
+              "user.action"
+            ]
+          },
+          {
+            "name": "user.login.success",
+            "sends": [
+              "user.login.success"
+            ]
+          },
+          {
+            "name": "user.login.failed",
+            "sends": [
+              "user.login.failed"
+            ]
+          },
+          {
+            "name": "user.login.new-device",
+            "sends": [
+              "user.login.new-device"
+            ]
+          },
+          {
+            "name": "user.login.suspicious",
+            "sends": [
+              "user.login.suspicious"
+            ]
+          },
+          {
+            "name": "user.loginId.duplicate.create",
+            "sends": [
+              "user.login_id.duplicate"
+            ]
+          },
+          {
+            "name": "user.loginId.duplicate.update",
+            "sends": [
+              "user.login_id.duplicate"
+            ]
+          },
+          {
+            "name": "user.two-factor.challenge",
+            "sends": [
+              "user.two-factor.challenge"
+            ]
+          },
+          {
+            "name": "user.two-factor.success",
+            "sends": [
+              "user.two-factor.success"
+            ]
+          },
+          {
+            "name": "user.two-factor.failed-attempt",
+            "sends": [
+              "user.two-factor.failed-attempt"
+            ]
+          },
+          {
+            "name": "user.two-factor.method.add",
+            "sends": [
+              "user.two-factor.method.add"
+            ]
+          },
+          {
+            "name": "user.two-factor.method.remove",
+            "sends": [
+              "user.two-factor.method.remove"
+            ]
+          },
+          {
+            "name": "user.password.breach",
+            "sends": [
+              "user.password.breach"
+            ]
+          },
+          {
+            "name": "user.password.reset.send",
+            "sends": [
+              "user.password.reset.send"
+            ]
+          },
+          {
+            "name": "user.password.reset.start",
+            "sends": [
+              "user.password.reset.start"
+            ]
+          },
+          {
+            "name": "user.password.reset.success",
+            "sends": [
+              "user.password.reset.success"
+            ]
+          },
+          {
+            "name": "user.password.update",
+            "sends": [
+              "user.password.update"
+            ]
+          },
+          {
+            "name": "user.email.update",
+            "sends": [
+              "user.email.update"
+            ]
+          },
+          {
+            "name": "user.email.verified",
+            "sends": [
+              "user.email.verified"
+            ]
+          },
+          {
+            "name": "user.identity.update",
+            "sends": [
+              "user.identity.update"
+            ]
+          },
+          {
+            "name": "user.identity.verified",
+            "sends": [
+              "user.identity.verified"
+            ]
+          },
+          {
+            "name": "user.identity-provider.link",
+            "sends": [
+              "user.identity-provider.changed"
+            ]
+          },
+          {
+            "name": "user.identity-provider.unlink",
+            "sends": [
+              "user.identity-provider.changed"
+            ]
+          },
+          {
+            "name": "user.registration.create",
+            "sends": [
+              "user.registration.create"
+            ]
+          },
+          {
+            "name": "user.registration.create.complete",
+            "sends": [
+              "user.registration.create.complete"
+            ]
+          },
+          {
+            "name": "user.registration.update",
+            "sends": [
+              "user.registration.update"
+            ]
+          },
+          {
+            "name": "user.registration.update.complete",
+            "sends": [
+              "user.registration.update.complete"
+            ]
+          },
+          {
+            "name": "user.registration.delete",
+            "sends": [
+              "user.registration.delete"
+            ]
+          },
+          {
+            "name": "user.registration.delete.complete",
+            "sends": [
+              "user.registration.delete.complete"
+            ]
+          },
+          {
+            "name": "user.registration.verified",
+            "sends": [
+              "user.registration.verified"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "And those of groups, entities, tokens and the system.",
+        "events": [
+          {
+            "name": "group.create",
+            "sends": [
+              "group.create"
+            ]
+          },
+          {
+            "name": "group.create.complete",
+            "sends": [
+              "group.create.complete"
+            ]
+          },
+          {
+            "name": "group.update",
+            "sends": [
+              "group.update"
+            ]
+          },
+          {
+            "name": "group.update.complete",
+            "sends": [
+              "group.update.complete"
+            ]
+          },
+          {
+            "name": "group.delete",
+            "sends": [
+              "group.delete"
+            ]
+          },
+          {
+            "name": "group.delete.complete",
+            "sends": [
+              "group.delete.complete"
+            ]
+          },
+          {
+            "name": "group.member.add",
+            "sends": [
+              "group.member.add"
+            ]
+          },
+          {
+            "name": "group.member.add.complete",
+            "sends": [
+              "group.member.add.complete"
+            ]
+          },
+          {
+            "name": "group.member.update",
+            "sends": [
+              "group.member.update"
+            ]
+          },
+          {
+            "name": "group.member.update.complete",
+            "sends": [
+              "group.member.update.complete"
+            ]
+          },
+          {
+            "name": "group.member.remove",
+            "sends": [
+              "group.member.remove"
+            ]
+          },
+          {
+            "name": "group.member.remove.complete",
+            "sends": [
+              "group.member.remove.complete"
+            ]
+          },
+          {
+            "name": "entity.create",
+            "sends": [
+              "entity.create"
+            ]
+          },
+          {
+            "name": "entity.create.complete",
+            "sends": [
+              "entity.create.complete"
+            ]
+          },
+          {
+            "name": "entity.update",
+            "sends": [
+              "entity.update"
+            ]
+          },
+          {
+            "name": "entity.update.complete",
+            "sends": [
+              "entity.update.complete"
+            ]
+          },
+          {
+            "name": "entity.delete",
+            "sends": [
+              "entity.delete"
+            ]
+          },
+          {
+            "name": "entity.delete.complete",
+            "sends": [
+              "entity.delete.complete"
+            ]
+          },
+          {
+            "name": "jwt.refresh",
+            "sends": [
+              "jwt.refresh"
+            ]
+          },
+          {
+            "name": "jwt.refresh-token.revoke",
+            "sends": [
+              "jwt.refresh-token.revoke"
+            ]
+          },
+          {
+            "name": "jwt.public-key.update",
+            "sends": [
+              "jwt.public-key.update"
+            ]
+          },
+          {
+            "name": "token.exchange",
+            "sends": [
+              "token.exchange"
+            ]
+          },
+          {
+            "name": "token.exchange.complete",
+            "sends": [
+              "token.exchange.complete"
+            ]
+          },
+          {
+            "name": "cimd.registration.success",
+            "sends": [
+              "cimd.registration"
+            ]
+          },
+          {
+            "name": "cimd.registration.failed",
+            "sends": [
+              "cimd.registration"
+            ]
+          },
+          {
+            "name": "audit-log.create",
+            "sends": [
+              "audit-log.create"
+            ]
+          },
+          {
+            "name": "event-log.create",
+            "sends": [
+              "event-log.create"
+            ]
+          },
+          {
+            "name": "kickstart.success",
+            "sends": [
+              "kickstart.success"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "In **Tenants** → your tenant → **Webhooks**, select the webhook and enable the same events. Leave their transaction setting at **No Webhooks are required to succeed**, so that a sign-in never waits for mesher."
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "secret",
+      "label": "Secret of the HMAC key (Key Master) the FusionAuth webhook signs its events with",
+      "type": "string",
+      "secret": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "user.create",
+      "description": "A user is being created: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "user.create.complete",
+      "description": "A user was created"
+    },
+    {
+      "name": "user.update",
+      "description": "A user is being updated: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "user.update.complete",
+      "description": "A user was updated"
+    },
+    {
+      "name": "user.delete",
+      "description": "A user is being deleted: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "user.delete.complete",
+      "description": "A user was deleted"
+    },
+    {
+      "name": "user.bulk.create",
+      "description": "Users were imported in bulk"
+    },
+    {
+      "name": "user.deactivate",
+      "description": "A user was deactivated"
+    },
+    {
+      "name": "user.reactivate",
+      "description": "A user was reactivated"
+    },
+    {
+      "name": "user.action",
+      "description": "A moderator took an action on a user, or it changed or ended"
+    },
+    {
+      "name": "user.login.success",
+      "description": "A user signed in"
+    },
+    {
+      "name": "user.login.failed",
+      "description": "A user failed to sign in: wrong credentials"
+    },
+    {
+      "name": "user.login.new-device",
+      "description": "A user signed in from a new device"
+    },
+    {
+      "name": "user.login.suspicious",
+      "description": "A user signed in, and FusionAuth finds it suspicious"
+    },
+    {
+      "name": "user.login_id.duplicate",
+      "description": "A user was given an email address, phone number or username already in use"
+    },
+    {
+      "name": "user.two-factor.challenge",
+      "description": "A user was asked for a two-factor code"
+    },
+    {
+      "name": "user.two-factor.success",
+      "description": "A user gave a right two-factor code"
+    },
+    {
+      "name": "user.two-factor.failed-attempt",
+      "description": "A user gave a wrong two-factor code"
+    },
+    {
+      "name": "user.two-factor.method.add",
+      "description": "A user added a two-factor method"
+    },
+    {
+      "name": "user.two-factor.method.remove",
+      "description": "A user removed a two-factor method"
+    },
+    {
+      "name": "user.password.breach",
+      "description": "A user's password was found in a breach"
+    },
+    {
+      "name": "user.password.reset.send",
+      "description": "A user was sent a password reset"
+    },
+    {
+      "name": "user.password.reset.start",
+      "description": "A user started to reset their password"
+    },
+    {
+      "name": "user.password.reset.success",
+      "description": "A user reset their password"
+    },
+    {
+      "name": "user.password.update",
+      "description": "A user's password was changed"
+    },
+    {
+      "name": "user.email.update",
+      "description": "A user's email address was changed"
+    },
+    {
+      "name": "user.email.verified",
+      "description": "A user verified their email address"
+    },
+    {
+      "name": "user.identity.update",
+      "description": "A user's phone number was added, changed or removed"
+    },
+    {
+      "name": "user.identity.verified",
+      "description": "A user's email address or phone number was verified"
+    },
+    {
+      "name": "user.identity-provider.changed",
+      "description": "A user was linked to an identity provider, or unlinked from it"
+    },
+    {
+      "name": "user.registration.create",
+      "description": "A user's registration for an application is being created: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "user.registration.create.complete",
+      "description": "A user's registration for an application was created"
+    },
+    {
+      "name": "user.registration.update",
+      "description": "A user's registration for an application is being updated: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "user.registration.update.complete",
+      "description": "A user's registration for an application was updated"
+    },
+    {
+      "name": "user.registration.delete",
+      "description": "A user's registration for an application is being deleted: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "user.registration.delete.complete",
+      "description": "A user's registration for an application was deleted"
+    },
+    {
+      "name": "user.registration.verified",
+      "description": "A user verified their registration"
+    },
+    {
+      "name": "group.create",
+      "description": "A group is being created: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "group.create.complete",
+      "description": "A group was created"
+    },
+    {
+      "name": "group.update",
+      "description": "A group is being updated: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "group.update.complete",
+      "description": "A group was updated"
+    },
+    {
+      "name": "group.delete",
+      "description": "A group is being deleted: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "group.delete.complete",
+      "description": "A group was deleted"
+    },
+    {
+      "name": "group.member.add",
+      "description": "Users are being added to a group: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "group.member.add.complete",
+      "description": "Users were added to a group"
+    },
+    {
+      "name": "group.member.update",
+      "description": "A group's members are being changed: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "group.member.update.complete",
+      "description": "A group's members were changed"
+    },
+    {
+      "name": "group.member.remove",
+      "description": "Users are being removed from a group: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "group.member.remove.complete",
+      "description": "Users were removed from a group"
+    },
+    {
+      "name": "entity.create",
+      "description": "An entity is being created: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "entity.create.complete",
+      "description": "An entity was created"
+    },
+    {
+      "name": "entity.update",
+      "description": "An entity is being updated: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "entity.update.complete",
+      "description": "An entity was updated"
+    },
+    {
+      "name": "entity.delete",
+      "description": "An entity is being deleted: FusionAuth has not saved it yet"
+    },
+    {
+      "name": "entity.delete.complete",
+      "description": "An entity was deleted"
+    },
+    {
+      "name": "jwt.refresh",
+      "description": "A refresh token was exchanged for an access token (the payload holds both)"
+    },
+    {
+      "name": "jwt.refresh-token.revoke",
+      "description": "One or more refresh tokens were revoked"
+    },
+    {
+      "name": "jwt.public-key.update",
+      "description": "The public keys that check tokens may have changed"
+    },
+    {
+      "name": "token.exchange",
+      "description": "A token exchange was attempted: FusionAuth has not answered it yet"
+    },
+    {
+      "name": "token.exchange.complete",
+      "description": "A token exchange attempt was recorded, successful or not"
+    },
+    {
+      "name": "cimd.registration",
+      "description": "A client was registered from its metadata document (CIMD), or could not be"
+    },
+    {
+      "name": "audit-log.create",
+      "description": "An audit log entry was written"
+    },
+    {
+      "name": "event-log.create",
+      "description": "An event log entry was written, such as an error"
+    },
+    {
+      "name": "kickstart.success",
+      "description": "Kickstart completed"
+    }
+  ]
+}

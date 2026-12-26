@@ -1,0 +1,58 @@
+{
+  "now": "2026-01-01T00:00:00Z",
+  "inputs": {
+    "secret": "whsec_ZXhhbXBsZSBrZXksIG5vdCBhIHNlY3JldA=="
+  },
+  "requests": [
+    {
+      "file": "user.created.json",
+      "event": "user.created",
+      "headers": {
+        "Content-Type": "application/json",
+        "svix-id": "msg_example1",
+        "svix-timestamp": "1767225600",
+        "svix-signature": "v1,alP5PiyUakJlqr+ARK/9kB8n/aDL+hKwsT9Lvqo/iog="
+      }
+    },
+    {
+      "file": "user.new_device.json",
+      "event": "user.new_device",
+      "headers": {
+        "Content-Type": "application/json",
+        "svix-id": "msg_example2",
+        "svix-timestamp": "1767225600",
+        "svix-signature": "v1,GYMQrd/MFn+/LKo1EPtmGOb7B65gT8sZwKH1xoH3GZg="
+      }
+    },
+    {
+      "file": "member.updated.json",
+      "event": "member.updated",
+      "headers": {
+        "Content-Type": "application/json",
+        "svix-id": "msg_example3",
+        "svix-timestamp": "1767225600",
+        "svix-signature": "v1,mGGh9S3eynLUlFBP0Ku45P7EtkmHRGfYdRb2ipJv1ao="
+      }
+    },
+    {
+      "file": "member.impersonated.json",
+      "event": "member.impersonated",
+      "headers": {
+        "Content-Type": "application/json",
+        "svix-id": "msg_example4",
+        "svix-timestamp": "1767225600",
+        "svix-signature": "v1,Q2kX4nGFlapc0ktC+zlIXjAFcxrvebRKRCrdJEV280k="
+      }
+    },
+    {
+      "file": "scim_group.member_added.json",
+      "event": "scim_group.member_added",
+      "headers": {
+        "Content-Type": "application/json",
+        "svix-id": "msg_example5",
+        "svix-timestamp": "1767225600",
+        "svix-signature": "v1,FBtwLoI6F+cT3VDO4COv6s9hFlSwzpkd21F0E1WkLaY="
+      }
+    }
+  ]
+}

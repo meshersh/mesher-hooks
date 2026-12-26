@@ -1,0 +1,48 @@
+{
+  "now": "2026-01-01T00:00:00Z",
+  "inputs": {
+    "secret": "example-fusionauth-key"
+  },
+  "requests": [
+    {
+      "file": "user.create.complete.json",
+      "event": "user.create.complete",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-FusionAuth-Signature-JWT": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImV4YW1wbGUifQ.eyJyZXF1ZXN0X2JvZHlfc2hhMjU2IjoibzRyZmR4ZllnRW0wQnQvR3E2V1lidkRiQUlGYW9kUkp4SGtEMUkxQzZFYz0ifQ.kaR8CkMkwIRN8a-EL2AhGMiCEnarXVtd6SaE0M5IHdg"
+      }
+    },
+    {
+      "file": "user.login.failed.json",
+      "event": "user.login.failed",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-FusionAuth-Signature-JWT": "eyJhbGciOiJIUzM4NCIsInR5cCI6IkpXVCIsImtpZCI6ImV4YW1wbGUifQ.eyJyZXF1ZXN0X2JvZHlfc2hhMjU2IjoiM3pXb2phcXdZbUJEY2RNLzdMTzJMRXBXOHZFR0p3RTJYMFVSQ1NJS045TT0ifQ.spbTKunIXgqo6AhOwXaWRXr4X59uJVdIite7dm3Fe43lTfhERiqCW2p2zIhFbGkL"
+      }
+    },
+    {
+      "file": "user.password.breach.json",
+      "event": "user.password.breach",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-FusionAuth-Signature-JWT": "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCIsImtpZCI6ImV4YW1wbGUifQ.eyJyZXF1ZXN0X2JvZHlfc2hhMjU2IjoiNVVHNytYNVRnZVVkSS9aNzBZNlFTNHZYSUZZa3NTbkYzK0dxMGdtM3NJND0ifQ.nFc7wj3KpzQO8y-WwY2VSTB7YAz-vis9DzH7c7kUgmmW-9zIuHniulP-Br2Ms2FtHHj2O1W1lLvu4VAJfEAGdg"
+      }
+    },
+    {
+      "file": "user.login_id.duplicate.json",
+      "event": "user.login_id.duplicate",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-FusionAuth-Signature-JWT": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImV4YW1wbGUifQ.eyJyZXF1ZXN0X2JvZHlfc2hhMjU2IjoidWF4M0w0ZS9EUnZzTG5XbHVrbXl6c0xXUzJrQ3kyZE1pRnJUNkE1L2VBMD0ifQ.N_BtVwEF0wMM1pUuI1j53NfnERDE4sxOCB1JeIag1O8"
+      }
+    },
+    {
+      "file": "user.two-factor.method.remove.json",
+      "event": "user.two-factor.method.remove",
+      "headers": {
+        "Content-Type": "application/json",
+        "X-FusionAuth-Signature-JWT": "eyJhbGciOiJIUzM4NCIsInR5cCI6IkpXVCIsImtpZCI6ImV4YW1wbGUifQ.eyJyZXF1ZXN0X2JvZHlfc2hhMjU2IjoianVrL0tpaVRxay9vVE5wTU03N2xDRnQwL2UzQmZWcC9tS0ZHWTZhaTdkMD0ifQ.jcbKriwqZ1wy_At2s3uq7sssrd8LMRlXLxgJY8piLDDBl0KHEBGDNaNif9l-8qpg"
+      }
+    }
+  ]
+}
