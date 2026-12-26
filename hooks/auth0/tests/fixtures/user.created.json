@@ -1,0 +1,36 @@
+{
+  "id": "evt_example1",
+  "source": "urn:auth0:example:users",
+  "specversion": "1.0",
+  "type": "user.created",
+  "time": "2025-01-29T14:36:25.794Z",
+  "dataschema": "https://example.auth0.com/api/v2/schemas/user.created",
+  "data": {
+    "object": {
+      "user_id": "auth0|example1",
+      "email": "jane@example.com",
+      "email_verified": false,
+      "family_name": "Doe",
+      "given_name": "Jane",
+      "name": "Jane Doe",
+      "nickname": "jane",
+      "user_metadata": {
+        "hobby": "chess"
+      },
+      "app_metadata": {
+        "external_user_id": "example-1"
+      },
+      "identities": [
+        {
+          "connection": "Username-Password-Authentication",
+          "user_id": "example1",
+          "provider": "auth0",
+          "isSocial": false
+        }
+      ],
+      "created_at": "2025-01-29T14:36:25.794Z",
+      "updated_at": "2025-01-29T14:36:25.794Z",
+      "picture": "https://example.com/jane.png"
+    }
+  }
+}
