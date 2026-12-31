@@ -1,0 +1,43 @@
+{
+  "data": {
+    "object": "organization_membership",
+    "id": "orgmem_example1",
+    "role": "org:member",
+    "permissions": [],
+    "public_metadata": {},
+    "created_at": 1654012591835,
+    "updated_at": 1654012591835,
+    "organization": {
+      "object": "organization",
+      "id": "org_example1",
+      "name": "Example Inc.",
+      "slug": "example-inc",
+      "image_url": "https://img.clerk.com/xxxxxx",
+      "has_image": false,
+      "max_allowed_memberships": 5,
+      "admin_delete_enabled": true,
+      "public_metadata": {},
+      "created_by": "user_29w83sxmDNGwOuEthce5gg56FcC",
+      "created_at": 1654012591514,
+      "updated_at": 1654012591514
+    },
+    "public_user_data": {
+      "identifier": "example@example.org",
+      "first_name": "Example",
+      "last_name": "Example",
+      "image_url": "https://img.clerk.com/xxxxxx",
+      "has_image": false,
+      "user_id": "user_29w83sxmDNGwOuEthce5gg56FcC"
+    }
+  },
+  "event_attributes": {
+    "http_request": {
+      "client_ip": "192.0.2.1",
+      "user_agent": "Example/1.0"
+    }
+  },
+  "instance_id": "ins_123",
+  "object": "event",
+  "timestamp": 1654012591835,
+  "type": "organizationMembership.created"
+}

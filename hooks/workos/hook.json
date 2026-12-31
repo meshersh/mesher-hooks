@@ -1,0 +1,1060 @@
+{
+  "abiVersion": 1,
+  "name": "workos",
+  "version": "1.0.0",
+  "description": "Sign-ins, users, sessions, invitations, organizations, SSO connections, directory sync, API keys and roles of a WorkOS environment. Checks WorkOS-Signature.",
+  "group": "software",
+  "category": "security",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "WorkOS",
+    "docs": "https://workos.com/docs/events/data-syncing/webhooks",
+    "steps": [
+      {
+        "text": "In the WorkOS Dashboard, open **Webhooks** and create an endpoint with the hook URL.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "Choose the events to send: those of signing in, users, sessions and invitations.",
+        "events": [
+          {
+            "name": "authentication.email_verification_succeeded",
+            "sends": [
+              "authentication.succeeded"
+            ]
+          },
+          {
+            "name": "authentication.magic_auth_succeeded",
+            "sends": [
+              "authentication.succeeded"
+            ]
+          },
+          {
+            "name": "authentication.mfa_succeeded",
+            "sends": [
+              "authentication.succeeded"
+            ]
+          },
+          {
+            "name": "authentication.oauth_succeeded",
+            "sends": [
+              "authentication.succeeded"
+            ]
+          },
+          {
+            "name": "authentication.passkey_succeeded",
+            "sends": [
+              "authentication.succeeded"
+            ]
+          },
+          {
+            "name": "authentication.password_succeeded",
+            "sends": [
+              "authentication.succeeded"
+            ]
+          },
+          {
+            "name": "authentication.sso_succeeded",
+            "sends": [
+              "authentication.succeeded"
+            ]
+          },
+          {
+            "name": "authentication.email_verification_failed",
+            "sends": [
+              "authentication.failed"
+            ]
+          },
+          {
+            "name": "authentication.magic_auth_failed",
+            "sends": [
+              "authentication.failed"
+            ]
+          },
+          {
+            "name": "authentication.mfa_failed",
+            "sends": [
+              "authentication.failed"
+            ]
+          },
+          {
+            "name": "authentication.oauth_failed",
+            "sends": [
+              "authentication.failed"
+            ]
+          },
+          {
+            "name": "authentication.passkey_failed",
+            "sends": [
+              "authentication.failed"
+            ]
+          },
+          {
+            "name": "authentication.password_failed",
+            "sends": [
+              "authentication.failed"
+            ]
+          },
+          {
+            "name": "authentication.sso_failed",
+            "sends": [
+              "authentication.failed"
+            ]
+          },
+          {
+            "name": "authentication.sso_started",
+            "sends": [
+              "authentication.sso_started"
+            ]
+          },
+          {
+            "name": "authentication.radar_risk_detected",
+            "sends": [
+              "authentication.radar_risk_detected"
+            ]
+          },
+          {
+            "name": "radar.challenge_created",
+            "sends": [
+              "radar.challenge_created"
+            ]
+          },
+          {
+            "name": "authentication_factor.created",
+            "sends": [
+              "authentication_factor.created"
+            ]
+          },
+          {
+            "name": "authentication_factor.verified",
+            "sends": [
+              "authentication_factor.verified"
+            ]
+          },
+          {
+            "name": "authentication_factor.deleted",
+            "sends": [
+              "authentication_factor.deleted"
+            ]
+          },
+          {
+            "name": "email_verification.created",
+            "sends": [
+              "email_verification.created"
+            ]
+          },
+          {
+            "name": "magic_auth.created",
+            "sends": [
+              "magic_auth.created"
+            ]
+          },
+          {
+            "name": "password_reset.created",
+            "sends": [
+              "password_reset.created"
+            ]
+          },
+          {
+            "name": "password_reset.succeeded",
+            "sends": [
+              "password_reset.succeeded"
+            ]
+          },
+          {
+            "name": "session.created",
+            "sends": [
+              "session.created"
+            ]
+          },
+          {
+            "name": "session.revoked",
+            "sends": [
+              "session.revoked"
+            ]
+          },
+          {
+            "name": "user.created",
+            "sends": [
+              "user.created"
+            ]
+          },
+          {
+            "name": "user.updated",
+            "sends": [
+              "user.updated"
+            ]
+          },
+          {
+            "name": "user.deleted",
+            "sends": [
+              "user.deleted"
+            ]
+          },
+          {
+            "name": "invitation.created",
+            "sends": [
+              "invitation.created"
+            ]
+          },
+          {
+            "name": "invitation.accepted",
+            "sends": [
+              "invitation.accepted"
+            ]
+          },
+          {
+            "name": "invitation.resent",
+            "sends": [
+              "invitation.resent"
+            ]
+          },
+          {
+            "name": "invitation.revoked",
+            "sends": [
+              "invitation.revoked"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Those of organizations, SSO connections, directories, API keys, groups, roles and permissions.",
+        "events": [
+          {
+            "name": "organization.created",
+            "sends": [
+              "organization.created"
+            ]
+          },
+          {
+            "name": "organization.updated",
+            "sends": [
+              "organization.updated"
+            ]
+          },
+          {
+            "name": "organization.deleted",
+            "sends": [
+              "organization.deleted"
+            ]
+          },
+          {
+            "name": "organization_domain.created",
+            "sends": [
+              "organization_domain.created"
+            ]
+          },
+          {
+            "name": "organization_domain.updated",
+            "sends": [
+              "organization_domain.updated"
+            ]
+          },
+          {
+            "name": "organization_domain.deleted",
+            "sends": [
+              "organization_domain.deleted"
+            ]
+          },
+          {
+            "name": "organization_domain.verified",
+            "sends": [
+              "organization_domain.verified"
+            ]
+          },
+          {
+            "name": "organization_domain.verification_failed",
+            "sends": [
+              "organization_domain.verification_failed"
+            ]
+          },
+          {
+            "name": "organization_membership.created",
+            "sends": [
+              "organization_membership.created"
+            ]
+          },
+          {
+            "name": "organization_membership.updated",
+            "sends": [
+              "organization_membership.updated"
+            ]
+          },
+          {
+            "name": "organization_membership.deleted",
+            "sends": [
+              "organization_membership.deleted"
+            ]
+          },
+          {
+            "name": "connection.activated",
+            "sends": [
+              "connection.activated"
+            ]
+          },
+          {
+            "name": "connection.deactivated",
+            "sends": [
+              "connection.deactivated"
+            ]
+          },
+          {
+            "name": "connection.deleted",
+            "sends": [
+              "connection.deleted"
+            ]
+          },
+          {
+            "name": "connection.saml_certificate_renewal_required",
+            "sends": [
+              "connection.saml_certificate_renewal_required"
+            ]
+          },
+          {
+            "name": "connection.saml_certificate_renewed",
+            "sends": [
+              "connection.saml_certificate_changed"
+            ]
+          },
+          {
+            "name": "connection.saml_certificate_replaced",
+            "sends": [
+              "connection.saml_certificate_changed"
+            ]
+          },
+          {
+            "name": "connection.saml_certificate_retired",
+            "sends": [
+              "connection.saml_certificate_changed"
+            ]
+          },
+          {
+            "name": "dsync.activated",
+            "sends": [
+              "dsync.activated"
+            ]
+          },
+          {
+            "name": "dsync.deleted",
+            "sends": [
+              "dsync.deleted"
+            ]
+          },
+          {
+            "name": "dsync.user.created",
+            "sends": [
+              "dsync.user.created"
+            ]
+          },
+          {
+            "name": "dsync.user.updated",
+            "sends": [
+              "dsync.user.updated"
+            ]
+          },
+          {
+            "name": "dsync.user.deleted",
+            "sends": [
+              "dsync.user.deleted"
+            ]
+          },
+          {
+            "name": "dsync.group.created",
+            "sends": [
+              "dsync.group.created"
+            ]
+          },
+          {
+            "name": "dsync.group.updated",
+            "sends": [
+              "dsync.group.updated"
+            ]
+          },
+          {
+            "name": "dsync.group.deleted",
+            "sends": [
+              "dsync.group.deleted"
+            ]
+          },
+          {
+            "name": "dsync.group.user_added",
+            "sends": [
+              "dsync.group.user_added"
+            ]
+          },
+          {
+            "name": "dsync.group.user_removed",
+            "sends": [
+              "dsync.group.user_removed"
+            ]
+          },
+          {
+            "name": "dsync.token.created",
+            "sends": [
+              "dsync.token_changed"
+            ]
+          },
+          {
+            "name": "dsync.token.revoked",
+            "sends": [
+              "dsync.token_changed"
+            ]
+          },
+          {
+            "name": "api_key.created",
+            "sends": [
+              "api_key.created"
+            ]
+          },
+          {
+            "name": "api_key.updated",
+            "sends": [
+              "api_key.updated"
+            ]
+          },
+          {
+            "name": "api_key.revoked",
+            "sends": [
+              "api_key.revoked"
+            ]
+          },
+          {
+            "name": "group.created",
+            "sends": [
+              "group.changed"
+            ]
+          },
+          {
+            "name": "group.updated",
+            "sends": [
+              "group.changed"
+            ]
+          },
+          {
+            "name": "group.deleted",
+            "sends": [
+              "group.changed"
+            ]
+          },
+          {
+            "name": "group.member_added",
+            "sends": [
+              "group.changed"
+            ]
+          },
+          {
+            "name": "group.member_removed",
+            "sends": [
+              "group.changed"
+            ]
+          },
+          {
+            "name": "role.created",
+            "sends": [
+              "role.changed"
+            ]
+          },
+          {
+            "name": "role.updated",
+            "sends": [
+              "role.changed"
+            ]
+          },
+          {
+            "name": "role.deleted",
+            "sends": [
+              "role.changed"
+            ]
+          },
+          {
+            "name": "organization_role.created",
+            "sends": [
+              "organization_role.changed"
+            ]
+          },
+          {
+            "name": "organization_role.updated",
+            "sends": [
+              "organization_role.changed"
+            ]
+          },
+          {
+            "name": "organization_role.deleted",
+            "sends": [
+              "organization_role.changed"
+            ]
+          },
+          {
+            "name": "permission.created",
+            "sends": [
+              "permission.changed"
+            ]
+          },
+          {
+            "name": "permission.updated",
+            "sends": [
+              "permission.changed"
+            ]
+          },
+          {
+            "name": "permission.deleted",
+            "sends": [
+              "permission.changed"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "And those of agents, applications, feature flags, issuer trusts, Pipes and Vault. Choose **feature_flags**, not the deprecated **flag**, and one of the two **pipes** families: with both, one change sends two events.",
+        "events": [
+          {
+            "name": "pipes.account_connection.reauthorization_needed",
+            "sends": [
+              "pipes.reauthorization_needed"
+            ]
+          },
+          {
+            "name": "pipes.connected_account.reauthorization_needed",
+            "sends": [
+              "pipes.reauthorization_needed"
+            ]
+          },
+          {
+            "name": "pipes.account_connection.connected",
+            "sends": [
+              "pipes.activity"
+            ]
+          },
+          {
+            "name": "pipes.account_connection.add_failed",
+            "sends": [
+              "pipes.activity"
+            ]
+          },
+          {
+            "name": "pipes.account_connection.connection_failed",
+            "sends": [
+              "pipes.activity"
+            ]
+          },
+          {
+            "name": "pipes.account_connection.disconnected",
+            "sends": [
+              "pipes.activity"
+            ]
+          },
+          {
+            "name": "pipes.connected_account.connected",
+            "sends": [
+              "pipes.activity"
+            ]
+          },
+          {
+            "name": "pipes.connected_account.connection_failed",
+            "sends": [
+              "pipes.activity"
+            ]
+          },
+          {
+            "name": "pipes.connected_account.disconnected",
+            "sends": [
+              "pipes.activity"
+            ]
+          },
+          {
+            "name": "agent.identity.deleted",
+            "sends": [
+              "agent.activity"
+            ]
+          },
+          {
+            "name": "agent.identity.merged",
+            "sends": [
+              "agent.activity"
+            ]
+          },
+          {
+            "name": "agent.registration.claim.attempt.created",
+            "sends": [
+              "agent.activity"
+            ]
+          },
+          {
+            "name": "agent.registration.claim.completed",
+            "sends": [
+              "agent.activity"
+            ]
+          },
+          {
+            "name": "agent.registration.created",
+            "sends": [
+              "agent.activity"
+            ]
+          },
+          {
+            "name": "agent.registration.credential.issued",
+            "sends": [
+              "agent.activity"
+            ]
+          },
+          {
+            "name": "agent.registration.deleted",
+            "sends": [
+              "agent.activity"
+            ]
+          },
+          {
+            "name": "agent.registration.organization.switched",
+            "sends": [
+              "agent.activity"
+            ]
+          },
+          {
+            "name": "agent.registration.refreshed",
+            "sends": [
+              "agent.activity"
+            ]
+          },
+          {
+            "name": "application.token_exchange_succeeded",
+            "sends": [
+              "application.activity"
+            ]
+          },
+          {
+            "name": "application.token_exchange_failed",
+            "sends": [
+              "application.activity"
+            ]
+          },
+          {
+            "name": "feature_flags.flag.created",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "feature_flags.flag.updated",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "feature_flags.flag.deleted",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "feature_flags.flag_rule.created",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "feature_flags.flag_rule.updated",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "feature_flags.flag_rule.deleted",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "feature_flags.flag_target.created",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "feature_flags.flag_target.deleted",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "flag.created",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "flag.updated",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "flag.deleted",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "flag.rule_updated",
+            "sends": [
+              "feature_flag.changed"
+            ]
+          },
+          {
+            "name": "issuer_trust.created",
+            "sends": [
+              "issuer_trust.changed"
+            ]
+          },
+          {
+            "name": "issuer_trust.updated",
+            "sends": [
+              "issuer_trust.changed"
+            ]
+          },
+          {
+            "name": "issuer_trust.deleted",
+            "sends": [
+              "issuer_trust.changed"
+            ]
+          },
+          {
+            "name": "vault.byok_key.deleted",
+            "sends": [
+              "vault.activity"
+            ]
+          },
+          {
+            "name": "vault.byok_key.verification_completed",
+            "sends": [
+              "vault.activity"
+            ]
+          },
+          {
+            "name": "vault.data.created",
+            "sends": [
+              "vault.activity"
+            ]
+          },
+          {
+            "name": "vault.data.deleted",
+            "sends": [
+              "vault.activity"
+            ]
+          },
+          {
+            "name": "vault.data.read",
+            "sends": [
+              "vault.activity"
+            ]
+          },
+          {
+            "name": "vault.data.updated",
+            "sends": [
+              "vault.activity"
+            ]
+          },
+          {
+            "name": "vault.dek.decrypted",
+            "sends": [
+              "vault.activity"
+            ]
+          },
+          {
+            "name": "vault.dek.read",
+            "sends": [
+              "vault.activity"
+            ]
+          },
+          {
+            "name": "vault.dek.rekeyed",
+            "sends": [
+              "vault.activity"
+            ]
+          },
+          {
+            "name": "vault.kek.created",
+            "sends": [
+              "vault.activity"
+            ]
+          },
+          {
+            "name": "vault.metadata.read",
+            "sends": [
+              "vault.activity"
+            ]
+          },
+          {
+            "name": "vault.names.listed",
+            "sends": [
+              "vault.activity"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Paste the endpoint's secret, which WorkOS generates when you create it.",
+        "input": "secret"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "secret",
+      "label": "Secret of the WorkOS webhook endpoint",
+      "type": "string",
+      "secret": true,
+      "fromProvider": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "authentication.succeeded",
+      "description": "Someone signed in, by any method: the payload's event says which"
+    },
+    {
+      "name": "authentication.failed",
+      "description": "Someone failed to sign in, by any method: the payload's event says which"
+    },
+    {
+      "name": "authentication.sso_started",
+      "description": "Someone started to sign in with SSO"
+    },
+    {
+      "name": "authentication.radar_risk_detected",
+      "description": "Radar found a sign-in risky"
+    },
+    {
+      "name": "radar.challenge_created",
+      "description": "Radar challenged a sign-in"
+    },
+    {
+      "name": "authentication_factor.created",
+      "description": "An authentication factor was enrolled"
+    },
+    {
+      "name": "authentication_factor.verified",
+      "description": "An authentication factor was verified"
+    },
+    {
+      "name": "authentication_factor.deleted",
+      "description": "An authentication factor was deleted"
+    },
+    {
+      "name": "email_verification.created",
+      "description": "A user was asked to verify their email address"
+    },
+    {
+      "name": "magic_auth.created",
+      "description": "A user asked for a Magic Auth code"
+    },
+    {
+      "name": "password_reset.created",
+      "description": "A user asked to reset their password"
+    },
+    {
+      "name": "password_reset.succeeded",
+      "description": "A user reset their password"
+    },
+    {
+      "name": "session.created",
+      "description": "A session started"
+    },
+    {
+      "name": "session.revoked",
+      "description": "A session was revoked"
+    },
+    {
+      "name": "user.created",
+      "description": "A user was created"
+    },
+    {
+      "name": "user.updated",
+      "description": "A user was updated"
+    },
+    {
+      "name": "user.deleted",
+      "description": "A user was deleted"
+    },
+    {
+      "name": "invitation.created",
+      "description": "A user was invited"
+    },
+    {
+      "name": "invitation.accepted",
+      "description": "A user accepted an invitation"
+    },
+    {
+      "name": "invitation.resent",
+      "description": "An invitation was sent again"
+    },
+    {
+      "name": "invitation.revoked",
+      "description": "An invitation was revoked"
+    },
+    {
+      "name": "organization.created",
+      "description": "An organization was created"
+    },
+    {
+      "name": "organization.updated",
+      "description": "An organization was updated"
+    },
+    {
+      "name": "organization.deleted",
+      "description": "An organization was deleted"
+    },
+    {
+      "name": "organization_domain.created",
+      "description": "An organization's domain was added"
+    },
+    {
+      "name": "organization_domain.updated",
+      "description": "An organization's domain was updated"
+    },
+    {
+      "name": "organization_domain.deleted",
+      "description": "An organization's domain was deleted"
+    },
+    {
+      "name": "organization_domain.verified",
+      "description": "An organization's domain was verified"
+    },
+    {
+      "name": "organization_domain.verification_failed",
+      "description": "An organization's domain could not be verified"
+    },
+    {
+      "name": "organization_membership.created",
+      "description": "A user joined an organization, or was invited to it"
+    },
+    {
+      "name": "organization_membership.updated",
+      "description": "A user's organization membership changed, such as its role"
+    },
+    {
+      "name": "organization_membership.deleted",
+      "description": "A user's organization membership was deleted"
+    },
+    {
+      "name": "connection.activated",
+      "description": "An SSO connection was activated"
+    },
+    {
+      "name": "connection.deactivated",
+      "description": "An SSO connection was deactivated"
+    },
+    {
+      "name": "connection.deleted",
+      "description": "An SSO connection was deleted"
+    },
+    {
+      "name": "connection.saml_certificate_renewal_required",
+      "description": "An SSO connection's SAML certificate is about to expire, or has"
+    },
+    {
+      "name": "connection.saml_certificate_changed",
+      "description": "An SSO connection's SAML certificate was renewed, replaced or retired"
+    },
+    {
+      "name": "dsync.activated",
+      "description": "A directory was connected"
+    },
+    {
+      "name": "dsync.deleted",
+      "description": "A directory was deleted"
+    },
+    {
+      "name": "dsync.user.created",
+      "description": "A directory user was created"
+    },
+    {
+      "name": "dsync.user.updated",
+      "description": "A directory user was updated"
+    },
+    {
+      "name": "dsync.user.deleted",
+      "description": "A directory user was deleted"
+    },
+    {
+      "name": "dsync.group.created",
+      "description": "A directory group was created"
+    },
+    {
+      "name": "dsync.group.updated",
+      "description": "A directory group was updated"
+    },
+    {
+      "name": "dsync.group.deleted",
+      "description": "A directory group was deleted"
+    },
+    {
+      "name": "dsync.group.user_added",
+      "description": "A directory user was added to a group"
+    },
+    {
+      "name": "dsync.group.user_removed",
+      "description": "A directory user was removed from a group"
+    },
+    {
+      "name": "dsync.token_changed",
+      "description": "A directory's token was created or revoked"
+    },
+    {
+      "name": "api_key.created",
+      "description": "An API key was created"
+    },
+    {
+      "name": "api_key.updated",
+      "description": "An API key was updated"
+    },
+    {
+      "name": "api_key.revoked",
+      "description": "An API key was revoked"
+    },
+    {
+      "name": "pipes.reauthorization_needed",
+      "description": "A connected account of Pipes must be authorized again"
+    },
+    {
+      "name": "pipes.activity",
+      "description": "An account was connected to Pipes, disconnected, or failed to connect"
+    },
+    {
+      "name": "agent.activity",
+      "description": "An agent's registration or identity was created, claimed, refreshed, moved, merged or deleted"
+    },
+    {
+      "name": "application.activity",
+      "description": "An application's token exchange succeeded or failed"
+    },
+    {
+      "name": "feature_flag.changed",
+      "description": "A feature flag, its rules or its targets changed"
+    },
+    {
+      "name": "group.changed",
+      "description": "A group was created, updated or deleted, or its members changed"
+    },
+    {
+      "name": "issuer_trust.changed",
+      "description": "A trusted issuer was created, updated or deleted"
+    },
+    {
+      "name": "role.changed",
+      "description": "A role was created, updated or deleted"
+    },
+    {
+      "name": "organization_role.changed",
+      "description": "An organization's own role was created, updated or deleted"
+    },
+    {
+      "name": "permission.changed",
+      "description": "A permission was created, updated or deleted"
+    },
+    {
+      "name": "vault.activity",
+      "description": "Something happened in Vault: data, a key or names were read, written or deleted"
+    }
+  ]
+}
