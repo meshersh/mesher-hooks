@@ -1,0 +1,281 @@
+// Copyright 2026 Contextual, Inc. https://mesher.sh
+// This notice may not be modified or removed.
+// SPDX-License-Identifier: Apache-2.0
+
+//! The Sentry intake: for a Sentry integration's webhooks. It takes a request
+//! whose `Sentry-Hook-Signature` is the HMAC-SHA256 of its body under the
+//! integration's client secret, and writes an event for an issue created,
+//! unresolved (and then also regressed or escalating, when its substatus
+//! says so), assigned, resolved or archived; an error; an issue alert or an
+//! activity alert fired; a metric alert gone critical, to warning or
+//! resolved; a comment on an issue added or edited; or a Seer run that found
+//! a root cause, proposed a fix, opened pull requests, stopped or failed.
+//! The event's payload is the delivery exactly as Sentry sent it, for the
+//! routes' tools and workflows to read; the intake only names the event and
+//! gives it a dedup key. An issue regressed or escalating writes two events,
+//! `issue.unresolved` and `issue.regressed` or `issue.escalating`, each with
+//! the whole delivery. `Request-ID` keeps a delivery sent twice from firing
+//! twice. A registration may watch some projects only; anything else is
+//! accepted and writes nothing.
+//!
+//! Everything it reads is in Sentry's docs,
+//! <https://docs.sentry.io/organization/integrations/integration-platform/webhooks/>,
+//! among them
+//! `issues` (`substatus`), `comments` (`updated`), `activity-alerts`
+//! (`data.issue`, `data.activity.type`) and `seer` (`group_id`,
+//! `root_cause`, `solution`, `stop`).
+
+use mesher_intake_sdk::{
+    EventOut, HandleInput, Input, InputType, Manifest, Output, svg_icon, valid_hmac_sha256,
+};
+use serde::Deserialize;
+use serde_json::Value;
+
+use payload::{Data, Issue, Payload};
+
+mod payload;
+
+/// What the intake is.
+#[must_use]
+pub fn manifest() -> Manifest {
+    Manifest::new("sentry", env!("CARGO_PKG_VERSION"))
+        .description(
+            "Issues, errors, issue, metric and activity alerts, comments and Seer runs. Checks \
+             Sentry-Hook-Signature.",
+        )
+        .icon(svg_icon(include_str!("../icon.svg")))
+        .input(
+            Input::string("clientSecret", "Client secret of the Sentry integration")
+                .from_provider()
+                .required(),
+        )
+        .input(
+            Input::array(
+                "projects",
+                "Project slugs (empty is every project; Seer runs name none, so a registration \
+                 with projects takes none)",
+                InputType::String,
+            )
+            .placeholder("backend, web"),
+        )
+        .event("issue.created", "A new issue was created")
+        .event("issue.unresolved", "A resolved or archived issue came back")
+        .event(
+            "issue.regressed",
+            "A resolved issue came back (also sent as issue.unresolved)",
+        )
+        .event(
+            "issue.escalating",
+            "An archived issue is escalating (also sent as issue.unresolved)",
+        )
+        .event("issue.assigned", "An issue was assigned")
+        .event("issue.resolved", "An issue was resolved")
+        .event("issue.archived", "An issue was archived")
+        .event("error.created", "An error event was received")
+        .event("alert.triggered", "An issue alert rule fired")
+        .event("metric_alert.critical", "A metric alert went critical")
+        .event("metric_alert.warning", "A metric alert went to warning")
+        .event("metric_alert.resolved", "A metric alert was resolved")
+        .event("comment.created", "A comment was added to an issue")
+        .event("comment.updated", "A comment on an issue was edited")
+        .event(
+            "activity_alert.triggered",
+            "An alert on issue activity fired, such as Seer finding a root cause",
+        )
+        .event(
+            "seer.root_cause_completed",
+            "Seer found the root cause of an issue",
+        )
+        .event(
+            "seer.solution_completed",
+            "Seer proposed a fix for an issue",
+        )
+        .event("seer.pr_created", "Seer opened pull requests with a fix")
+        .event(
+            "seer.stopped",
+            "A Seer run stopped early, saying what to do about it",
+        )
+        .event("seer.errored", "A Seer run failed")
+}
+
+/// What becomes of one request.
+#[must_use]
+pub fn handle(input: &HandleInput) -> Output {
+    let request = &input.request;
+    let secret = input.input_str("clientSecret").unwrap_or_default();
+    let signature = request.header("sentry-hook-signature").unwrap_or_default();
+    if !valid_hmac_sha256(secret.as_bytes(), &request.body, signature) {
+        return Output::reject("Sentry-Hook-Signature does not match the client secret");
+    }
+    let Ok(body) = serde_json::from_slice::<Value>(&request.body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let Ok(payload) = Payload::deserialize(&body) else {
+        return Output::reject("the body is not JSON");
+    };
+    let resource = request.header("sentry-hook-resource").unwrap_or_default();
+    let id = request.header("request-id").unwrap_or_default();
+    let projects = projects(input);
+    // None for an installation, an action of no interest, or a project not
+    // watched.
+    let Some(name) = to_event(resource, &payload, &projects) else {
+        return Output::accept(Vec::new());
+    };
+    let first = |body| EventOut::new(name, body).dedup_key(id);
+    let Some(name) = came_back(resource, &payload, &projects) else {
+        return Output::accept(vec![first(body)]);
+    };
+    // Without a Request-ID, `/issue.regressed` would be every such event's
+    // key, and the host would keep only the first.
+    let key = if id.is_empty() {
+        String::new()
+    } else {
+        format!("{id}/{name}")
+    };
+    // Each carries the whole delivery.
+    let events = vec![
+        first(body.clone()),
+        EventOut::new(name, body).dedup_key(key),
+    ];
+    Output::accept(events)
+}
+
+/// The projects a registration watches; an item that is not a string is
+/// empty.
+fn projects(input: &HandleInput) -> Vec<&str> {
+    match input.inputs.get("projects") {
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().unwrap_or_default())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The event the delivery of `resource` stands for, if any.
+fn to_event(resource: &str, p: &Payload, projects: &[&str]) -> Option<String> {
+    let d = &p.data;
+    if resource == "issue"
+        && let Some(issue) = &d.issue
+    {
+        return issue_event(&p.action, issue, projects);
+    }
+    if resource == "error"
+        && p.action == "created"
+        && let Some(e) = &d.error
+    {
+        if !watched(projects, &[e.project()]) {
+            return None;
+        }
+        return Some("error.created".into());
+    }
+    if resource == "event_alert"
+        && p.action == "triggered"
+        && let Some(e) = &d.event
+    {
+        if !watched(projects, &[e.project()]) {
+            return None;
+        }
+        return Some("alert.triggered".into());
+    }
+    if resource == "metric_alert"
+        && let Some(alert) = &d.metric_alert
+        && matches!(p.action.as_str(), "critical" | "warning" | "resolved")
+    {
+        let rule = &alert.alert_rule;
+        if !watched(projects, &rule.projects) {
+            return None;
+        }
+        return Some(format!("metric_alert.{}", p.action));
+    }
+    if resource == "comment"
+        && matches!(p.action.as_str(), "created" | "updated")
+        && d.comment.is_some()
+    {
+        if !watched(projects, &[d.project_slug.as_str()]) {
+            return None;
+        }
+        return Some(format!("comment.{}", p.action));
+    }
+    if resource == "activity_alert" && p.action == "triggered" {
+        return activity_event(d, projects);
+    }
+    // A Seer run names no project: a registration narrowed to some cannot
+    // tell it is one of theirs.
+    if resource == "seer" && projects.is_empty() {
+        return seer_event(&p.action, d);
+    }
+    None
+}
+
+/// The second event of an issue unresolved because it regressed or is
+/// escalating, which the docs tell apart by its `substatus`.
+fn came_back(resource: &str, p: &Payload, projects: &[&str]) -> Option<String> {
+    let issue = p.data.issue.as_ref()?;
+    let substatus = issue.substatus.as_str();
+    if resource != "issue"
+        || p.action != "unresolved"
+        || !matches!(substatus, "regressed" | "escalating")
+        || !watched(projects, &[issue.project.slug.as_str()])
+    {
+        return None;
+    }
+    Some(format!("issue.{substatus}"))
+}
+
+/// The event of an alert on issue activity, such as a Seer step done.
+fn activity_event(d: &Data, projects: &[&str]) -> Option<String> {
+    let issue = d.issue.as_ref()?;
+    if d.activity.is_none() || !watched(projects, &[issue.project.slug.as_str()]) {
+        return None;
+    }
+    Some("activity_alert.triggered".into())
+}
+
+/// The event of a Seer run's `action`, if it is one of interest.
+///
+/// Its payload names the issue by id only, and no project.
+fn seer_event(action: &str, d: &Data) -> Option<String> {
+    let found = match action {
+        "root_cause_completed" => d.root_cause.is_some(),
+        "solution_completed" => d.solution.is_some(),
+        "stopped" => d.stop.is_some(),
+        "pr_created" | "errored" => true,
+        // Started, coding done (whole diffs), ready for review, iterations.
+        _ => false,
+    };
+    // A step without what it found: nothing.
+    found.then(|| format!("seer.{action}"))
+}
+
+/// The event of an issue's `action`, if it is one of interest.
+fn issue_event(action: &str, issue: &Issue, projects: &[&str]) -> Option<String> {
+    if !watched(projects, &[issue.project.slug.as_str()]) {
+        return None;
+    }
+    // What an older Sentry calls archiving an issue.
+    let action = if action == "ignored" {
+        "archived"
+    } else {
+        action
+    };
+    if !matches!(
+        action,
+        "created" | "resolved" | "archived" | "unresolved" | "assigned"
+    ) {
+        return None;
+    }
+    Some(format!("issue.{action}"))
+}
+
+/// Whether one of `projects` is in `list`; an empty list watches every
+/// project.
+fn watched<S: AsRef<str>>(list: &[&str], projects: &[S]) -> bool {
+    list.is_empty()
+        || projects
+            .iter()
+            .any(|project| list.contains(&project.as_ref()))
+}
+
+#[cfg(test)]
+mod tests;

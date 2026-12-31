@@ -3,13 +3,13 @@
 # This notice may not be modified or removed.
 # SPDX-License-Identifier: Apache-2.0
 
-# The checks a change must pass, and the build of the hooks.
+# The checks a change must pass, and the build of the intakes.
 # .github/workflows/ci.yml, license-review.yml (deny) and release.yml run the
 # same jobs.
 #
 #   scripts/ci.sh                every check (notice fmt clippy test coverage deny)
 #   scripts/ci.sh fmt clippy     only those
-#   scripts/ci.sh build          every hook as dist/<name>.wasm
+#   scripts/ci.sh build          every intake as dist/<name>.wasm
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,19 +40,19 @@ job_deny() {
   cargo deny --locked check
 }
 
-# Every line of every hook is run by its tests.
+# Every line of every intake is run by its tests.
 job_coverage() {
   cargo llvm-cov --locked --workspace --fail-under-lines 100 --show-missing-lines
 }
 
-# Each hook as the command a host runs: dist/<name>.wasm.
+# Each intake as the command a host runs: dist/<name>.wasm.
 job_build() {
   cargo build --locked --release --workspace --target wasm32-wasip1
   rm -rf dist && mkdir dist
-  local hook
-  for hook in hooks/*/; do
-    hook=$(basename "$hook")
-    cp "target/wasm32-wasip1/release/$hook.wasm" "dist/$hook.wasm"
+  local intake
+  for intake in intakes/*/; do
+    intake=$(basename "$intake")
+    cp "target/wasm32-wasip1/release/$intake.wasm" "dist/$intake.wasm"
   done
   ls -l dist
 }

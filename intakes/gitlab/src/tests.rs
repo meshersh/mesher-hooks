@@ -1,0 +1,970 @@
+// Copyright 2026 Contextual, Inc. https://mesher.sh
+// This notice may not be modified or removed.
+// SPDX-License-Identifier: Apache-2.0
+
+//! The intake on GitLab's own example payloads
+//! (<https://docs.gitlab.com/user/project/integrations/webhook_events/>, in
+//! `fixtures/` as the page has them) and on its signing scheme.
+//!
+//! Since 1.1.0 also: `note_merge_request.json` ("Comment on a merge
+//! request"), `note_issue.json` ("Comment on an issue"), `deployment.json`
+//! ("Deployment events"), `tag_push.json` ("Tag events") and
+//! `vulnerability.json` ("Vulnerability events"), each the page's payload
+//! example. The page has one merge request example (`open`) and one work
+//! item example (`open`): the merged, closed, approved, closed issue and
+//! reopened issue cases are those examples with the `object_attributes.action`
+//! the page lists for them. Its "Submit review events" example
+//! (`mr_submit_review.json`) is the changes requested case.
+
+use mesher_intake_sdk::Request;
+use serde_json::{Map, json};
+
+use super::*;
+
+const SECRET: &str = "s3cret";
+
+/// A signing token, and the signature GitLab's own Python example
+/// (`valid_signature` on the webhooks page) makes of `fixtures/pipeline.json`
+/// with the id and timestamp below.
+const SIGNING_TOKEN: &str = "whsec_bWVzaGVyIGdpdGxhYiBob29rIHRlc3Qga2V5IDAwMDE=";
+const SIGNATURE: &str = "v1,fHekbJPE49QFuhQjVZHU0KTkQD0sgBUdik5sTQA0JOU=";
+const ID: &str = "f5e5f430-f57b-4e6e-9fac-d9128cd7232f";
+const TIMESTAMP: &str = "1744578123";
+const NOW: &str = "2025-04-13T21:02:03Z";
+
+const PUSH: &str = include_str!("../fixtures/push.json");
+const ISSUE: &str = include_str!("../fixtures/issue.json");
+const MERGE_REQUEST: &str = include_str!("../fixtures/merge_request.json");
+const MR_REREQUEST: &str = include_str!("../fixtures/mr_rerequest.json");
+const MR_SUBMIT_REVIEW: &str = include_str!("../fixtures/mr_submit_review.json");
+const PIPELINE: &str = include_str!("../fixtures/pipeline.json");
+const JOB: &str = include_str!("../fixtures/job.json");
+const RELEASE: &str = include_str!("../fixtures/release.json");
+
+/// A delivery of the GitLab event `kind` with the secret token, and
+/// `inputs` beside it.
+fn delivery(kind: &str, body: &str, inputs: &serde_json::Value) -> HandleInput {
+    let mut all = Map::new();
+    all.insert("token".into(), json!(SECRET));
+    if let Some(inputs) = inputs.as_object() {
+        all.extend(inputs.clone());
+    }
+    HandleInput {
+        abi_version: 1,
+        registration_id: "r1".into(),
+        request: Request {
+            method: "POST".into(),
+            path: "/".into(),
+            headers: [
+                ("x-gitlab-event", kind),
+                ("x-gitlab-token", SECRET),
+                ("webhook-id", ID),
+                ("idempotency-key", ID),
+                ("webhook-timestamp", TIMESTAMP),
+            ]
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), vec![value.to_owned()]))
+            .collect(),
+            body: body.as_bytes().to_vec(),
+            ..Request::default()
+        },
+        inputs: all,
+        now: NOW.into(),
+    }
+}
+
+/// The pipeline example as GitLab signs it with [`SIGNING_TOKEN`].
+fn signed() -> HandleInput {
+    let mut input = delivery("Pipeline Hook", PIPELINE, &json!({}));
+    input.inputs.insert("token".into(), json!(SIGNING_TOKEN));
+    input.request.headers.remove("x-gitlab-token");
+    set_header(&mut input, "webhook-signature", SIGNATURE);
+    input
+}
+
+fn set_header(input: &mut HandleInput, name: &str, value: &str) {
+    input
+        .request
+        .headers
+        .insert(name.into(), vec![value.into()]);
+}
+
+/// `body` with the JSON at `pointer` made `value`.
+fn with(body: &str, pointer: &str, value: serde_json::Value) -> String {
+    let mut json: serde_json::Value = serde_json::from_str(body).unwrap();
+    *json.pointer_mut(pointer).unwrap() = value;
+    json.to_string()
+}
+
+/// The events of an accepted request, which the manifest declares.
+fn accepted(output: Output) -> Vec<EventOut> {
+    assert!(output.accept, "{output:?}: want accepted");
+    let manifest = manifest();
+    for event in &output.events {
+        assert!(
+            manifest.events.iter().any(|e| e.name == event.name),
+            "{} is not in the manifest",
+            event.name
+        );
+    }
+    output.events
+}
+
+/// The single event of an accepted request.
+fn one(output: Output) -> EventOut {
+    let mut events = accepted(output);
+    assert_eq!(events.len(), 1, "{events:?}: want one event");
+    events.remove(0)
+}
+
+fn none(output: Output) {
+    assert!(accepted(output).is_empty(), "want no event");
+}
+
+fn rejected(output: &Output, reason: &str) {
+    assert!(!output.accept, "{output:?}: want rejected");
+    assert_eq!(output.reason, reason);
+}
+
+/// The body as JSON.
+fn parsed(body: &str) -> serde_json::Value {
+    serde_json::from_str(body).unwrap()
+}
+
+#[test]
+fn the_manifest() {
+    let manifest = manifest();
+    assert_eq!(
+        (manifest.name.as_str(), manifest.version.as_str()),
+        ("gitlab", "3.0.1")
+    );
+    assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
+    let token = &manifest.inputs[0];
+    assert!(token.secret && token.required && token.from_provider);
+    let names: Vec<&str> = manifest.inputs.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(names, ["token", "projects", "branches", "labels", "users"]);
+    assert!(manifest.inputs[1..].iter().all(|i| !i.required));
+    assert_eq!(manifest.events.len(), 21);
+}
+
+#[test]
+fn the_secret_token_is_checked() {
+    let input = delivery("Pipeline Hook", PIPELINE, &json!({}));
+    assert_eq!(one(handle(&input)).name, "pipeline.succeeded");
+
+    let mut input = delivery("Pipeline Hook", PIPELINE, &json!({}));
+    set_header(&mut input, "x-gitlab-token", "s3cret!");
+    rejected(
+        &handle(&input),
+        "X-Gitlab-Token does not match the secret token",
+    );
+    input.request.headers.remove("x-gitlab-token");
+    rejected(
+        &handle(&input),
+        "X-Gitlab-Token does not match the secret token",
+    );
+
+    let mut input = delivery("Pipeline Hook", PIPELINE, &json!({}));
+    input.inputs.remove("token");
+    rejected(&handle(&input), "no token is set");
+    input.inputs.insert("token".into(), json!(""));
+    set_header(&mut input, "x-gitlab-token", "");
+    rejected(&handle(&input), "no token is set");
+}
+
+#[test]
+fn the_signature_of_gitlabs_example_is_checked() {
+    let event = one(handle(&signed()));
+    assert_eq!(event.name, "pipeline.succeeded");
+
+    // Several signatures: one must match.
+    let mut input = signed();
+    set_header(
+        &mut input,
+        "webhook-signature",
+        &format!("v1,AAAA v2a,BBBB {SIGNATURE}"),
+    );
+    assert_eq!(one(handle(&input)).name, "pipeline.succeeded");
+
+    let mut input = signed();
+    input.request.body.push(b' ');
+    rejected(
+        &handle(&input),
+        "webhook-signature does not match the signing token",
+    );
+    for (header, value) in [
+        ("webhook-id", "f5e5f430-f57b-4e6e-9fac-d9128cd7232e"),
+        ("webhook-timestamp", "1744578124"),
+        ("webhook-signature", "v1,AAAA"),
+        ("webhook-signature", &SIGNATURE[3..]),
+    ] {
+        let mut input = signed();
+        set_header(&mut input, header, value);
+        rejected(
+            &handle(&input),
+            "webhook-signature does not match the signing token",
+        );
+    }
+
+    // Another key.
+    let mut input = signed();
+    input.inputs.insert("token".into(), json!("whsec_c2VjcmV0"));
+    rejected(
+        &handle(&input),
+        "webhook-signature does not match the signing token",
+    );
+}
+
+#[test]
+fn a_signing_token_wants_its_headers() {
+    for (header, reason) in [
+        (
+            "webhook-signature",
+            "webhook-signature is missing: is the signing token set on the GitLab webhook?",
+        ),
+        ("webhook-id", "webhook-id is missing"),
+        ("webhook-timestamp", "webhook-timestamp is missing"),
+    ] {
+        let mut input = signed();
+        input.request.headers.remove(header);
+        rejected(&handle(&input), reason);
+    }
+    // A secret token does not stand in for a signature.
+    let mut input = signed();
+    input.request.headers.remove("webhook-signature");
+    set_header(&mut input, "x-gitlab-token", SIGNING_TOKEN);
+    assert!(!handle(&input).accept);
+
+    for token in ["whsec_", "whsec_!!!!", "whsec_c2VjcmV0="] {
+        let mut input = signed();
+        input.inputs.insert("token".into(), json!(token));
+        rejected(
+            &handle(&input),
+            "the signing token is not whsec_ and base64",
+        );
+    }
+}
+
+#[test]
+fn the_timestamp_must_be_recent() {
+    for now in [
+        "2025-04-13T21:07:03Z",
+        "2025-04-13T20:57:03Z",
+        "2025-04-13T23:07:03.999+02:05",
+    ] {
+        let mut input = signed();
+        input.now = now.into();
+        assert!(handle(&input).accept, "{now}");
+    }
+    for now in ["2025-04-13T21:07:04Z", "2025-04-13T20:57:02Z"] {
+        let mut input = signed();
+        input.now = now.into();
+        rejected(
+            &handle(&input),
+            "webhook-timestamp is more than 5 minutes from now",
+        );
+    }
+    for now in ["", "yesterday"] {
+        let mut input = signed();
+        input.now = now.into();
+        rejected(
+            &handle(&input),
+            "the host gave no time to check webhook-timestamp",
+        );
+    }
+    for timestamp in ["", "-1744578123", "1744578123.0", "2025-04-13T21:02:03Z"] {
+        let mut input = signed();
+        set_header(&mut input, "webhook-timestamp", timestamp);
+        rejected(&handle(&input), "webhook-timestamp is not a Unix time");
+    }
+}
+
+#[test]
+fn a_body_that_is_not_json_is_rejected() {
+    for kind in ["Pipeline Hook", "Note Hook", ""] {
+        let input = delivery(kind, "{", &json!({}));
+        rejected(&handle(&input), "the body is not JSON as GitLab sends it");
+    }
+    // A known event with a field of another type, also one the intake does
+    // not use.
+    for (kind, body) in [
+        ("Push Hook", r#"{"ref":1}"#),
+        ("Job Hook", r#"{"build_name":1}"#),
+        ("Merge Request Hook", r#"{"object_attributes":{"title":1}}"#),
+        ("Merge Request Hook", r#"{"object_attributes":{"iid":"1"}}"#),
+        ("Issue Hook", r#"{"object_attributes":{"title":1}}"#),
+        ("Issue Hook", r#"{"object_attributes":{"iid":"1"}}"#),
+        ("Release Hook", r#"{"tag":1}"#),
+        ("Note Hook", r#"{"merge_request":{"title":1}}"#),
+        ("Note Hook", r#"{"merge_request":{"iid":"1"}}"#),
+        ("Note Hook", r#"{"issue":{"title":1}}"#),
+        ("Note Hook", r#"{"issue":{"iid":"1"}}"#),
+        ("Deployment Hook", r#"{"environment":1}"#),
+        ("Vulnerability Hook", r#"{"object_attributes":{"title":1}}"#),
+    ] {
+        let input = delivery(kind, body, &json!({}));
+        rejected(&handle(&input), "the body is not JSON as GitLab sends it");
+    }
+}
+
+#[test]
+fn other_events_write_nothing() {
+    for kind in ["Note Hook", "Tag Push Hook", "Deployment Hook", ""] {
+        none(handle(&delivery(kind, "{}", &json!({}))));
+    }
+}
+
+#[test]
+fn the_dedup_key_is_the_delivery_id() {
+    let input = delivery("Pipeline Hook", PIPELINE, &json!({}));
+    assert_eq!(
+        one(handle(&input)).dedup_key,
+        format!("{ID}/pipeline.succeeded")
+    );
+    // Before GitLab 19.0, only Idempotency-Key.
+    let mut input = delivery("Pipeline Hook", PIPELINE, &json!({}));
+    input.request.headers.remove("webhook-id");
+    set_header(&mut input, "idempotency-key", "k-1");
+    assert_eq!(one(handle(&input)).dedup_key, "k-1/pipeline.succeeded");
+    input.request.headers.remove("idempotency-key");
+    assert_eq!(one(handle(&input)).dedup_key, "");
+    set_header(&mut input, "webhook-id", &"x".repeat(240));
+    assert_eq!(one(handle(&input)).dedup_key, "");
+}
+
+// The payload is the delivery's body exactly as GitLab sent it.
+#[test]
+fn a_pipeline_that_succeeded() {
+    assert_eq!(
+        one(handle(&delivery("Pipeline Hook", PIPELINE, &json!({})))),
+        EventOut {
+            name: "pipeline.succeeded".into(),
+            dedup_key: format!("{ID}/pipeline.succeeded"),
+            payload: parsed(PIPELINE),
+        }
+    );
+}
+
+// One event for the pipeline, its failed jobs in its `builds`, as sent.
+#[test]
+fn a_pipeline_that_failed() {
+    let body = with(PIPELINE, "/object_attributes/status", json!("failed"));
+    let event = one(handle(&delivery("Pipeline Hook", &body, &json!({}))));
+    assert_eq!(event.name, "pipeline.failed");
+    assert_eq!(event.payload, parsed(&body));
+    for status in ["running", "canceled", "pending", ""] {
+        let body = with(PIPELINE, "/object_attributes/status", json!(status));
+        none(handle(&delivery("Pipeline Hook", &body, &json!({}))));
+    }
+}
+
+#[test]
+fn pipelines_are_narrowed() {
+    for (inputs, fires) in [
+        (json!({"branches": ["master"]}), true),
+        (json!({"branches": ["main", "release/*"]}), false),
+        (json!({"projects": ["gitlab-org/*"]}), true),
+        (json!({"projects": ["GitLab-Org/Gitlab-Test"]}), true),
+        (json!({"projects": ["other/*"]}), false),
+        (json!({"users": ["root"]}), true),
+        (json!({"users": ["jsmith"]}), false),
+    ] {
+        let output = handle(&delivery("Pipeline Hook", PIPELINE, &inputs));
+        assert_eq!(accepted(output).len(), usize::from(fires), "{inputs}");
+    }
+    // A tag's pipeline, only when every branch is watched.
+    let body = with(PIPELINE, "/object_attributes/tag", json!(true));
+    let body = with(&body, "/object_attributes/ref", json!("v1.0"));
+    assert_eq!(
+        one(handle(&delivery("Pipeline Hook", &body, &json!({})))).name,
+        "pipeline.succeeded"
+    );
+    let inputs = json!({"branches": ["*"]});
+    none(handle(&delivery("Pipeline Hook", &body, &inputs)));
+}
+
+#[test]
+fn a_job_that_failed() {
+    // GitLab's example is a job just created.
+    none(handle(&delivery("Job Hook", JOB, &json!({}))));
+    let body = with(JOB, "/build_status", json!("failed"));
+    let body = with(&body, "/build_failure_reason", json!("script_failure"));
+    assert_eq!(
+        one(handle(&delivery("Job Hook", &body, &json!({})))),
+        EventOut {
+            name: "job.failed".into(),
+            dedup_key: format!("{ID}/job.failed"),
+            payload: parsed(&body),
+        }
+    );
+
+    let allowed = with(&body, "/build_allow_failure", json!(true));
+    none(handle(&delivery("Job Hook", &allowed, &json!({}))));
+    for inputs in [
+        json!({"branches": ["main"]}),
+        json!({"users": ["root"]}),
+        json!({"projects": ["mike/*"]}),
+    ] {
+        none(handle(&delivery("Job Hook", &body, &inputs)));
+    }
+    let inputs = json!({"branches": ["gitlab-*"], "users": ["user"]});
+    assert_eq!(
+        one(handle(&delivery("Job Hook", &body, &inputs))).name,
+        "job.failed"
+    );
+}
+
+#[test]
+fn a_merge_request_opened() {
+    assert_eq!(
+        one(handle(&delivery(
+            "Merge Request Hook",
+            MERGE_REQUEST,
+            &json!({}),
+        ))),
+        EventOut {
+            name: "mr.opened".into(),
+            dedup_key: format!("{ID}/mr.opened"),
+            payload: parsed(MERGE_REQUEST),
+        }
+    );
+
+    for inputs in [
+        json!({"branches": ["main"], "users": ["agarcia"], "projects": ["flightjs/*"]}),
+        json!({"labels": ["nothing"]}),
+    ] {
+        let output = handle(&delivery("Merge Request Hook", MERGE_REQUEST, &inputs));
+        assert_eq!(one(output).name, "mr.opened", "{inputs}");
+    }
+    for inputs in [
+        json!({"branches": ["develop"]}),
+        json!({"users": ["sjones"]}),
+        json!({"projects": ["mike/*"]}),
+    ] {
+        none(handle(&delivery(
+            "Merge Request Hook",
+            MERGE_REQUEST,
+            &inputs,
+        )));
+    }
+    for action in ["reopen", "approved", "unapproval", "unapproved", ""] {
+        let body = with(MERGE_REQUEST, "/object_attributes/action", json!(action));
+        none(handle(&delivery("Merge Request Hook", &body, &json!({}))));
+    }
+}
+
+#[test]
+fn a_review_re_requested() {
+    let event = one(handle(&delivery(
+        "Merge Request Hook",
+        MR_REREQUEST,
+        &json!({}),
+    )));
+    assert_eq!(event.name, "mr.review_requested");
+    assert_eq!(event.payload, parsed(MR_REREQUEST));
+    // A review submitted is no request.
+    let event = one(handle(&delivery(
+        "Merge Request Hook",
+        MR_SUBMIT_REVIEW,
+        &json!({}),
+    )));
+    assert_ne!(event.name, "mr.review_requested");
+}
+
+/// An update of the merge request example with `changes`.
+fn update(changes: &serde_json::Value) -> String {
+    let body = with(MERGE_REQUEST, "/object_attributes/action", json!("update"));
+    with(&body, "/changes", changes.clone())
+}
+
+#[test]
+fn a_reviewer_added() {
+    let body = update(&json!({"reviewers": {
+        "previous": [{"username": "sjones"}],
+        "current": [{"username": "sjones"}, {"username": "bob"}, {"username": "bob"}, {"username": ""}]
+    }}));
+    let event = one(handle(&delivery("Merge Request Hook", &body, &json!({}))));
+    assert_eq!(event.name, "mr.review_requested");
+    assert_eq!(event.payload, parsed(&body));
+    // Only a reviewer without a username: no request.
+    let body = update(&json!({"reviewers": {"previous": [], "current": [{"username": ""}]}}));
+    none(handle(&delivery("Merge Request Hook", &body, &json!({}))));
+    // A reviewer removed.
+    let body =
+        update(&json!({"reviewers": {"previous": [{"username": "sjones"}], "current": null}}));
+    none(handle(&delivery("Merge Request Hook", &body, &json!({}))));
+    let body = update(&json!({"reviewers": []}));
+    none(handle(&delivery("Merge Request Hook", &body, &json!({}))));
+    // An update with no changes, as GitLab may send.
+    let body = update(&json!({}));
+    none(handle(&delivery("Merge Request Hook", &body, &json!({}))));
+}
+
+#[test]
+fn a_label_added() {
+    let changes = json!({"labels": {
+        "previous": [{"title": "enhancement"}],
+        "current": [{"title": "enhancement"}, {"title": "code-review"}, {"title": "API"}]
+    }});
+    let body = update(&changes);
+    let event = one(handle(&delivery("Merge Request Hook", &body, &json!({}))));
+    assert_eq!(event.name, "mr.labeled");
+    assert_eq!(event.payload, parsed(&body));
+    for (labels, fires) in [
+        (json!(["code-review"]), true),
+        (json!(["API", "x"]), true),
+        (json!(["enhancement"]), false),
+        (json!(["api"]), false),
+    ] {
+        let output = handle(&delivery(
+            "Merge Request Hook",
+            &body,
+            &json!({ "labels": labels }),
+        ));
+        assert_eq!(accepted(output).len(), usize::from(fires), "{labels}");
+    }
+    // A label removed.
+    let body = update(&json!({"labels": {"previous": [{"title": "x"}], "current": []}}));
+    none(handle(&delivery("Merge Request Hook", &body, &json!({}))));
+
+    // A review asked and a label added at once: two events, two keys, each
+    // with the whole body.
+    let mut changes = changes;
+    changes["reviewers"] = json!({"previous": [], "current": [{"username": "bob"}]});
+    let body = update(&changes);
+    let events = accepted(handle(&delivery("Merge Request Hook", &body, &json!({}))));
+    for event in &events {
+        assert_eq!(event.payload, parsed(&body));
+    }
+    let names: Vec<(&str, &str)> = events
+        .iter()
+        .map(|e| (e.name.as_str(), e.dedup_key.as_str()))
+        .collect();
+    let review = format!("{ID}/mr.review_requested");
+    let labeled = format!("{ID}/mr.labeled");
+    assert_eq!(
+        names,
+        [
+            ("mr.review_requested", review.as_str()),
+            ("mr.labeled", labeled.as_str())
+        ]
+    );
+}
+
+#[test]
+fn an_issue_opened() {
+    assert_eq!(
+        one(handle(&delivery("Issue Hook", ISSUE, &json!({})))),
+        EventOut {
+            name: "issue.opened".into(),
+            dedup_key: format!("{ID}/issue.opened"),
+            payload: parsed(ISSUE),
+        }
+    );
+    let inputs = json!({"users": ["root"], "projects": ["gitlabhq/gitlab-test"]});
+    assert_eq!(
+        one(handle(&delivery("Issue Hook", ISSUE, &inputs))).name,
+        "issue.opened"
+    );
+
+    let work_item = with(ISSUE, "/object_kind", json!("work_item"));
+    none(handle(&delivery("Issue Hook", &work_item, &json!({}))));
+    let updated = with(ISSUE, "/object_attributes/action", json!("update"));
+    none(handle(&delivery("Issue Hook", &updated, &json!({}))));
+    let updated = with(ISSUE, "/object_attributes/action", json!(null));
+    none(handle(&delivery("Issue Hook", &updated, &json!({}))));
+    none(handle(&delivery(
+        "Issue Hook",
+        ISSUE,
+        &json!({"users": ["user1"]}),
+    )));
+}
+
+#[test]
+fn a_release_created() {
+    assert_eq!(
+        one(handle(&delivery("Release Hook", RELEASE, &json!({})))),
+        EventOut {
+            name: "release.created".into(),
+            dedup_key: format!("{ID}/release.created"),
+            payload: parsed(RELEASE),
+        }
+    );
+    // No user in a release: a user filter does not hold it back.
+    let inputs = json!({"users": ["root"]});
+    assert_eq!(
+        one(handle(&delivery("Release Hook", RELEASE, &inputs))).name,
+        "release.created"
+    );
+    none(handle(&delivery(
+        "Release Hook",
+        RELEASE,
+        &json!({"projects": ["mike/*"]}),
+    )));
+    for action in ["update", "delete"] {
+        let body = with(RELEASE, "/action", json!(action));
+        none(handle(&delivery("Release Hook", &body, &json!({}))));
+    }
+}
+
+#[test]
+fn a_push() {
+    assert_eq!(
+        one(handle(&delivery("Push Hook", PUSH, &json!({})))),
+        EventOut {
+            name: "push".into(),
+            dedup_key: format!("{ID}/push"),
+            payload: parsed(PUSH),
+        }
+    );
+
+    let inputs = json!({"branches": ["mas*"], "users": ["jsmith"], "projects": ["mike/diaspora"]});
+    assert_eq!(
+        one(handle(&delivery("Push Hook", PUSH, &inputs))).name,
+        "push"
+    );
+    for inputs in [
+        json!({"branches": ["main"]}),
+        json!({"users": ["root"]}),
+        json!({"projects": ["gitlab-org/*"]}),
+    ] {
+        none(handle(&delivery("Push Hook", PUSH, &inputs)));
+    }
+    let tag = with(PUSH, "/ref", json!("refs/tags/v1"));
+    none(handle(&delivery("Push Hook", &tag, &json!({}))));
+    let empty = with(PUSH, "/commits", json!([]));
+    none(handle(&delivery("Push Hook", &empty, &json!({}))));
+}
+
+#[test]
+fn a_payload_with_nulls_reads_as_empty() {
+    let body = r#"{"object_kind":null,"user":null,"project":null,"object_attributes":null,"changes":null,"reviewers":null}"#;
+    for kind in [
+        "Pipeline Hook",
+        "Job Hook",
+        "Merge Request Hook",
+        "Issue Hook",
+        "Release Hook",
+        "Push Hook",
+        "Note Hook",
+        "Deployment Hook",
+        "Tag Push Hook",
+        "Vulnerability Hook",
+    ] {
+        none(handle(&delivery(kind, body, &json!({}))));
+    }
+}
+
+#[test]
+fn hook_json_describes_this_intake() {
+    hook_file::assert_matches(&manifest(), env!("CARGO_MANIFEST_DIR"));
+}
+
+// The events added in 1.1.0.
+
+const NOTE_MR: &str = include_str!("../fixtures/note_merge_request.json");
+const NOTE_ISSUE: &str = include_str!("../fixtures/note_issue.json");
+const DEPLOYMENT: &str = include_str!("../fixtures/deployment.json");
+const TAG_PUSH: &str = include_str!("../fixtures/tag_push.json");
+const VULNERABILITY: &str = include_str!("../fixtures/vulnerability.json");
+
+#[test]
+fn a_merge_request_merged_closed_or_approved() {
+    for (action, name) in [
+        ("merge", "pr.merged"),
+        ("close", "pr.closed"),
+        ("approval", "pr.approved"),
+    ] {
+        let body = with(MERGE_REQUEST, "/object_attributes/action", json!(action));
+        let event = one(handle(&delivery("Merge Request Hook", &body, &json!({}))));
+        assert_eq!(event.name, name);
+        assert_eq!(event.payload, parsed(&body));
+        assert_eq!(event.dedup_key, format!("{ID}/{name}"));
+        // Who acted, the target branch and the project are watched.
+        let watched =
+            json!({"users": ["agarcia"], "branches": ["main"], "projects": ["flightjs/*"]});
+        one(handle(&delivery("Merge Request Hook", &body, &watched)));
+        for inputs in [
+            json!({"users": ["sjones"]}),
+            json!({"branches": ["develop"]}),
+            json!({"projects": ["mike/*"]}),
+        ] {
+            none(handle(&delivery("Merge Request Hook", &body, &inputs)));
+        }
+    }
+}
+
+#[test]
+fn changes_requested() {
+    let event = one(handle(&delivery(
+        "Merge Request Hook",
+        MR_SUBMIT_REVIEW,
+        &json!({}),
+    )));
+    assert_eq!(event.name, "pr.changes_requested");
+    assert_eq!(event.payload, parsed(MR_SUBMIT_REVIEW));
+    // Still requesting changes, approving, or a reviewer new in that state.
+    let still = with(
+        MR_SUBMIT_REVIEW,
+        "/changes/reviewers/0/0/state",
+        json!("requested_changes"),
+    );
+    none(handle(&delivery("Merge Request Hook", &still, &json!({}))));
+    let approved = with(
+        MR_SUBMIT_REVIEW,
+        "/changes/reviewers/1/0/state",
+        json!("approved"),
+    );
+    none(handle(&delivery(
+        "Merge Request Hook",
+        &approved,
+        &json!({}),
+    )));
+    let body = update(&json!({"reviewers": {
+        "previous": [],
+        "current": [{"username": "bob", "state": "requested_changes"}]
+    }}));
+    let names: Vec<String> = accepted(handle(&delivery("Merge Request Hook", &body, &json!({}))))
+        .into_iter()
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(names, ["pr.changes_requested", "mr.review_requested"]);
+}
+
+#[test]
+fn an_issue_closed_or_reopened() {
+    for (action, name) in [("close", "issue.closed"), ("reopen", "issue.reopened")] {
+        let body = with(ISSUE, "/object_attributes/action", json!(action));
+        let event = one(handle(&delivery("Issue Hook", &body, &json!({}))));
+        assert_eq!(event.name, name);
+        assert_eq!(event.dedup_key, format!("{ID}/{name}"));
+        assert_eq!(event.payload, parsed(&body));
+        none(handle(&delivery(
+            "Issue Hook",
+            &body,
+            &json!({"users": ["user1"]}),
+        )));
+        let work_item = with(&body, "/object_kind", json!("work_item"));
+        none(handle(&delivery("Issue Hook", &work_item, &json!({}))));
+    }
+}
+
+#[test]
+fn comments() {
+    assert_eq!(
+        one(handle(&delivery("Note Hook", NOTE_MR, &json!({})))),
+        EventOut {
+            name: "pr.commented".into(),
+            dedup_key: format!("{ID}/pr.commented"),
+            payload: parsed(NOTE_MR),
+        }
+    );
+    one(handle(&delivery(
+        "Note Hook",
+        NOTE_MR,
+        &json!({"branches": ["mark*"], "users": ["root"]}),
+    )));
+    none(handle(&delivery(
+        "Note Hook",
+        NOTE_MR,
+        &json!({"branches": ["master"]}),
+    )));
+    none(handle(&delivery(
+        "Note Hook",
+        NOTE_MR,
+        &json!({"users": ["jsmith"]}),
+    )));
+
+    assert_eq!(
+        one(handle(&delivery("Note Hook", NOTE_ISSUE, &json!({})))),
+        EventOut {
+            name: "comment.created".into(),
+            dedup_key: format!("{ID}/comment.created"),
+            payload: parsed(NOTE_ISSUE),
+        }
+    );
+    // An issue comment names no branch.
+    one(handle(&delivery(
+        "Note Hook",
+        NOTE_ISSUE,
+        &json!({"branches": ["main"]}),
+    )));
+
+    // GitLab before 16.11 sent no `action`, and only for a new comment.
+    let mut old: serde_json::Value = serde_json::from_str(NOTE_ISSUE).unwrap();
+    old["object_attributes"]
+        .as_object_mut()
+        .unwrap()
+        .remove("action");
+    let event = one(handle(&delivery("Note Hook", &old.to_string(), &json!({}))));
+    assert_eq!(event.name, "comment.created");
+
+    // An edit, a commit or snippet comment, or one missing its target.
+    let edited = with(NOTE_ISSUE, "/object_attributes/action", json!("update"));
+    none(handle(&delivery("Note Hook", &edited, &json!({}))));
+    for kind in ["Commit", "Snippet"] {
+        let body = with(NOTE_ISSUE, "/object_attributes/noteable_type", json!(kind));
+        none(handle(&delivery("Note Hook", &body, &json!({}))));
+    }
+    let lost = with(NOTE_ISSUE, "/issue", json!(null));
+    none(handle(&delivery("Note Hook", &lost, &json!({}))));
+    let lost = with(NOTE_MR, "/merge_request", json!(null));
+    none(handle(&delivery("Note Hook", &lost, &json!({}))));
+    // Confidential comments are not read.
+    none(handle(&delivery(
+        "Confidential Note Hook",
+        NOTE_ISSUE,
+        &json!({}),
+    )));
+}
+
+#[test]
+fn deployments() {
+    assert_eq!(
+        one(handle(&delivery("Deployment Hook", DEPLOYMENT, &json!({})))),
+        EventOut {
+            name: "deploy.succeeded".into(),
+            dedup_key: format!("{ID}/deploy.succeeded"),
+            payload: parsed(DEPLOYMENT),
+        }
+    );
+    // A deployment names no branch.
+    one(handle(&delivery(
+        "Deployment Hook",
+        DEPLOYMENT,
+        &json!({"branches": ["main"]}),
+    )));
+    none(handle(&delivery(
+        "Deployment Hook",
+        DEPLOYMENT,
+        &json!({"users": ["jsmith"]}),
+    )));
+
+    let failed = with(DEPLOYMENT, "/status", json!("failed"));
+    let event = one(handle(&delivery("Deployment Hook", &failed, &json!({}))));
+    assert_eq!(event.name, "deploy.failed");
+    assert_eq!(event.dedup_key, format!("{ID}/deploy.failed"));
+    assert_eq!(event.payload, parsed(&failed));
+    for status in ["running", "canceled", "blocked", "approved", "rejected"] {
+        let body = with(DEPLOYMENT, "/status", json!(status));
+        none(handle(&delivery("Deployment Hook", &body, &json!({}))));
+    }
+}
+
+#[test]
+fn tags() {
+    assert_eq!(
+        one(handle(&delivery("Tag Push Hook", TAG_PUSH, &json!({})))),
+        EventOut {
+            name: "tag.created".into(),
+            dedup_key: format!("{ID}/tag.created"),
+            payload: parsed(TAG_PUSH),
+        }
+    );
+    // A tag is no branch: the branch filter does not hold it back.
+    one(handle(&delivery(
+        "Tag Push Hook",
+        TAG_PUSH,
+        &json!({"branches": ["main"], "users": ["jsmith"]}),
+    )));
+    none(handle(&delivery(
+        "Tag Push Hook",
+        TAG_PUSH,
+        &json!({"users": ["root"]}),
+    )));
+    // A tag deleted, moved, or a ref that is no tag.
+    let deleted = with(
+        TAG_PUSH,
+        "/after",
+        json!("0000000000000000000000000000000000000000"),
+    );
+    none(handle(&delivery("Tag Push Hook", &deleted, &json!({}))));
+    let moved = with(
+        TAG_PUSH,
+        "/before",
+        json!("da1560886d4f094c3e6c9ef40349f7d38b5d27d7"),
+    );
+    none(handle(&delivery("Tag Push Hook", &moved, &json!({}))));
+    let branch = with(TAG_PUSH, "/ref", json!("refs/heads/main"));
+    none(handle(&delivery("Tag Push Hook", &branch, &json!({}))));
+}
+
+#[test]
+fn vulnerabilities() {
+    // Once per state, not once per delivery: linking an issue sends it again.
+    assert_eq!(
+        one(handle(&delivery(
+            "Vulnerability Hook",
+            VULNERABILITY,
+            &json!({}),
+        ))),
+        EventOut {
+            name: "security.alert".into(),
+            dedup_key: "vulnerability https://example.com/flightjs/Flight/-/security/vulnerabilities/1 confirmed".into(),
+            payload: parsed(VULNERABILITY),
+        }
+    );
+    // No user: `users` does not hold it back. Its project is the path in
+    // its URL: a group webhook sends every project's.
+    one(handle(&delivery(
+        "Vulnerability Hook",
+        VULNERABILITY,
+        &json!({"users": ["root"], "projects": ["FlightJS/*"]}),
+    )));
+    none(handle(&delivery(
+        "Vulnerability Hook",
+        VULNERABILITY,
+        &json!({"projects": ["mike/*"]}),
+    )));
+    for url in [
+        "https://example.com/flightjs/Flight",
+        "flightjs/Flight/-/x",
+        "",
+    ] {
+        let body = with(VULNERABILITY, "/object_attributes/url", json!(url));
+        none(handle(&delivery(
+            "Vulnerability Hook",
+            &body,
+            &json!({"projects": ["flightjs/*"]}),
+        )));
+    }
+    assert_eq!(
+        url_project("https://gitlab.example.com/a/b/c/-/security/vulnerabilities/1"),
+        "a/b/c"
+    );
+    let detected = with(VULNERABILITY, "/object_attributes/state", json!("detected"));
+    let event = one(handle(&delivery(
+        "Vulnerability Hook",
+        &detected,
+        &json!({}),
+    )));
+    assert_eq!(event.name, "security.alert");
+    assert_eq!(event.payload, parsed(&detected));
+    let long = with(
+        VULNERABILITY,
+        "/object_attributes/url",
+        json!("u".repeat(MAX_DEDUP_KEY)),
+    );
+    assert_eq!(
+        one(handle(&delivery("Vulnerability Hook", &long, &json!({})))).dedup_key,
+        format!("{ID}/security.alert")
+    );
+    for state in ["dismissed", "resolved"] {
+        let body = with(VULNERABILITY, "/object_attributes/state", json!(state));
+        none(handle(&delivery("Vulnerability Hook", &body, &json!({}))));
+    }
+}
+
+#[test]
+fn an_unmapped_event_writes_nothing() {
+    // Signed and well-formed, but no event the intake reads.
+    for kind in [
+        "Wiki Page Hook",
+        "Emoji Hook",
+        "Feature Flag Hook",
+        "Member Hook",
+        "",
+    ] {
+        none(handle(&delivery(kind, NOTE_MR, &json!({}))));
+    }
+}

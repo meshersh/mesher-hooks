@@ -2,8 +2,8 @@
 // This notice may not be modified or removed.
 // SPDX-License-Identifier: Apache-2.0
 
-//! `setup` in `hook.json`: how to set the vendor up to call the hook, step
-//! by step, for a host to show next to the hook's URL. Every host reads
+//! `setup` in `hook.json`: how to set the vendor up to call the intake, step
+//! by step, for a host to show next to the intake's URL. Every host reads
 //! the same shape:
 //!
 //! ```json
@@ -12,7 +12,7 @@
 //!   "docs": "https://docs.pagerduty.com/integrations/webhooks",
 //!   "steps": [
 //!     { "text": "Open **Integrations › Generic Webhooks (v3)** and select **New Webhook**." },
-//!     { "text": "Paste the hook URL as **Webhook URL**.", "copy": "{{url}}" },
+//!     { "text": "Paste the intake URL as **Webhook URL**.", "copy": "{{url}}" },
 //!     { "text": "Under **Event Subscription**, tick these.", "events": [
 //!       { "name": "incident.triggered", "sends": ["incident.triggered"] },
 //!       "incident.priority_updated"
@@ -29,25 +29,25 @@
 //!   plain text with bold and code.
 //! - `copy`: a value shown with a Copy button. In it and in `template`, a
 //!   host replaces exactly `{{url}}` and `{{input.<name>}}` (an input the
-//!   hook declares that is not secret) and leaves every other `{{` as it
+//!   intake declares that is not secret) and leaves every other `{{` as it
 //!   is: a vendor's own template syntax (`{{{ALERT_TYPE}}}`, `{{ toJson .ID }}`)
 //!   is copied unchanged.
 //! - `events`: the vendor's own names of what to tick, with Copy all. Each
-//!   is a name, or `{"name", "sends"}`: the name and which of the hook's
+//!   is a name, or `{"name", "sends"}`: the name and which of the intake's
 //!   events ticking it makes the vendor send, so a host can say which boxes
 //!   the events a person routes need. A name alone says nothing about what
 //!   the box sends: left so where the vendor's documentation does not say.
-//! - `sendsUnticked` (on `setup`): the hook's events no box of these steps
+//! - `sendsUnticked` (on `setup`): the intake's events no box of these steps
 //!   sends: the vendor sends them from another of its settings, such as an
 //!   alert rule or another kind of webhook, which a step's text says (not
 //!   with nothing set up). Once any box says what it sends, every event of
-//!   the hook is sent by a box or named here, and none is both.
+//!   the intake is sent by a box or named here, and none is both.
 //! - `input`: the step yields that input's value; the host shows it there.
 //! - `template` (at most [`MAX_TEMPLATE`] bytes) and its `language`: a body
 //!   to paste, shown as code with Copy.
 //!
 //! Like `group`, `category` and the icon file, it is not part of what the
-//! hook prints: it lives only in `hook.json`. Every step comes from the
+//! intake prints: it lives only in `hook.json`. Every step comes from the
 //! vendor's documentation, which `docs` links; nothing is guessed.
 
 use std::collections::BTreeMap;
@@ -72,7 +72,7 @@ const SETUP_KEYS: [&str; 4] = ["vendor", "docs", "steps", "sendsUnticked"];
 const STEP_KEYS: [&str; 6] = ["text", "copy", "events", "input", "template", "language"];
 const BOX_KEYS: [&str; 2] = ["name", "sends"];
 
-/// An input the hook declares, as [`check`] needs it.
+/// An input the intake declares, as [`check`] needs it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Input<'a> {
     /// Its name.
@@ -81,12 +81,12 @@ pub struct Input<'a> {
     pub secret: bool,
 }
 
-/// Checks `setup`, given the inputs and the names of the events the hook
+/// Checks `setup`, given the inputs and the names of the events the intake
 /// declares.
 ///
 /// # Errors
 ///
-/// The first rule it breaks, addressed to the hook's author.
+/// The first rule it breaks, addressed to the intake's author.
 pub fn check(setup: &Value, inputs: &[Input<'_>], events: &[&str]) -> Result<(), Mismatch> {
     let bad = |why: String| mismatch(format!("{HOOK_FILE}: setup: {why}"));
     let Value::Object(setup) = setup else {
@@ -210,7 +210,7 @@ fn step<'a>(
         let input = input.as_str().unwrap_or_default();
         if !inputs.iter().any(|declared| declared.name == input) {
             return Err(format!(
-                "\"input\" {input:?} is not an input the hook declares"
+                "\"input\" {input:?} is not an input the intake declares"
             ));
         }
     }
@@ -231,17 +231,17 @@ fn step<'a>(
     }
 }
 
-/// The names in `list`: 1 to [`MAX_EVENTS`] of the hook's `events`, each
+/// The names in `list`: 1 to [`MAX_EVENTS`] of the intake's `events`, each
 /// once.
 fn hook_events<'a>(list: &'a Value, events: &[&str]) -> Result<Vec<&'a str>, String> {
     let list = list.as_array().map_or(&[][..], Vec::as_slice);
     if list.is_empty() || list.len() > MAX_EVENTS {
-        return Err(format!("lists 1 to {MAX_EVENTS} of the hook's events"));
+        return Err(format!("lists 1 to {MAX_EVENTS} of the intake's events"));
     }
     let mut names: Vec<&str> = Vec::with_capacity(list.len());
     for name in list {
         let Some(name) = name.as_str().filter(|name| events.contains(name)) else {
-            return Err(format!("names {name}, not one of the hook's events"));
+            return Err(format!("names {name}, not one of the intake's events"));
         };
         if names.contains(&name) {
             return Err(format!("names {name:?} twice"));
@@ -251,7 +251,7 @@ fn hook_events<'a>(list: &'a Value, events: &[&str]) -> Result<Vec<&'a str>, Str
     Ok(names)
 }
 
-/// Checks each `{{input.<name>}}` in `value`: an input the hook declares
+/// Checks each `{{input.<name>}}` in `value`: an input the intake declares
 /// that is not secret.
 fn fills(value: &str, inputs: &[Input<'_>]) -> Result<(), String> {
     const OPEN: &str = "{{input.";
@@ -265,7 +265,7 @@ fn fills(value: &str, inputs: &[Input<'_>]) -> Result<(), String> {
         match inputs.iter().find(|input| input.name == name) {
             None => {
                 return Err(format!(
-                    "fills in {{{{input.{name}}}}}, not an input the hook declares"
+                    "fills in {{{{input.{name}}}}}, not an input the intake declares"
                 ));
             }
             Some(input) if input.secret => {

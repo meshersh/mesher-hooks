@@ -1,0 +1,26 @@
+[package]
+name = "mesher-intake-stytch"
+description = "The Stytch intake: checks svix-signature and writes every event of a Stytch webhook endpoint (users, members, organizations, SAML and OIDC connections, SCIM groups, new devices), with the delivery as Stytch sent it."
+version = "1.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+hmac.workspace = true
+mesher-intake-sdk.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[[bin]]
+name = "stytch"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true

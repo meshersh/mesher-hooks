@@ -1,6 +1,6 @@
 [package]
 name = "hook-file"
-description = "Checks a hook's hook.json, the file a hooks catalog lists it from, against the hook itself."
+description = "Checks an intake's hook.json, the file an intakes catalog lists it from, against the intake itself."
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-mesher-hook-sdk.workspace = true
+mesher-intake-sdk.workspace = true
 mesher-manifest.workspace = true
 serde_json.workspace = true

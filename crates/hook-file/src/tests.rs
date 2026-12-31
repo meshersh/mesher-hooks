@@ -5,12 +5,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use mesher_hook_sdk::{Input, Manifest, png_icon, svg_icon};
+use mesher_intake_sdk::{Input, Manifest, png_icon, svg_icon};
 use serde_json::{Value, json};
 
-use super::{
-    HOOK_FILE, INDEX_FILE, assert_matches, check, check_index, is_event_name, setup_templates,
-};
+use super::{HOOK_FILE, assert_matches, check, check_index, is_event_name, setup_templates};
 
 const SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
 
@@ -45,24 +43,24 @@ fn file() -> Value {
     file
 }
 
-/// A hook folder holding `hook` as `hook.json` and the icon.
-fn hook(name: &str, hook: &Value) -> PathBuf {
+/// An intake folder holding `intake` as `hook.json` and the icon.
+fn intake(name: &str, intake: &Value) -> PathBuf {
     let dir = folder(name);
-    fs::write(dir.join(HOOK_FILE), hook.to_string()).unwrap();
+    fs::write(dir.join(HOOK_FILE), intake.to_string()).unwrap();
     fs::write(dir.join("icon.svg"), SVG).unwrap();
     dir
 }
 
 fn reason(name: &str, value: &Value) -> String {
-    check(&manifest(), &hook(name, value))
+    check(&manifest(), &intake(name, value))
         .unwrap_err()
         .to_string()
 }
 
 #[test]
-fn a_hook_file_matching_its_hook_passes() {
-    assert_eq!(check(&manifest(), &hook("ok", &file())), Ok(()));
-    assert_matches(&manifest(), hook("ok-assert", &file()).to_str().unwrap());
+fn a_hook_file_matching_its_intake_passes() {
+    assert_eq!(check(&manifest(), &intake("ok", &file())), Ok(()));
+    assert_matches(&manifest(), intake("ok-assert", &file()).to_str().unwrap());
 
     let png = include_bytes!("test-icon.png");
     let dir = folder("png");
@@ -78,7 +76,7 @@ fn a_hook_file_matching_its_hook_passes() {
 fn assert_matches_panics_with_the_reason() {
     let mut value = file();
     value.as_object_mut().unwrap().remove("group");
-    assert_matches(&manifest(), hook("panics", &value).to_str().unwrap());
+    assert_matches(&manifest(), intake("panics", &value).to_str().unwrap());
 }
 
 #[test]
@@ -96,7 +94,7 @@ fn a_missing_or_broken_hook_file_is_named() {
 }
 
 #[test]
-fn a_hook_is_filed_under_a_group_and_category() {
+fn an_intake_is_filed_under_a_group_and_category() {
     let mut value = file();
     value["category"] = json!(1);
     assert_eq!(
@@ -114,7 +112,7 @@ fn a_hook_is_filed_under_a_group_and_category() {
 }
 
 #[test]
-fn the_icon_is_a_file_next_to_it_that_the_hook_embeds() {
+fn the_icon_is_a_file_next_to_it_that_the_intake_embeds() {
     let mut value = file();
     for path in ["icon.gif", "../icon.svg", "art/icon.svg", "icon", ""] {
         value["icon"] = json!(path);
@@ -130,14 +128,14 @@ fn the_icon_is_a_file_next_to_it_that_the_hook_embeds() {
         reason("no-file", &value).starts_with("hook.json: its icon other.svg cannot be read: ")
     );
 
-    let dir = hook("big", &file());
+    let dir = intake("big", &file());
     fs::write(dir.join("icon.svg"), vec![b' '; 64 * 1024 + 1]).unwrap();
     assert_eq!(
         check(&manifest(), &dir).unwrap_err().to_string(),
         "hook.json: its icon icon.svg has 65537 bytes, at most 65536 are allowed"
     );
 
-    let dir = hook("other-icon", &file());
+    let dir = intake("other-icon", &file());
     fs::write(
         dir.join("icon.svg"),
         r#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>"#,
@@ -145,14 +143,14 @@ fn the_icon_is_a_file_next_to_it_that_the_hook_embeds() {
     .unwrap();
     let err = check(&manifest(), &dir).unwrap_err().to_string();
     assert!(
-        err.starts_with("the hook does not embed icon.svg as its icon"),
+        err.starts_with("the intake does not embed icon.svg as its icon"),
         "{err}"
     );
 }
 
 #[test]
 fn the_icon_file_is_a_safe_icon() {
-    let dir = hook("unsafe", &file());
+    let dir = intake("unsafe", &file());
     for bytes in [
         &br#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"#[..],
         &[0xff, 0xfe][..],
@@ -177,19 +175,19 @@ fn the_icon_file_is_a_safe_icon() {
 }
 
 #[test]
-fn every_other_key_is_what_the_hook_prints() {
+fn every_other_key_is_what_the_intake_prints() {
     let mut value = file();
     value["version"] = json!("2.0.0");
     let err = reason("version", &value);
     assert!(
-        err.starts_with("hook.json is not what the hook prints for `manifest`"),
+        err.starts_with("hook.json is not what the intake prints for `manifest`"),
         "{err}"
     );
     assert!(err.contains("\"version\": \"1.0.0\""), "{err}");
     assert!(err.contains("\"group\": \"software\""), "{err}");
     let mut value = file();
     value["extra"] = json!(true);
-    assert!(reason("extra", &value).starts_with("hook.json is not what the hook prints"));
+    assert!(reason("extra", &value).starts_with("hook.json is not what the intake prints"));
 }
 
 #[test]
@@ -227,50 +225,50 @@ fn an_event_name_mesher_refuses_fails_with_meshers_words() {
     value["group"] = json!("software");
     value["category"] = json!("developer-tools");
     assert_eq!(
-        check(&camel, &hook("camel", &value))
+        check(&camel, &intake("camel", &value))
             .unwrap_err()
             .to_string(),
         "hook.json: event name \"demo.titleUpdated\" must be lowercase letters, digits, '.', '_' and '-', starting with a letter, at most 64"
     );
 }
 
-/// Every hook's `hook.json` declares only names mesher takes, read from the
-/// file itself, as a hooks catalog reads it.
+/// Every intake's `hook.json` declares only names mesher takes, read from the
+/// file itself, as an intakes catalog reads it.
 #[test]
 fn every_hook_file_declares_event_names_mesher_takes() {
-    let hooks = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../hooks");
+    let intakes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../intakes");
     let mut refused = Vec::new();
-    for entry in fs::read_dir(&hooks).unwrap() {
+    for entry in fs::read_dir(&intakes).unwrap() {
         let dir = entry.unwrap().path();
         let source = fs::read_to_string(dir.join(HOOK_FILE)).unwrap();
         let file: Value = serde_json::from_str(&source).unwrap();
         for event in file["events"].as_array().unwrap() {
             let name = event["name"].as_str().unwrap();
             if !is_event_name(name) {
-                let hook = dir.file_name().unwrap().to_string_lossy().into_owned();
-                refused.push(format!("hooks/{hook}/{HOOK_FILE}: {name}"));
+                let intake = dir.file_name().unwrap().to_string_lossy().into_owned();
+                refused.push(format!("intakes/{intake}/{HOOK_FILE}: {name}"));
             }
         }
     }
     assert_eq!(refused, Vec::<String>::new());
 }
 
-/// Every hook in this repository has a `hook.json` its tests check.
+/// Every intake in this repository has a `hook.json` its tests check.
 #[test]
-fn every_hook_has_a_checked_hook_file() {
-    let hooks = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../hooks");
+fn every_intake_has_a_checked_hook_file() {
+    let intakes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../intakes");
     let mut seen = 0;
-    for entry in fs::read_dir(&hooks).unwrap() {
+    for entry in fs::read_dir(&intakes).unwrap() {
         let dir = entry.unwrap().path();
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
         assert!(
             dir.join(HOOK_FILE).is_file(),
-            "hooks/{name} has no {HOOK_FILE}"
+            "intakes/{name} has no {HOOK_FILE}"
         );
         let tests = fs::read_to_string(dir.join("src/tests.rs")).unwrap_or_default();
         assert!(
             tests.contains("hook_file::assert_matches"),
-            "hooks/{name}/src/tests.rs must call hook_file::assert_matches(&manifest(), env!(\"CARGO_MANIFEST_DIR\"))"
+            "intakes/{name}/src/tests.rs must call hook_file::assert_matches(&manifest(), env!(\"CARGO_MANIFEST_DIR\"))"
         );
         seen += 1;
     }
@@ -278,7 +276,7 @@ fn every_hook_has_a_checked_hook_file() {
 }
 
 #[test]
-fn the_repository_index_lists_every_hook() {
+fn the_repository_indexes_list_every_intake() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     if let Err(err) = check_index(&root) {
         panic!("{err}");
@@ -286,34 +284,61 @@ fn the_repository_index_lists_every_hook() {
 }
 
 #[test]
-fn an_index_that_misses_or_adds_a_hook_says_what_it_should_hold() {
+fn an_index_that_misses_or_adds_an_intake_says_what_it_should_hold() {
     let root = folder("index");
     let err = check_index(&root).unwrap_err().to_string();
-    assert!(err.starts_with("hooks/ cannot be read: "), "{err}");
+    assert!(err.starts_with("intakes/ cannot be read: "), "{err}");
     for name in ["b", "a"] {
-        fs::create_dir_all(root.join("hooks").join(name)).unwrap();
-        fs::write(root.join("hooks").join(name).join(HOOK_FILE), "{}").unwrap();
+        fs::create_dir_all(root.join("intakes").join(name)).unwrap();
+        fs::write(root.join("intakes").join(name).join(HOOK_FILE), "{}").unwrap();
     }
-    fs::create_dir_all(root.join("hooks/not-a-hook")).unwrap();
-    let wanted = "mesher-hooks.json must list every hook's hook.json, in path order, and nothing else:\n{\n  \"manifestVersion\": 1,\n  \"hooks\": [\n    { \"manifest\": \"hooks/a/hook.json\" },\n    { \"manifest\": \"hooks/b/hook.json\" }\n  ]\n}";
-    let index = |hooks: Value| json!({ "manifestVersion": 1, "hooks": hooks });
-    let a = json!({ "manifest": "hooks/a/hook.json" });
-    let b = json!({ "manifest": "hooks/b/hook.json" });
-    for bad in [
-        index(json!([a])),
-        index(json!([b, a])),
-        index(json!([a, b, { "manifest": "hooks/c/hook.json" }])),
-        index(json!([a, { "file": "hooks/b/hook.json" }])),
-        index(json!("hooks")),
-        json!({ "manifestVersion": 2, "hooks": [a, b] }),
-        json!({ "manifestVersion": 1, "hooks": [a, b], "extra": true }),
-        json!([a, b]),
+    fs::create_dir_all(root.join("intakes/not-an-intake")).unwrap();
+    let a = json!({ "manifest": "intakes/a/hook.json" });
+    let b = json!({ "manifest": "intakes/b/hook.json" });
+    let write = |file: &str, index: &Value| {
+        fs::write(root.join(file), index.to_string()).unwrap();
+    };
+    let good = |key: &str| json!({ "manifestVersion": 1, key: [a, b] });
+    // Each index is held to the list with the other one as it should be.
+    for (file, key, other, other_key) in [
+        (
+            "mesher-intakes.json",
+            "intakes",
+            "mesher-hooks.json",
+            "hooks",
+        ),
+        (
+            "mesher-hooks.json",
+            "hooks",
+            "mesher-intakes.json",
+            "intakes",
+        ),
     ] {
-        fs::write(root.join(INDEX_FILE), bad.to_string()).unwrap();
-        assert_eq!(check_index(&root).unwrap_err().to_string(), wanted, "{bad}");
+        write(other, &good(other_key));
+        let _ = fs::remove_file(root.join(file));
+        let wanted = format!(
+            "{file} must list every intake's hook.json, in path order, and nothing else:\n{{\n  \"manifestVersion\": 1,\n  \"{key}\": [\n    {{ \"manifest\": \"intakes/a/hook.json\" }},\n    {{ \"manifest\": \"intakes/b/hook.json\" }}\n  ]\n}}"
+        );
+        let missing = check_index(&root).unwrap_err().to_string();
+        assert_eq!(missing, wanted, "no {file}");
+        let index = |list: Value| json!({ "manifestVersion": 1, key: list });
+        for bad in [
+            index(json!([a])),
+            index(json!([b, a])),
+            index(json!([a, b, { "manifest": "intakes/c/hook.json" }])),
+            index(json!([a, { "file": "intakes/b/hook.json" }])),
+            index(json!("intakes")),
+            good(other_key),
+            json!({ "manifestVersion": 2, key: [a, b] }),
+            json!({ "manifestVersion": 1, key: [a, b], "extra": true }),
+            json!([a, b]),
+        ] {
+            write(file, &bad);
+            assert_eq!(check_index(&root).unwrap_err().to_string(), wanted, "{bad}");
+        }
+        write(file, &good(key));
+        assert_eq!(check_index(&root), Ok(()));
     }
-    fs::write(root.join(INDEX_FILE), index(json!([a, b])).to_string()).unwrap();
-    assert_eq!(check_index(&root), Ok(()));
 }
 
 /// A `setup` that passes every rule, for the [`manifest`]'s input.
@@ -323,7 +348,7 @@ fn setup() -> Value {
         "docs": "https://demo.example/docs/webhooks",
         "steps": [
             { "text": "Open **Settings › Webhooks**." },
-            { "text": "Paste the hook URL.", "copy": "{{url}}" },
+            { "text": "Paste the intake URL.", "copy": "{{url}}" },
             { "text": "Tick these.", "events": ["demo.happened"] },
             { "text": "Paste the secret Demo shows.", "input": "webhookSecret" },
             { "text": "Use this payload.", "template": "{\"id\": \"$ID\"}", "language": "json" },
@@ -332,10 +357,10 @@ fn setup() -> Value {
 }
 
 #[test]
-fn a_setup_is_not_what_the_hook_prints() {
+fn a_setup_is_not_what_the_intake_prints() {
     let mut value = file();
     value["setup"] = setup();
-    assert_eq!(check(&manifest(), &hook("setup", &value)), Ok(()));
+    assert_eq!(check(&manifest(), &intake("setup", &value)), Ok(()));
 }
 
 /// `setup` with the value at `pointer` set to `value`, or removed when it
@@ -411,7 +436,7 @@ fn a_setup_breaking_a_rule_says_which() {
         (
             "/steps/3/input",
             json!("token"),
-            "step 4: \"input\" \"token\" is not an input the hook declares",
+            "step 4: \"input\" \"token\" is not an input the intake declares",
         ),
         (
             "/steps/4/template",
@@ -461,7 +486,7 @@ fn a_setup_showing_html_links_or_a_secret_says_which() {
         (
             "/steps/1/copy",
             json!("{{input.token}}"),
-            "step 2: \"copy\" fills in {{input.token}}, not an input the hook declares",
+            "step 2: \"copy\" fills in {{input.token}}, not an input the intake declares",
         ),
         (
             "/steps/1/copy",
@@ -498,7 +523,7 @@ fn a_setup_fills_in_only_inputs_it_may_show() {
     value["setup"]["steps"][4]["template"] = json!(
         "{\"type\": \"{{{ALERT_TYPE}}}\", \"id\": {{ toJson .ID }}, \"site\": \"{{input.site}}\"}"
     );
-    assert_eq!(check(&manifest, &hook("setup-fills", &value)), Ok(()));
+    assert_eq!(check(&manifest, &intake("setup-fills", &value)), Ok(()));
 }
 
 #[test]
@@ -517,12 +542,12 @@ fn a_mismatch_keeps_setup_in_what_the_file_should_hold() {
 fn setup_templates_are_the_bodies_to_paste() {
     let mut value = file();
     value["setup"] = setup();
-    let dir = hook("setup-templates", &value);
+    let dir = intake("setup-templates", &value);
     assert_eq!(
         setup_templates(dir.to_str().unwrap()),
         ["{\"id\": \"$ID\"}"]
     );
-    let dir = hook("setup-templates-none", &file());
+    let dir = intake("setup-templates-none", &file());
     assert_eq!(setup_templates(dir.to_str().unwrap()), [] as [String; 0]);
 }
 
@@ -581,7 +606,7 @@ fn a_box_may_say_which_events_it_sends() {
     for (i, setup) in cases.into_iter().enumerate() {
         let (manifest, value) = two_events(setup);
         assert_eq!(
-            check(&manifest, &hook(&format!("setup-sends-{i}"), &value)),
+            check(&manifest, &intake(&format!("setup-sends-{i}"), &value)),
             Ok(()),
             "{i}"
         );
@@ -616,26 +641,26 @@ fn what_a_box_sends_breaking_a_rule_says_which() {
         ),
         (
             boxes(json!([{ "name": "Demos" }]), None),
-            "step 3: the box \"Demos\": \"sends\" lists 1 to 64 of the hook's events",
+            "step 3: the box \"Demos\": \"sends\" lists 1 to 64 of the intake's events",
         ),
         (
             boxes(json!([{ "name": "Demos", "sends": [] }]), None),
-            "step 3: the box \"Demos\": \"sends\" lists 1 to 64 of the hook's events",
+            "step 3: the box \"Demos\": \"sends\" lists 1 to 64 of the intake's events",
         ),
         (
             boxes(
                 json!([{ "name": "Demos", "sends": vec!["demo.happened"; 65] }]),
                 None,
             ),
-            "step 3: the box \"Demos\": \"sends\" lists 1 to 64 of the hook's events",
+            "step 3: the box \"Demos\": \"sends\" lists 1 to 64 of the intake's events",
         ),
         (
             boxes(json!([{ "name": "Demos", "sends": ["demo.gone"] }]), None),
-            "step 3: the box \"Demos\": \"sends\" names \"demo.gone\", not one of the hook's events",
+            "step 3: the box \"Demos\": \"sends\" names \"demo.gone\", not one of the intake's events",
         ),
         (
             boxes(json!([{ "name": "Demos", "sends": [7] }]), None),
-            "step 3: the box \"Demos\": \"sends\" names 7, not one of the hook's events",
+            "step 3: the box \"Demos\": \"sends\" names 7, not one of the intake's events",
         ),
         (
             boxes(
@@ -646,11 +671,11 @@ fn what_a_box_sends_breaking_a_rule_says_which() {
         ),
         (
             boxes(json!([both]), Some(json!("demo.ended"))),
-            "\"sendsUnticked\" lists 1 to 64 of the hook's events",
+            "\"sendsUnticked\" lists 1 to 64 of the intake's events",
         ),
         (
             boxes(json!([both]), Some(json!(["demo.gone"]))),
-            "\"sendsUnticked\" names \"demo.gone\", not one of the hook's events",
+            "\"sendsUnticked\" names \"demo.gone\", not one of the intake's events",
         ),
         (
             boxes(json!([both]), Some(json!(["demo.ended"]))),
@@ -671,7 +696,7 @@ fn what_a_box_sends_breaking_a_rule_says_which() {
     for (i, (setup, wanted)) in cases.into_iter().enumerate() {
         let (manifest, value) = two_events(setup);
         assert_eq!(
-            check(&manifest, &hook(&format!("setup-sends-bad-{i}"), &value))
+            check(&manifest, &intake(&format!("setup-sends-bad-{i}"), &value))
                 .unwrap_err()
                 .to_string(),
             format!("hook.json: setup: {wanted}"),

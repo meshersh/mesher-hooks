@@ -1,0 +1,27 @@
+[package]
+name = "mesher-intake-gitlab"
+description = "The GitLab intake: checks the webhook's signing token (webhook-signature) or secret token (X-Gitlab-Token) and writes events for pipelines, failed jobs, merge requests and reviews, issues, comments, deployments, releases, tags, pushes and vulnerabilities, each with the delivery as GitLab sent it."
+version = "3.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+hmac.workspace = true
+mesher-intake-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[[bin]]
+name = "gitlab"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true

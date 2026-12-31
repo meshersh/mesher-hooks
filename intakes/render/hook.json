@@ -1,0 +1,116 @@
+{
+  "abiVersion": 1,
+  "name": "render",
+  "version": "3.0.1",
+  "description": "Deploys failed or succeeded, builds failed, services failed or suspended, and cron job runs failed. Checks webhook-signature (Standard Webhooks).",
+  "group": "software",
+  "category": "developer-tools",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Render",
+    "docs": "https://render.com/docs/webhooks",
+    "steps": [
+      {
+        "text": "In the Render workspace (Pro plan or higher, workspace admins only), open **Integrations › Webhooks** and select **+ Create Webhook**."
+      },
+      {
+        "text": "Give it a **Name**, and the intake URL as its **URL**.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "Select these event types (the dashboard shows each in words, such as **Build Ended** for `build_ended`), then select **Create Webhook**.",
+        "events": [
+          {
+            "name": "deploy_ended",
+            "sends": [
+              "deploy.failed",
+              "deploy.succeeded"
+            ]
+          },
+          {
+            "name": "build_ended",
+            "sends": [
+              "build.failed"
+            ]
+          },
+          {
+            "name": "server_failed",
+            "sends": [
+              "server.failed"
+            ]
+          },
+          {
+            "name": "server_hardware_failure",
+            "sends": [
+              "server.hardware_failed"
+            ]
+          },
+          {
+            "name": "service_suspended",
+            "sends": [
+              "service.suspended"
+            ]
+          },
+          {
+            "name": "cron_job_run_ended",
+            "sends": [
+              "cron_job.failed"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Paste the webhook's **Signing secret** (`whsec_…`, on its **Settings** page).",
+        "input": "signingSecret"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "signingSecret",
+      "label": "Signing secret of the Render webhook",
+      "placeholder": "whsec_…",
+      "type": "string",
+      "secret": true,
+      "fromProvider": true,
+      "required": true
+    },
+    {
+      "name": "services",
+      "label": "Service IDs or names (empty is every service)",
+      "placeholder": "srv-cukouhrtq21c73e9scng",
+      "type": "array",
+      "items": "string"
+    }
+  ],
+  "events": [
+    {
+      "name": "deploy.failed",
+      "description": "A deploy failed"
+    },
+    {
+      "name": "deploy.succeeded",
+      "description": "A deploy succeeded"
+    },
+    {
+      "name": "build.failed",
+      "description": "A build failed"
+    },
+    {
+      "name": "server.failed",
+      "description": "A service became unavailable, usually due to a runtime error"
+    },
+    {
+      "name": "server.hardware_failed",
+      "description": "A service became unavailable due to a hardware failure"
+    },
+    {
+      "name": "service.suspended",
+      "description": "A service was suspended"
+    },
+    {
+      "name": "cron_job.failed",
+      "description": "A cron job run failed"
+    }
+  ]
+}

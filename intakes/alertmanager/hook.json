@@ -1,0 +1,57 @@
+{
+  "abiVersion": 1,
+  "name": "alertmanager",
+  "version": "3.0.1",
+  "description": "Prometheus Alertmanager: an alert firing or resolved. Checks the Authorization bearer token.",
+  "group": "software",
+  "category": "developer-tools",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Prometheus Alertmanager",
+    "docs": "https://prometheus.io/docs/alerting/latest/configuration/#webhook_config",
+    "steps": [
+      {
+        "text": "Add a receiver to Alertmanager's configuration, and route the alerts an agent should get to it.",
+        "template": "receivers:\n  - name: mesher\n    webhook_configs:\n      - url: <the intake's URL>\n        send_resolved: true\n        http_config:\n          authorization:\n            credentials: <the token>\n",
+        "language": "yaml"
+      },
+      {
+        "text": "Set `url` to the intake URL.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "Set `credentials` to the intake's token. Leave `authorization.type` and `payload` unset.",
+        "input": "token"
+      },
+      {
+        "text": "Reload Alertmanager."
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "token",
+      "label": "Token: the webhook_config's http_config.authorization.credentials",
+      "type": "string",
+      "secret": true,
+      "required": true
+    },
+    {
+      "name": "labels",
+      "label": "Labels the alert must have, each name=value (empty is every alert)",
+      "placeholder": "severity=critical, team=payments",
+      "type": "array",
+      "items": "string"
+    }
+  ],
+  "events": [
+    {
+      "name": "alert.firing",
+      "description": "An alert is firing"
+    },
+    {
+      "name": "alert.resolved",
+      "description": "An alert was resolved"
+    }
+  ]
+}

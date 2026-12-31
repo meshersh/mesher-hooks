@@ -1,0 +1,23 @@
+[package]
+name = "mesher-intake-splunk-oncall"
+description = "The Splunk On-Call (VictorOps) outgoing webhook intake: checks a token in a custom header and writes incident events, each with the body its payload template rendered, as Splunk On-Call sent it."
+version = "3.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mesher-intake-sdk.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "splunk-oncall"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true

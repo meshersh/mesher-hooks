@@ -107,7 +107,7 @@ dependencies = [
 name = "hook-file"
 version = "0.1.0"
 dependencies = [
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "mesher-manifest",
  "serde_json",
 ]
@@ -250,419 +250,419 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
-name = "mesher-hook-agentrq"
-version = "1.0.2"
+name = "mesher-intake-agentrq"
+version = "1.0.3"
 dependencies = [
  "base64",
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "mesher-hook-alertmanager"
-version = "3.0.0"
+name = "mesher-intake-alertmanager"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-auth0"
-version = "1.0.0"
+name = "mesher-intake-auth0"
+version = "1.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-azure-devops"
-version = "3.0.0"
+name = "mesher-intake-azure-devops"
+version = "3.0.1"
 dependencies = [
  "base64",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-basecamp"
-version = "1.0.0"
+name = "mesher-intake-basecamp"
+version = "1.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-betterstack"
-version = "3.0.0"
+name = "mesher-intake-betterstack"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-bitbucket"
-version = "3.0.0"
+name = "mesher-intake-bitbucket"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-bugsnag"
-version = "3.0.0"
+name = "mesher-intake-bugsnag"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-buildkite"
-version = "3.0.0"
+name = "mesher-intake-buildkite"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-checkly"
-version = "3.0.0"
+name = "mesher-intake-checkly"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-circleci"
-version = "3.0.0"
+name = "mesher-intake-circleci"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-clerk"
-version = "1.0.0"
+name = "mesher-intake-clerk"
+version = "1.0.1"
 dependencies = [
  "base64",
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "mesher-hook-clickup"
-version = "1.0.0"
+name = "mesher-intake-clickup"
+version = "1.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-cloudflare"
-version = "3.0.0"
+name = "mesher-intake-cloudflare"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-datadog"
-version = "3.0.0"
+name = "mesher-intake-datadog"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-docker-hub"
-version = "3.0.0"
+name = "mesher-intake-docker-hub"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-firehydrant"
-version = "3.0.0"
+name = "mesher-intake-firehydrant"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-fusionauth"
-version = "1.0.0"
+name = "mesher-intake-fusionauth"
+version = "1.0.1"
 dependencies = [
  "base64",
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "mesher-hook-github"
-version = "3.1.0"
+name = "mesher-intake-github"
+version = "3.1.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-gitlab"
-version = "3.0.0"
+name = "mesher-intake-gitlab"
+version = "3.0.1"
 dependencies = [
  "base64",
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "mesher-hook-grafana"
-version = "3.0.0"
-dependencies = [
- "hook-file",
- "mesher-hook-sdk",
- "serde_json",
-]
-
-[[package]]
-name = "mesher-hook-hcp-terraform"
-version = "3.0.0"
-dependencies = [
- "hmac",
- "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "mesher-hook-heroku"
-version = "3.0.0"
+name = "mesher-intake-grafana"
+version = "3.0.1"
 dependencies = [
- "base64",
+ "hook-file",
+ "mesher-intake-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "mesher-intake-hcp-terraform"
+version = "3.0.1"
+dependencies = [
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "mesher-hook-honeycomb"
-version = "3.0.0"
-dependencies = [
- "hook-file",
- "mesher-hook-sdk",
- "serde_json",
-]
-
-[[package]]
-name = "mesher-hook-incident-io"
-version = "3.0.0"
+name = "mesher-intake-heroku"
+version = "3.0.1"
 dependencies = [
  "base64",
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "mesher-hook-jira"
-version = "3.2.0"
+name = "mesher-intake-honeycomb"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
- "serde",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-launchdarkly"
-version = "3.0.0"
-dependencies = [
- "hook-file",
- "mesher-hook-sdk",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "mesher-hook-linear"
-version = "3.1.0"
-dependencies = [
- "hook-file",
- "mesher-hook-sdk",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "mesher-hook-microsoft-planner"
-version = "1.0.0"
-dependencies = [
- "hook-file",
- "mesher-hook-sdk",
- "serde_json",
-]
-
-[[package]]
-name = "mesher-hook-netlify"
-version = "0.3.0"
+name = "mesher-intake-incident-io"
+version = "3.0.1"
 dependencies = [
  "base64",
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
+ "serde",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "mesher-hook-newrelic"
-version = "3.0.0"
+name = "mesher-intake-jira"
+version = "3.2.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
+ "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-notion"
-version = "1.0.0"
+name = "mesher-intake-launchdarkly"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
+ "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-openproject"
-version = "1.0.0"
+name = "mesher-intake-linear"
+version = "3.1.1"
+dependencies = [
+ "hook-file",
+ "mesher-intake-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mesher-intake-microsoft-planner"
+version = "1.0.1"
+dependencies = [
+ "hook-file",
+ "mesher-intake-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "mesher-intake-netlify"
+version = "0.3.1"
+dependencies = [
+ "base64",
+ "hmac",
+ "hook-file",
+ "mesher-intake-sdk",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "mesher-intake-newrelic"
+version = "3.0.1"
+dependencies = [
+ "hook-file",
+ "mesher-intake-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "mesher-intake-notion"
+version = "1.0.1"
+dependencies = [
+ "hook-file",
+ "mesher-intake-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "mesher-intake-openproject"
+version = "1.0.1"
 dependencies = [
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
  "sha1",
 ]
 
 [[package]]
-name = "mesher-hook-opsgenie"
-version = "3.0.0"
+name = "mesher-intake-opsgenie"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-pagerduty"
-version = "3.0.0"
+name = "mesher-intake-pagerduty"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-plane"
-version = "1.0.0"
+name = "mesher-intake-plane"
+version = "1.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-railway"
-version = "3.0.0"
+name = "mesher-intake-railway"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-render"
-version = "3.0.0"
+name = "mesher-intake-render"
+version = "3.0.1"
 dependencies = [
  "base64",
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "mesher-hook-rollbar"
-version = "3.0.0"
+name = "mesher-intake-rollbar"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-rootly"
-version = "3.0.0"
+name = "mesher-intake-rootly"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-sdk"
-version = "0.7.0"
+name = "mesher-intake-sdk"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "76c48e19d43fc67fccc4190cfff40765cb92db1a704aef8dbee76b27b869c5fc"
+checksum = "d732307802f21620a7c63650ef5afe69f0dc9fb1f830ac2434102803e2e12a7f"
 dependencies = [
  "base64",
  "hmac",
@@ -672,172 +672,172 @@ dependencies = [
 ]
 
 [[package]]
-name = "mesher-hook-sentry"
-version = "3.1.0"
+name = "mesher-intake-sentry"
+version = "3.1.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-shortcut"
-version = "1.0.0"
+name = "mesher-intake-shortcut"
+version = "1.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-snyk"
-version = "3.0.0"
+name = "mesher-intake-snyk"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-sonarqube-cloud"
-version = "3.0.0"
+name = "mesher-intake-sonarqube-cloud"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-splunk-oncall"
-version = "3.0.0"
+name = "mesher-intake-splunk-oncall"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-statuspage"
-version = "3.0.0"
+name = "mesher-intake-statuspage"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-stripe"
-version = "3.0.0"
+name = "mesher-intake-stripe"
+version = "3.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-stytch"
-version = "1.0.0"
+name = "mesher-intake-stytch"
+version = "1.0.1"
 dependencies = [
  "base64",
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "mesher-hook-supabase"
-version = "3.0.0"
+name = "mesher-intake-supabase"
+version = "3.0.1"
 dependencies = [
  "base64",
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "mesher-hook-todoist"
-version = "1.0.0"
+name = "mesher-intake-todoist"
+version = "1.0.1"
 dependencies = [
  "base64",
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
-name = "mesher-hook-trello"
-version = "1.0.0"
+name = "mesher-intake-trello"
+version = "1.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-vercel"
-version = "0.3.0"
+name = "mesher-intake-vercel"
+version = "0.3.1"
 dependencies = [
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
  "sha1",
 ]
 
 [[package]]
-name = "mesher-hook-workos"
-version = "1.0.0"
+name = "mesher-intake-workos"
+version = "1.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-wrike"
-version = "1.0.0"
+name = "mesher-intake-wrike"
+version = "1.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-youtrack"
-version = "1.0.0"
+name = "mesher-intake-youtrack"
+version = "1.0.1"
 dependencies = [
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "mesher-hook-zoho-projects"
-version = "1.0.0"
+name = "mesher-intake-zoho-projects"
+version = "1.0.1"
 dependencies = [
  "base64",
  "hmac",
  "hook-file",
- "mesher-hook-sdk",
+ "mesher-intake-sdk",
  "serde_json",
  "sha2",
 ]
 
 [[package]]
 name = "mesher-manifest"
-version = "0.7.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e005c9c1d3822452cd5b147ced879c0080401a7c8552e54870d18131e4275ef7"
+checksum = "c512f4996d090cd03ddf5c89da41ff5ab4901b1ca786be70b5d692651487a069"
 dependencies = [
  "base64",
  "percent-encoding",
