@@ -2,10 +2,22 @@
   "type": "session.inputRequested",
   "timestamp": "2025-12-31T23:50:00Z",
   "data": {
-    "id": "0exampleSs1",
-    "workspaceId": "0exampleWs1",
-    "taskId": "0exampleTk1",
-    "status": "waiting",
-    "createdAt": "2025-12-31T23:41:00Z"
+    "actor": "agent",
+    "origin": "invalid",
+    "resourceId": "0exampleSs1",
+    "session": {
+      "id": "0exampleSs1",
+      "machineId": "0exampleMc1",
+      "workspaceId": "0exampleWs1",
+      "kind": "claude-code",
+      "agent": "claude-code",
+      "asking": true,
+      "status": "running",
+      "cols": 120,
+      "rows": 40,
+      "startedAt": "2025-12-31T23:41:02Z",
+      "createdAt": "2025-12-31T23:41:00Z"
+    },
+    "workspaceId": "0exampleWs1"
   }
 }
