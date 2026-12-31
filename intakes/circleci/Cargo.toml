@@ -1,0 +1,24 @@
+[package]
+name = "mesher-intake-circleci"
+description = "The CircleCI outbound webhook intake: checks circleci-signature and writes workflow failed, succeeded, errored and canceled and job failed events, each with the webhook as CircleCI sent it."
+version = "3.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mesher-intake-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+hook-file.workspace = true
+
+[[bin]]
+name = "circleci"
+path = "src/main.rs"

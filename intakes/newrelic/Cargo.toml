@@ -1,0 +1,23 @@
+[package]
+name = "mesher-intake-newrelic"
+description = "The New Relic webhook intake: checks the Authorization bearer token and writes issue activated, acknowledged and closed events, each with the body its payload template rendered, as New Relic sent it."
+version = "3.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mesher-intake-sdk.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "newrelic"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true

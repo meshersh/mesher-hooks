@@ -1,0 +1,187 @@
+// Copyright 2026 Contextual, Inc. https://mesher.sh
+// This notice may not be modified or removed.
+// SPDX-License-Identifier: Apache-2.0
+
+//! The Prometheus Alertmanager intake: for a `webhook_config` receiver of
+//! Alertmanager. Alertmanager does not sign its webhooks; its `http_config`
+//! can send an `Authorization` header, and its `authorization` section sends
+//! `Authorization: Bearer <credentials>` by default. So the receiver is set
+//! up with the registration's token as those credentials, and the intake takes
+//! a request only when the header holds it.
+//!
+//! A notification carries a group of alerts. The intake writes one event per
+//! alert that is firing or resolved. Its payload is the
+//! notification as Alertmanager sent it with `alerts` cut down to that one
+//! alert (`[alert]`), every other field untouched, for the routes' tools and
+//! workflows to read. Alertmanager sends a group again when it changes and each repeat interval; the dedup
+//! key, the alert's fingerprint, status and start, makes an alert fire once
+//! per start and once more when it resolves. A registration may watch only
+//! alerts whose labels match some `name=value` pairs; anything else is
+//! accepted and writes nothing.
+//!
+//! Alertmanager's documentation:
+//! - <https://prometheus.io/docs/alerting/latest/configuration/#webhook_config>:
+//!   the `webhook_config` (`url`, `send_resolved`, `http_config`,
+//!   `max_alerts`, `payload`) and the JSON it posts, version 4 (`receiver`,
+//!   `status`, `externalURL`, `alerts` of `status`, `labels`, `annotations`,
+//!   `startsAt`, `endsAt`, `generatorURL`, `fingerprint`).
+//! - <https://prometheus.io/docs/alerting/latest/configuration/#http_config>:
+//!   `authorization` (`type`, default `Bearer`; `credentials`) and
+//!   `basic_auth`, which set the `Authorization` header.
+
+use mesher_intake_sdk::{
+    EventOut, HandleInput, Input, InputType, Manifest, Output, equal, svg_icon,
+};
+use serde_json::Value;
+
+/// What the intake is.
+#[must_use]
+pub fn manifest() -> Manifest {
+    Manifest::new("alertmanager", env!("CARGO_PKG_VERSION"))
+        .description(
+            "Prometheus Alertmanager: an alert firing or resolved. Checks the Authorization \
+             bearer token.",
+        )
+        .icon(svg_icon(include_str!("../icon.svg")))
+        .input(
+            Input::string(
+                "token",
+                "Token: the webhook_config's http_config.authorization.credentials",
+            )
+            .secret()
+            .required(),
+        )
+        .input(
+            Input::array(
+                "labels",
+                "Labels the alert must have, each name=value (empty is every alert)",
+                InputType::String,
+            )
+            .placeholder("severity=critical, team=payments"),
+        )
+        .event("alert.firing", "An alert is firing")
+        .event("alert.resolved", "An alert was resolved")
+}
+
+/// What becomes of one request.
+#[must_use]
+pub fn handle(input: &HandleInput) -> Output {
+    let token = input.input_str("token").unwrap_or_default();
+    let sent = input
+        .request
+        .header("Authorization")
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .unwrap_or_default();
+    if token.is_empty() || !equal(token.as_bytes(), sent.as_bytes()) {
+        return Output::reject("Authorization is not \"Bearer <token>\" with the token");
+    }
+    let Ok(body) = serde_json::from_slice::<Value>(&input.request.body) else {
+        return Output::reject("the body is not JSON: leave the webhook_config's payload unset");
+    };
+    let Value::Object(mut rest) = body else {
+        return Output::accept(Vec::new());
+    };
+    let Some(Value::Array(alerts)) = rest.remove("alerts") else {
+        return Output::accept(Vec::new());
+    };
+    let matchers = input.input_strs("labels");
+    let events = alerts
+        .into_iter()
+        .filter_map(|alert| {
+            let read = Alert::read(&alert);
+            if !read.matches(&matchers) {
+                return None;
+            }
+            let name = read.event()?;
+            // The notification with this one alert.
+            let mut payload = rest.clone();
+            payload.insert("alerts".to_owned(), Value::Array(vec![alert]));
+            let mut event = EventOut::new(name, Value::Object(payload));
+            if !read.fingerprint.is_empty() {
+                event = event.dedup_key(format!(
+                    "{}/{}/{}",
+                    read.fingerprint, read.status, read.starts_at
+                ));
+            }
+            Some(event)
+        })
+        .collect();
+    Output::accept(events)
+}
+
+/// The string field `name` of `object`, trimmed; empty when it is missing or
+/// not a string.
+fn text(object: &Value, name: &str) -> String {
+    object
+        .get(name)
+        .and_then(Value::as_str)
+        .map_or_else(String::new, |value| value.trim().to_owned())
+}
+
+/// The string values of the object field `name`; none when it is missing or
+/// not an object (labels hold strings only).
+fn strings(object: &Value, name: &str) -> Vec<(String, String)> {
+    object
+        .get(name)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())))
+        .collect()
+}
+
+/// One alert of a notification.
+#[derive(Debug, Default)]
+struct Alert {
+    status: String,
+    labels: Vec<(String, String)>,
+    starts_at: String,
+    fingerprint: String,
+}
+
+impl Alert {
+    fn read(alert: &Value) -> Self {
+        Self {
+            status: text(alert, "status"),
+            labels: strings(alert, "labels"),
+            starts_at: text(alert, "startsAt"),
+            fingerprint: text(alert, "fingerprint"),
+        }
+    }
+
+    /// The value of the label `name`.
+    fn label(&self, name: &str) -> Option<&str> {
+        self.labels
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Whether the alert has every `name=value` label of `matchers` (a bare
+    /// `name`: has the label); no matchers take every alert.
+    fn matches(&self, matchers: &[&str]) -> bool {
+        matchers.iter().all(|matcher| {
+            let (name, value) = matcher
+                .split_once('=')
+                .map_or((matcher.trim(), None), |(name, value)| {
+                    (name.trim(), Some(value.trim()))
+                });
+            name.is_empty()
+                || self
+                    .label(name)
+                    .is_some_and(|have| value.is_none_or(|want| have == want))
+        })
+    }
+
+    /// The name of the alert's event, when it is firing or resolved.
+    fn event(&self) -> Option<&'static str> {
+        match self.status.as_str() {
+            "firing" => Some("alert.firing"),
+            "resolved" => Some("alert.resolved"),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

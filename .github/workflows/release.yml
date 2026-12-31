@@ -4,16 +4,16 @@
 
 name: Release
 
-# Each hook is released on its own, as tag <name>-v<version> (the version
+# Each intake is released on its own, as tag <name>-v<version> (the version
 # in its hook.json) with the asset <name>.wasm and its SHA-256, the release
-# a hooks catalog installs from. A push to main releases every hook whose
+# an intakes catalog installs from. A push to main releases every intake whose
 # tag does not exist yet (scripts/release-plan.sh), after the checks pass;
-# so does a run from the Actions tab. Bumping a hook's version releases it.
+# so does a run from the Actions tab. Bumping an intake's version releases it.
 on:
   push:
     branches: [main]
     paths:
-      - "hooks/**"
+      - "intakes/**"
       - "crates/**"
       - "Cargo.toml"
       - "Cargo.lock"
@@ -60,5 +60,5 @@ jobs:
             (cd dist && sha256sum "$name.wasm" > "$name.wasm.sha256")
             gh release create "$tag" "dist/$name.wasm" "dist/$name.wasm.sha256" \
               --target "$GITHUB_SHA" --title "$name $version" \
-              --notes "The $name hook, version $version: \`$name.wasm\` (see hooks/$name/hook.json)."
+              --notes "The $name intake, version $version: \`$name.wasm\` (see intakes/$name/hook.json)."
           done < plan.txt

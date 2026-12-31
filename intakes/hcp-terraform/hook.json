@@ -1,0 +1,118 @@
+{
+  "abiVersion": 1,
+  "name": "hcp-terraform",
+  "version": "3.0.1",
+  "description": "HCP Terraform and Terraform Enterprise runs that errored, were canceled, need attention or completed, and health assessments that found drift or failed checks. Checks X-TFE-Notification-Signature.",
+  "group": "software",
+  "category": "developer-tools",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "HCP Terraform",
+    "docs": "https://developer.hashicorp.com/terraform/cloud-docs/workspaces/settings/notifications",
+    "steps": [
+      {
+        "text": "In the workspace (or project), open **Settings** > **Notifications** and select **Create a Notification**: choose the **Webhook** destination, give it a **Name**, and paste the intake URL as its **Webhook URL**.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "Set its **Token** to a secret of your choice, the intake's token: HCP Terraform signs each notification with it, and the token can't be viewed after saving.",
+        "input": "token"
+      },
+      {
+        "text": "Send only specific events and tick these (the last three appear only with health assessments on), then select **Create a notification**.",
+        "events": [
+          {
+            "name": "Errored",
+            "sends": [
+              "run.errored",
+              "run.canceled"
+            ]
+          },
+          {
+            "name": "Needs Attention",
+            "sends": [
+              "run.needs_attention"
+            ]
+          },
+          {
+            "name": "Completed",
+            "sends": [
+              "run.completed"
+            ]
+          },
+          {
+            "name": "Drift detected",
+            "sends": [
+              "assessment.drifted"
+            ]
+          },
+          {
+            "name": "Check failed",
+            "sends": [
+              "assessment.check_failed"
+            ]
+          },
+          {
+            "name": "Health assessment errored",
+            "sends": [
+              "assessment.failed"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "token",
+      "label": "Token (the notification configuration's Token, which signs X-TFE-Notification-Signature)",
+      "type": "string",
+      "secret": true,
+      "required": true
+    },
+    {
+      "name": "organizations",
+      "label": "Organizations, as name globs (empty is every organization)",
+      "placeholder": "acme-org",
+      "type": "array",
+      "items": "string"
+    },
+    {
+      "name": "workspaces",
+      "label": "Workspaces, as name globs such as prod-* (empty is every workspace)",
+      "placeholder": "prod-*",
+      "type": "array",
+      "items": "string"
+    }
+  ],
+  "events": [
+    {
+      "name": "run.errored",
+      "description": "A run errored"
+    },
+    {
+      "name": "run.canceled",
+      "description": "A run was canceled"
+    },
+    {
+      "name": "run.needs_attention",
+      "description": "A run needs attention: plan or apply approval, or a policy override"
+    },
+    {
+      "name": "run.completed",
+      "description": "A run completed"
+    },
+    {
+      "name": "assessment.drifted",
+      "description": "A health assessment found drift"
+    },
+    {
+      "name": "assessment.check_failed",
+      "description": "Continuous validation checks failed"
+    },
+    {
+      "name": "assessment.failed",
+      "description": "A health assessment failed"
+    }
+  ]
+}

@@ -1,20 +1,20 @@
 [workspace]
 resolver = "3"
-members = ["crates/hook-file", "hooks/agentrq", "hooks/alertmanager", "hooks/auth0", "hooks/azure-devops", "hooks/basecamp", "hooks/betterstack", "hooks/bitbucket", "hooks/bugsnag", "hooks/buildkite", "hooks/checkly", "hooks/circleci", "hooks/clerk", "hooks/clickup", "hooks/cloudflare", "hooks/datadog", "hooks/docker-hub", "hooks/firehydrant", "hooks/fusionauth", "hooks/github", "hooks/gitlab", "hooks/grafana", "hooks/hcp-terraform", "hooks/heroku", "hooks/honeycomb", "hooks/incident-io", "hooks/jira", "hooks/launchdarkly", "hooks/linear", "hooks/microsoft-planner", "hooks/netlify", "hooks/newrelic", "hooks/notion", "hooks/openproject", "hooks/opsgenie", "hooks/pagerduty", "hooks/plane", "hooks/railway", "hooks/render", "hooks/rollbar", "hooks/rootly", "hooks/sentry", "hooks/shortcut", "hooks/snyk", "hooks/sonarqube-cloud", "hooks/splunk-oncall", "hooks/statuspage", "hooks/stripe", "hooks/stytch", "hooks/supabase", "hooks/todoist", "hooks/trello", "hooks/vercel", "hooks/workos", "hooks/wrike", "hooks/youtrack", "hooks/zoho-projects"]
+members = ["crates/hook-file", "intakes/agentrq", "intakes/alertmanager", "intakes/auth0", "intakes/azure-devops", "intakes/basecamp", "intakes/betterstack", "intakes/bitbucket", "intakes/bugsnag", "intakes/buildkite", "intakes/checkly", "intakes/circleci", "intakes/clerk", "intakes/clickup", "intakes/cloudflare", "intakes/datadog", "intakes/docker-hub", "intakes/firehydrant", "intakes/fusionauth", "intakes/github", "intakes/gitlab", "intakes/grafana", "intakes/hcp-terraform", "intakes/heroku", "intakes/honeycomb", "intakes/incident-io", "intakes/jira", "intakes/launchdarkly", "intakes/linear", "intakes/microsoft-planner", "intakes/netlify", "intakes/newrelic", "intakes/notion", "intakes/openproject", "intakes/opsgenie", "intakes/pagerduty", "intakes/plane", "intakes/railway", "intakes/render", "intakes/rollbar", "intakes/rootly", "intakes/sentry", "intakes/shortcut", "intakes/snyk", "intakes/sonarqube-cloud", "intakes/splunk-oncall", "intakes/statuspage", "intakes/stripe", "intakes/stytch", "intakes/supabase", "intakes/todoist", "intakes/trello", "intakes/vercel", "intakes/workos", "intakes/wrike", "intakes/youtrack", "intakes/zoho-projects"]
 
 [workspace.package]
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
-repository = "https://github.com/meshersh/mesher-hooks"
+repository = "https://github.com/meshersh/mesher-intakes"
 publish = false
 
 [workspace.dependencies]
 base64 = "0.23"
 hmac = "0.13"
 hook-file = { path = "crates/hook-file" }
-mesher-hook-sdk = "0.7.0"
-mesher-manifest = "0.7.0"
+mesher-intake-sdk = "0.9.1"
+mesher-manifest = "0.9.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 sha1 = "0.11"
@@ -33,7 +33,7 @@ module_name_repetitions = "allow"
 [profile.dev]
 debug = false
 
-# A hook has 32 MiB and 250 ms per request: small and fast.
+# An intake has 32 MiB and 250 ms per request: small and fast.
 [profile.release]
 opt-level = "s"
 lto = true

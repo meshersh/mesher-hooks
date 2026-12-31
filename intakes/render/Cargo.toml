@@ -1,0 +1,27 @@
+[package]
+name = "mesher-intake-render"
+description = "The Render intake: checks webhook-signature (Standard Webhooks) and writes deploy, build, server, suspension and cron job events, each with the notification as Render sent it."
+version = "3.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+hmac.workspace = true
+mesher-intake-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[[bin]]
+name = "render"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true

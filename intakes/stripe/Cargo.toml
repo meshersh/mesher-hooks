@@ -1,0 +1,23 @@
+[package]
+name = "mesher-intake-stripe"
+description = "The Stripe webhook intake: checks Stripe-Signature and writes events for failed payments, disputes, fraud warnings and subscription changes, each with the Stripe event as Stripe sent it."
+version = "3.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mesher-intake-sdk.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "stripe"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true

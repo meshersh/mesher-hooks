@@ -1,0 +1,24 @@
+[package]
+name = "mesher-intake-docker-hub"
+description = "The Docker Hub webhook intake: checks a token in the webhook URL (Docker Hub signs nothing) and writes image push events, each with the body as Docker Hub sent it."
+version = "3.0.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mesher-intake-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "docker-hub"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true
