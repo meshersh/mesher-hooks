@@ -1,0 +1,394 @@
+{
+  "abiVersion": 1,
+  "name": "stytch",
+  "version": "1.0.0",
+  "description": "Users, members, organizations, SAML and OIDC connections and SCIM groups of a Stytch project created, updated or deleted, and new devices. Checks svix-signature.",
+  "group": "software",
+  "category": "security",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Stytch",
+    "docs": "https://stytch.com/docs/resources/workspace-management/webhooks",
+    "steps": [
+      {
+        "text": "In the Stytch Dashboard, open **Webhooks** and click **+ Add Endpoint**.",
+        "copy": "https://stytch.com/dashboard/webhooks"
+      },
+      {
+        "text": "Paste the hook URL as the endpoint URL.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "For a B2B project, choose from these events.",
+        "events": [
+          {
+            "name": "dashboard.member.create",
+            "sends": [
+              "member.created"
+            ]
+          },
+          {
+            "name": "dashboard.member.delete",
+            "sends": [
+              "member.deleted"
+            ]
+          },
+          {
+            "name": "dashboard.member.update",
+            "sends": [
+              "member.updated"
+            ]
+          },
+          {
+            "name": "dashboard.oidc_connection.create",
+            "sends": [
+              "oidc_connection.created"
+            ]
+          },
+          {
+            "name": "dashboard.oidc_connection.delete",
+            "sends": [
+              "oidc_connection.deleted"
+            ]
+          },
+          {
+            "name": "dashboard.oidc_connection.update",
+            "sends": [
+              "oidc_connection.updated"
+            ]
+          },
+          {
+            "name": "dashboard.organization.create",
+            "sends": [
+              "organization.created"
+            ]
+          },
+          {
+            "name": "dashboard.organization.delete",
+            "sends": [
+              "organization.deleted"
+            ]
+          },
+          {
+            "name": "dashboard.organization.update",
+            "sends": [
+              "organization.updated"
+            ]
+          },
+          {
+            "name": "dashboard.saml_connection.create",
+            "sends": [
+              "saml_connection.created"
+            ]
+          },
+          {
+            "name": "dashboard.saml_connection.delete",
+            "sends": [
+              "saml_connection.deleted"
+            ]
+          },
+          {
+            "name": "dashboard.saml_connection.update",
+            "sends": [
+              "saml_connection.updated"
+            ]
+          },
+          {
+            "name": "direct.member.create",
+            "sends": [
+              "member.created"
+            ]
+          },
+          {
+            "name": "direct.member.delete",
+            "sends": [
+              "member.deleted"
+            ]
+          },
+          {
+            "name": "direct.member.impersonate",
+            "sends": [
+              "member.impersonated"
+            ]
+          },
+          {
+            "name": "direct.member.update",
+            "sends": [
+              "member.updated"
+            ]
+          },
+          {
+            "name": "direct.member_device.new_device_attribute",
+            "sends": [
+              "member.new_device"
+            ]
+          },
+          {
+            "name": "direct.oidc_connection.create",
+            "sends": [
+              "oidc_connection.created"
+            ]
+          },
+          {
+            "name": "direct.oidc_connection.delete",
+            "sends": [
+              "oidc_connection.deleted"
+            ]
+          },
+          {
+            "name": "direct.oidc_connection.update",
+            "sends": [
+              "oidc_connection.updated"
+            ]
+          },
+          {
+            "name": "direct.organization.create",
+            "sends": [
+              "organization.created"
+            ]
+          },
+          {
+            "name": "direct.organization.delete",
+            "sends": [
+              "organization.deleted"
+            ]
+          },
+          {
+            "name": "direct.organization.update",
+            "sends": [
+              "organization.updated"
+            ]
+          },
+          {
+            "name": "direct.saml_connection.create",
+            "sends": [
+              "saml_connection.created"
+            ]
+          },
+          {
+            "name": "direct.saml_connection.delete",
+            "sends": [
+              "saml_connection.deleted"
+            ]
+          },
+          {
+            "name": "direct.saml_connection.update",
+            "sends": [
+              "saml_connection.updated"
+            ]
+          },
+          {
+            "name": "scim.member.create",
+            "sends": [
+              "member.created"
+            ]
+          },
+          {
+            "name": "scim.member.delete",
+            "sends": [
+              "member.deleted"
+            ]
+          },
+          {
+            "name": "scim.member.update",
+            "sends": [
+              "member.updated"
+            ]
+          },
+          {
+            "name": "scim.scim_group.create",
+            "sends": [
+              "scim_group.created"
+            ]
+          },
+          {
+            "name": "scim.scim_group.delete",
+            "sends": [
+              "scim_group.deleted"
+            ]
+          },
+          {
+            "name": "scim.scim_group.update",
+            "sends": [
+              "scim_group.updated"
+            ]
+          },
+          {
+            "name": "scim.scim_member_group.create",
+            "sends": [
+              "scim_group.member_added"
+            ]
+          },
+          {
+            "name": "scim.scim_member_group.delete",
+            "sends": [
+              "scim_group.member_removed"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "For a Consumer project, choose from these.",
+        "events": [
+          {
+            "name": "dashboard.user.create",
+            "sends": [
+              "user.created"
+            ]
+          },
+          {
+            "name": "dashboard.user.delete",
+            "sends": [
+              "user.deleted"
+            ]
+          },
+          {
+            "name": "dashboard.user.update",
+            "sends": [
+              "user.updated"
+            ]
+          },
+          {
+            "name": "direct.user.create",
+            "sends": [
+              "user.created"
+            ]
+          },
+          {
+            "name": "direct.user.delete",
+            "sends": [
+              "user.deleted"
+            ]
+          },
+          {
+            "name": "direct.user.update",
+            "sends": [
+              "user.updated"
+            ]
+          },
+          {
+            "name": "direct.user_device.new_device_attribute",
+            "sends": [
+              "user.new_device"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "Click **Create**, then paste the endpoint's signing secret (`whsec_…`).",
+        "input": "secret"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "secret",
+      "label": "Signing secret (whsec_…) of the Stytch webhook endpoint",
+      "type": "string",
+      "secret": true,
+      "fromProvider": true,
+      "required": true
+    },
+    {
+      "name": "sources",
+      "label": "Where the change was made: DIRECT (API or SDK), DASHBOARD, SCIM (empty is every source)",
+      "placeholder": "SCIM, DASHBOARD",
+      "type": "array",
+      "items": "string"
+    }
+  ],
+  "events": [
+    {
+      "name": "user.created",
+      "description": "A user (Consumer project) was created"
+    },
+    {
+      "name": "user.updated",
+      "description": "A user (Consumer project) was updated"
+    },
+    {
+      "name": "user.deleted",
+      "description": "A user (Consumer project) was deleted"
+    },
+    {
+      "name": "user.new_device",
+      "description": "A user was seen with a new device, IP address or country"
+    },
+    {
+      "name": "member.created",
+      "description": "A member (B2B project) was created"
+    },
+    {
+      "name": "member.updated",
+      "description": "A member (B2B project) was updated"
+    },
+    {
+      "name": "member.deleted",
+      "description": "A member (B2B project) was deleted"
+    },
+    {
+      "name": "member.impersonated",
+      "description": "Someone signed in as a member"
+    },
+    {
+      "name": "member.new_device",
+      "description": "A member was seen with a new device, IP address or country"
+    },
+    {
+      "name": "organization.created",
+      "description": "An organization was created"
+    },
+    {
+      "name": "organization.updated",
+      "description": "An organization was updated"
+    },
+    {
+      "name": "organization.deleted",
+      "description": "An organization was deleted"
+    },
+    {
+      "name": "saml_connection.created",
+      "description": "A SAML connection was created"
+    },
+    {
+      "name": "saml_connection.updated",
+      "description": "A SAML connection was updated"
+    },
+    {
+      "name": "saml_connection.deleted",
+      "description": "A SAML connection was deleted"
+    },
+    {
+      "name": "oidc_connection.created",
+      "description": "An OIDC connection was created"
+    },
+    {
+      "name": "oidc_connection.updated",
+      "description": "An OIDC connection was updated"
+    },
+    {
+      "name": "oidc_connection.deleted",
+      "description": "An OIDC connection was deleted"
+    },
+    {
+      "name": "scim_group.created",
+      "description": "A SCIM group was created"
+    },
+    {
+      "name": "scim_group.updated",
+      "description": "A SCIM group was updated"
+    },
+    {
+      "name": "scim_group.deleted",
+      "description": "A SCIM group was deleted"
+    },
+    {
+      "name": "scim_group.member_added",
+      "description": "A member was added to a SCIM group"
+    },
+    {
+      "name": "scim_group.member_removed",
+      "description": "A member was removed from a SCIM group"
+    }
+  ]
+}

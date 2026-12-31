@@ -1,0 +1,559 @@
+{
+  "abiVersion": 1,
+  "name": "auth0",
+  "version": "1.0.0",
+  "description": "Users, organizations, groups, roles and connections of an Auth0 tenant changed (event streams), and its logs: sign-ins, attack protection, MFA, tokens (log streams). Checks the Authorization token.",
+  "group": "software",
+  "category": "security",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Auth0",
+    "docs": "https://auth0.com/docs/customize/events/create-an-event-stream",
+    "steps": [
+      {
+        "text": "Set the hook's token to a long random value. You give Auth0 the same one below.",
+        "input": "token"
+      },
+      {
+        "text": "For changes to users, organizations, groups, roles and connections: in the Auth0 Dashboard, open **Event Streams**, select **+Create Event Stream**, then **Webhook**. Paste the hook URL as **Endpoint**, and choose **Bearer Token** with the token.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "Select its event types.",
+        "events": [
+          {
+            "name": "user.created",
+            "sends": [
+              "user.created"
+            ]
+          },
+          {
+            "name": "user.updated",
+            "sends": [
+              "user.updated"
+            ]
+          },
+          {
+            "name": "user.deleted",
+            "sends": [
+              "user.deleted"
+            ]
+          },
+          {
+            "name": "organization.created",
+            "sends": [
+              "organization.created"
+            ]
+          },
+          {
+            "name": "organization.updated",
+            "sends": [
+              "organization.updated"
+            ]
+          },
+          {
+            "name": "organization.deleted",
+            "sends": [
+              "organization.deleted"
+            ]
+          },
+          {
+            "name": "group.created",
+            "sends": [
+              "group.created"
+            ]
+          },
+          {
+            "name": "group.updated",
+            "sends": [
+              "group.updated"
+            ]
+          },
+          {
+            "name": "group.deleted",
+            "sends": [
+              "group.deleted"
+            ]
+          },
+          {
+            "name": "role.created",
+            "sends": [
+              "role.created"
+            ]
+          },
+          {
+            "name": "role.updated",
+            "sends": [
+              "role.updated"
+            ]
+          },
+          {
+            "name": "role.deleted",
+            "sends": [
+              "role.deleted"
+            ]
+          },
+          {
+            "name": "connection.created",
+            "sends": [
+              "connection.created"
+            ]
+          },
+          {
+            "name": "connection.updated",
+            "sends": [
+              "connection.updated"
+            ]
+          },
+          {
+            "name": "connection.deleted",
+            "sends": [
+              "connection.deleted"
+            ]
+          },
+          {
+            "name": "user.role.assigned",
+            "sends": [
+              "user.role.assigned"
+            ]
+          },
+          {
+            "name": "user.role.deleted",
+            "sends": [
+              "user.role.deleted"
+            ]
+          },
+          {
+            "name": "organization.member.added",
+            "sends": [
+              "organization.member.added"
+            ]
+          },
+          {
+            "name": "organization.member.deleted",
+            "sends": [
+              "organization.member.deleted"
+            ]
+          },
+          {
+            "name": "organization.member.role.assigned",
+            "sends": [
+              "organization.member.role.assigned"
+            ]
+          },
+          {
+            "name": "organization.member.role.deleted",
+            "sends": [
+              "organization.member.role.deleted"
+            ]
+          },
+          {
+            "name": "organization.group.role.assigned",
+            "sends": [
+              "organization.group.role.assigned"
+            ]
+          },
+          {
+            "name": "organization.group.role.deleted",
+            "sends": [
+              "organization.group.role.deleted"
+            ]
+          },
+          {
+            "name": "organization.connection.added",
+            "sends": [
+              "organization.connection.added"
+            ]
+          },
+          {
+            "name": "organization.connection.updated",
+            "sends": [
+              "organization.connection.updated"
+            ]
+          },
+          {
+            "name": "organization.connection.removed",
+            "sends": [
+              "organization.connection.removed"
+            ]
+          },
+          {
+            "name": "group.member.added",
+            "sends": [
+              "group.member.added"
+            ]
+          },
+          {
+            "name": "group.member.deleted",
+            "sends": [
+              "group.member.deleted"
+            ]
+          },
+          {
+            "name": "group.role.assigned",
+            "sends": [
+              "group.role.assigned"
+            ]
+          },
+          {
+            "name": "group.role.deleted",
+            "sends": [
+              "group.role.deleted"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "For the tenant's logs (sign-ins, attack protection, MFA, tokens): in **Monitoring** → **Streams**, click **Create Stream**, then **Custom Webhook**. Paste the hook URL as **Payload URL** and the token as **Authorization Token**, and set **Content Format** to JSON Lines.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "In **Filter by Event Category**, choose only the categories your routes need: the hook writes at most 32 logs of one request.",
+        "events": [
+          {
+            "name": "Action Execution - Failure",
+            "sends": [
+              "log.action_failed"
+            ]
+          },
+          {
+            "name": "Login - Failure",
+            "sends": [
+              "log.login_failed"
+            ]
+          },
+          {
+            "name": "Login - Notification",
+            "sends": [
+              "log.login_notice"
+            ]
+          },
+          {
+            "name": "Login - Success",
+            "sends": [
+              "log.login_succeeded"
+            ]
+          },
+          {
+            "name": "Logout - Failure",
+            "sends": [
+              "log.logout_failed"
+            ]
+          },
+          {
+            "name": "Logout - Success",
+            "sends": [
+              "log.logout_succeeded"
+            ]
+          },
+          {
+            "name": "Signup - Failure",
+            "sends": [
+              "log.signup_failed"
+            ]
+          },
+          {
+            "name": "Signup - Success",
+            "sends": [
+              "log.signup_succeeded"
+            ]
+          },
+          {
+            "name": "Silent Authentication - Failure",
+            "sends": [
+              "log.silent_auth_failed"
+            ]
+          },
+          {
+            "name": "Silent Authentication - Success",
+            "sends": [
+              "log.silent_auth_succeeded"
+            ]
+          },
+          {
+            "name": "Token Exchange - Failure",
+            "sends": [
+              "log.token_exchange_failed"
+            ]
+          },
+          {
+            "name": "Token Exchange - Success",
+            "sends": [
+              "log.token_exchange_succeeded",
+              "log.token_exchange_failed"
+            ]
+          },
+          {
+            "name": "Management API - Success",
+            "sends": [
+              "log.mfa",
+              "log.management_api"
+            ]
+          },
+          {
+            "name": "System - Notification",
+            "sends": [
+              "log.attack_protection",
+              "log.system_notice"
+            ]
+          },
+          {
+            "name": "User/Behavioral - Failure",
+            "sends": [
+              "log.user_change_failed"
+            ]
+          },
+          {
+            "name": "User/Behavioral - Notification",
+            "sends": [
+              "log.mfa",
+              "log.user_notice"
+            ]
+          },
+          {
+            "name": "User/Behavioral - Success",
+            "sends": [
+              "log.user_change_succeeded"
+            ]
+          },
+          {
+            "name": "SCIM Events",
+            "sends": [
+              "log.scim"
+            ]
+          },
+          {
+            "name": "Other Events",
+            "sends": [
+              "log.attack_protection",
+              "log.mfa",
+              "log.other"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "token",
+      "label": "Authorization Token of the Auth0 event stream (Bearer Token) or log stream (Custom Webhook)",
+      "type": "string",
+      "secret": true,
+      "required": true
+    },
+    {
+      "name": "logTypes",
+      "label": "Log type codes of a log stream (empty is every log; events of an event stream always pass)",
+      "placeholder": "fp, limit_wc, pwd_leak",
+      "type": "array",
+      "items": "string"
+    }
+  ],
+  "events": [
+    {
+      "name": "user.created",
+      "description": "A user was created"
+    },
+    {
+      "name": "user.updated",
+      "description": "A user was updated"
+    },
+    {
+      "name": "user.deleted",
+      "description": "A user was deleted"
+    },
+    {
+      "name": "organization.created",
+      "description": "An organization was created"
+    },
+    {
+      "name": "organization.updated",
+      "description": "An organization was updated"
+    },
+    {
+      "name": "organization.deleted",
+      "description": "An organization was deleted"
+    },
+    {
+      "name": "group.created",
+      "description": "A group was created"
+    },
+    {
+      "name": "group.updated",
+      "description": "A group was updated"
+    },
+    {
+      "name": "group.deleted",
+      "description": "A group was deleted"
+    },
+    {
+      "name": "role.created",
+      "description": "A role was created"
+    },
+    {
+      "name": "role.updated",
+      "description": "A role was updated"
+    },
+    {
+      "name": "role.deleted",
+      "description": "A role was deleted"
+    },
+    {
+      "name": "connection.created",
+      "description": "A connection was created"
+    },
+    {
+      "name": "connection.updated",
+      "description": "A connection was updated"
+    },
+    {
+      "name": "connection.deleted",
+      "description": "A connection was deleted"
+    },
+    {
+      "name": "user.role.assigned",
+      "description": "A role was assigned to a user"
+    },
+    {
+      "name": "user.role.deleted",
+      "description": "A role was taken from a user"
+    },
+    {
+      "name": "organization.member.added",
+      "description": "A user was added to an organization"
+    },
+    {
+      "name": "organization.member.deleted",
+      "description": "A user was removed from an organization"
+    },
+    {
+      "name": "organization.member.role.assigned",
+      "description": "A role was assigned to an organization's member"
+    },
+    {
+      "name": "organization.member.role.deleted",
+      "description": "A role was taken from an organization's member"
+    },
+    {
+      "name": "organization.group.role.assigned",
+      "description": "A role was assigned to a group in an organization"
+    },
+    {
+      "name": "organization.group.role.deleted",
+      "description": "A role was taken from a group in an organization"
+    },
+    {
+      "name": "organization.connection.added",
+      "description": "A connection was enabled for an organization"
+    },
+    {
+      "name": "organization.connection.updated",
+      "description": "An organization's connection was updated"
+    },
+    {
+      "name": "organization.connection.removed",
+      "description": "A connection was disabled for an organization"
+    },
+    {
+      "name": "group.member.added",
+      "description": "A member was added to a group"
+    },
+    {
+      "name": "group.member.deleted",
+      "description": "A member was removed from a group"
+    },
+    {
+      "name": "group.role.assigned",
+      "description": "A role was assigned to a group"
+    },
+    {
+      "name": "group.role.deleted",
+      "description": "A role was taken from a group"
+    },
+    {
+      "name": "log.login_succeeded",
+      "description": "Someone signed in"
+    },
+    {
+      "name": "log.login_failed",
+      "description": "Someone failed to sign in: wrong password, unknown user, connector or origin"
+    },
+    {
+      "name": "log.login_notice",
+      "description": "A warning during a sign-in, or credentials checked"
+    },
+    {
+      "name": "log.attack_protection",
+      "description": "Attack protection acted: too many attempts, or a leaked password"
+    },
+    {
+      "name": "log.mfa",
+      "description": "Multi-factor authentication: enrollment, a challenge sent, passed, failed or refused, its settings"
+    },
+    {
+      "name": "log.signup_succeeded",
+      "description": "Someone signed up"
+    },
+    {
+      "name": "log.signup_failed",
+      "description": "Someone failed to sign up"
+    },
+    {
+      "name": "log.logout_succeeded",
+      "description": "Someone signed out"
+    },
+    {
+      "name": "log.logout_failed",
+      "description": "A sign-out failed"
+    },
+    {
+      "name": "log.silent_auth_succeeded",
+      "description": "A silent authentication succeeded"
+    },
+    {
+      "name": "log.silent_auth_failed",
+      "description": "A silent authentication failed"
+    },
+    {
+      "name": "log.token_exchange_succeeded",
+      "description": "A token was issued: for a code, a refresh token, client credentials or another grant"
+    },
+    {
+      "name": "log.token_exchange_failed",
+      "description": "A token could not be issued"
+    },
+    {
+      "name": "log.user_change_succeeded",
+      "description": "A user's email, password, phone, username or account was changed, or a verification email sent"
+    },
+    {
+      "name": "log.user_change_failed",
+      "description": "A change to a user, or an email to them, failed"
+    },
+    {
+      "name": "log.user_notice",
+      "description": "A passwordless code was sent, or a user unblocked"
+    },
+    {
+      "name": "log.management_api",
+      "description": "The Management API changed something, or read a secret"
+    },
+    {
+      "name": "log.system_notice",
+      "description": "A rate limit, deprecation, connector, custom domain or directory sync notice"
+    },
+    {
+      "name": "log.action_failed",
+      "description": "An Action failed to run"
+    },
+    {
+      "name": "log.scim",
+      "description": "A SCIM operation succeeded or failed"
+    },
+    {
+      "name": "log.other",
+      "description": "Any other log: an invitation accepted, a form or flow, a hook's failure, a code this hook does not know"
+    }
+  ]
+}

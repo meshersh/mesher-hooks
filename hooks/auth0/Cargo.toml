@@ -1,0 +1,23 @@
+[package]
+name = "mesher-hook-auth0"
+description = "The Auth0 hook: checks the Authorization header and writes the events of an Auth0 event stream (users, organizations, groups, roles, connections) and the tenant logs of a custom webhook log stream (logins, attack protection, MFA, tokens), as Auth0 sent them."
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mesher-hook-sdk.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "auth0"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true

@@ -1,0 +1,624 @@
+{
+  "abiVersion": 1,
+  "name": "clerk",
+  "version": "1.0.0",
+  "description": "Users, sessions, organizations, invitations, roles, waitlist, emails, text messages and billing of a Clerk application. Checks svix-signature.",
+  "group": "software",
+  "category": "security",
+  "icon": "icon.svg",
+  "setup": {
+    "vendor": "Clerk",
+    "docs": "https://clerk.com/docs/guides/development/webhooks/overview",
+    "steps": [
+      {
+        "text": "In the Clerk Dashboard, open the **Webhooks** page and select **Add Endpoint**.",
+        "copy": "https://dashboard.clerk.com/~/webhooks"
+      },
+      {
+        "text": "Paste the hook URL as **Endpoint URL**.",
+        "copy": "{{url}}"
+      },
+      {
+        "text": "In **Subscribe to events**, select the events to send, then **Create**.",
+        "events": [
+          {
+            "name": "user.created",
+            "sends": [
+              "user.created"
+            ]
+          },
+          {
+            "name": "user.updated",
+            "sends": [
+              "user.updated"
+            ]
+          },
+          {
+            "name": "user.deleted",
+            "sends": [
+              "user.deleted"
+            ]
+          },
+          {
+            "name": "user.merged",
+            "sends": [
+              "user.merged"
+            ]
+          },
+          {
+            "name": "session.created",
+            "sends": [
+              "session.created"
+            ]
+          },
+          {
+            "name": "session.ended",
+            "sends": [
+              "session.ended"
+            ]
+          },
+          {
+            "name": "session.removed",
+            "sends": [
+              "session.removed"
+            ]
+          },
+          {
+            "name": "session.revoked",
+            "sends": [
+              "session.revoked"
+            ]
+          },
+          {
+            "name": "organization.created",
+            "sends": [
+              "organization.created"
+            ]
+          },
+          {
+            "name": "organization.updated",
+            "sends": [
+              "organization.updated"
+            ]
+          },
+          {
+            "name": "organization.deleted",
+            "sends": [
+              "organization.deleted"
+            ]
+          },
+          {
+            "name": "organizationDomain.created",
+            "sends": [
+              "organization_domain.created"
+            ]
+          },
+          {
+            "name": "organizationDomain.updated",
+            "sends": [
+              "organization_domain.updated"
+            ]
+          },
+          {
+            "name": "organizationDomain.deleted",
+            "sends": [
+              "organization_domain.deleted"
+            ]
+          },
+          {
+            "name": "organizationMembership.created",
+            "sends": [
+              "organization_membership.created"
+            ]
+          },
+          {
+            "name": "organizationMembership.updated",
+            "sends": [
+              "organization_membership.updated"
+            ]
+          },
+          {
+            "name": "organizationMembership.deleted",
+            "sends": [
+              "organization_membership.deleted"
+            ]
+          },
+          {
+            "name": "organizationInvitation.created",
+            "sends": [
+              "organization_invitation.created"
+            ]
+          },
+          {
+            "name": "organizationInvitation.accepted",
+            "sends": [
+              "organization_invitation.accepted"
+            ]
+          },
+          {
+            "name": "organizationInvitation.revoked",
+            "sends": [
+              "organization_invitation.revoked"
+            ]
+          },
+          {
+            "name": "role.created",
+            "sends": [
+              "role.created"
+            ]
+          },
+          {
+            "name": "role.updated",
+            "sends": [
+              "role.updated"
+            ]
+          },
+          {
+            "name": "role.deleted",
+            "sends": [
+              "role.deleted"
+            ]
+          },
+          {
+            "name": "permission.created",
+            "sends": [
+              "permission.created"
+            ]
+          },
+          {
+            "name": "permission.updated",
+            "sends": [
+              "permission.updated"
+            ]
+          },
+          {
+            "name": "permission.deleted",
+            "sends": [
+              "permission.deleted"
+            ]
+          },
+          {
+            "name": "directoryGroup.created",
+            "sends": [
+              "directory_group.created"
+            ]
+          },
+          {
+            "name": "directoryGroup.updated",
+            "sends": [
+              "directory_group.updated"
+            ]
+          },
+          {
+            "name": "directoryGroup.synced",
+            "sends": [
+              "directory_group.synced"
+            ]
+          },
+          {
+            "name": "directoryGroup.deleted",
+            "sends": [
+              "directory_group.deleted"
+            ]
+          },
+          {
+            "name": "directoryGroupMembership.created",
+            "sends": [
+              "directory_group_membership.created"
+            ]
+          },
+          {
+            "name": "directoryGroupMembership.deleted",
+            "sends": [
+              "directory_group_membership.deleted"
+            ]
+          },
+          {
+            "name": "waitlistEntry.created",
+            "sends": [
+              "waitlist_entry.created"
+            ]
+          },
+          {
+            "name": "waitlistEntry.updated",
+            "sends": [
+              "waitlist_entry.updated"
+            ]
+          },
+          {
+            "name": "email.created",
+            "sends": [
+              "email.created"
+            ]
+          },
+          {
+            "name": "email.delivered",
+            "sends": [
+              "email.delivered"
+            ]
+          },
+          {
+            "name": "email.delivery_delayed",
+            "sends": [
+              "email.delivery_delayed"
+            ]
+          },
+          {
+            "name": "email.bounced",
+            "sends": [
+              "email.bounced"
+            ]
+          },
+          {
+            "name": "email.complained",
+            "sends": [
+              "email.complained"
+            ]
+          },
+          {
+            "name": "email.failed",
+            "sends": [
+              "email.failed"
+            ]
+          },
+          {
+            "name": "email.suppressed",
+            "sends": [
+              "email.suppressed"
+            ]
+          },
+          {
+            "name": "sms.created",
+            "sends": [
+              "sms.created"
+            ]
+          },
+          {
+            "name": "subscription.created",
+            "sends": [
+              "subscription.created"
+            ]
+          },
+          {
+            "name": "subscription.updated",
+            "sends": [
+              "subscription.updated"
+            ]
+          },
+          {
+            "name": "subscription.active",
+            "sends": [
+              "subscription.active"
+            ]
+          },
+          {
+            "name": "subscription.pastDue",
+            "sends": [
+              "subscription.past_due"
+            ]
+          },
+          {
+            "name": "subscriptionItem.created",
+            "sends": [
+              "subscription_item.created"
+            ]
+          },
+          {
+            "name": "subscriptionItem.updated",
+            "sends": [
+              "subscription_item.updated"
+            ]
+          },
+          {
+            "name": "subscriptionItem.active",
+            "sends": [
+              "subscription_item.active"
+            ]
+          },
+          {
+            "name": "subscriptionItem.canceled",
+            "sends": [
+              "subscription_item.canceled"
+            ]
+          },
+          {
+            "name": "subscriptionItem.upcoming",
+            "sends": [
+              "subscription_item.upcoming"
+            ]
+          },
+          {
+            "name": "subscriptionItem.ended",
+            "sends": [
+              "subscription_item.ended"
+            ]
+          },
+          {
+            "name": "subscriptionItem.abandoned",
+            "sends": [
+              "subscription_item.abandoned"
+            ]
+          },
+          {
+            "name": "subscriptionItem.incomplete",
+            "sends": [
+              "subscription_item.incomplete"
+            ]
+          },
+          {
+            "name": "subscriptionItem.pastDue",
+            "sends": [
+              "subscription_item.past_due"
+            ]
+          },
+          {
+            "name": "subscriptionItem.freeTrialEnding",
+            "sends": [
+              "subscription_item.free_trial_ending"
+            ]
+          },
+          {
+            "name": "paymentAttempt.created",
+            "sends": [
+              "payment_attempt.created"
+            ]
+          },
+          {
+            "name": "paymentAttempt.updated",
+            "sends": [
+              "payment_attempt.updated"
+            ]
+          }
+        ]
+      },
+      {
+        "text": "On the endpoint's settings page, copy its **Signing Secret** (`whsec_…`) and paste it here.",
+        "input": "secret"
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "name": "secret",
+      "label": "Signing secret (whsec_…) of the Clerk webhook endpoint",
+      "type": "string",
+      "secret": true,
+      "fromProvider": true,
+      "required": true
+    }
+  ],
+  "events": [
+    {
+      "name": "user.created",
+      "description": "A user was created"
+    },
+    {
+      "name": "user.updated",
+      "description": "A user was updated"
+    },
+    {
+      "name": "user.deleted",
+      "description": "A user was deleted"
+    },
+    {
+      "name": "user.merged",
+      "description": "Two users were merged into one"
+    },
+    {
+      "name": "session.created",
+      "description": "A session started"
+    },
+    {
+      "name": "session.ended",
+      "description": "A session ended"
+    },
+    {
+      "name": "session.removed",
+      "description": "A session was removed: its user signed out"
+    },
+    {
+      "name": "session.revoked",
+      "description": "A session was revoked"
+    },
+    {
+      "name": "organization.created",
+      "description": "An organization was created"
+    },
+    {
+      "name": "organization.updated",
+      "description": "An organization was updated"
+    },
+    {
+      "name": "organization.deleted",
+      "description": "An organization was deleted"
+    },
+    {
+      "name": "organization_domain.created",
+      "description": "An organization's domain was added"
+    },
+    {
+      "name": "organization_domain.updated",
+      "description": "An organization's domain was updated"
+    },
+    {
+      "name": "organization_domain.deleted",
+      "description": "An organization's domain was deleted"
+    },
+    {
+      "name": "organization_membership.created",
+      "description": "A user joined an organization"
+    },
+    {
+      "name": "organization_membership.updated",
+      "description": "A user's organization membership changed, such as its role"
+    },
+    {
+      "name": "organization_membership.deleted",
+      "description": "A user left an organization, or was removed from it"
+    },
+    {
+      "name": "organization_invitation.created",
+      "description": "Someone was invited to an organization"
+    },
+    {
+      "name": "organization_invitation.accepted",
+      "description": "Someone accepted an organization's invitation"
+    },
+    {
+      "name": "organization_invitation.revoked",
+      "description": "An organization's invitation was revoked"
+    },
+    {
+      "name": "role.created",
+      "description": "A role was created"
+    },
+    {
+      "name": "role.updated",
+      "description": "A role was updated"
+    },
+    {
+      "name": "role.deleted",
+      "description": "A role was deleted"
+    },
+    {
+      "name": "permission.created",
+      "description": "A permission was created"
+    },
+    {
+      "name": "permission.updated",
+      "description": "A permission was updated"
+    },
+    {
+      "name": "permission.deleted",
+      "description": "A permission was deleted"
+    },
+    {
+      "name": "directory_group.created",
+      "description": "A directory group was created"
+    },
+    {
+      "name": "directory_group.updated",
+      "description": "A directory group was updated"
+    },
+    {
+      "name": "directory_group.synced",
+      "description": "A directory group was synced"
+    },
+    {
+      "name": "directory_group.deleted",
+      "description": "A directory group was deleted"
+    },
+    {
+      "name": "directory_group_membership.created",
+      "description": "A user was added to a directory group"
+    },
+    {
+      "name": "directory_group_membership.deleted",
+      "description": "A user was removed from a directory group"
+    },
+    {
+      "name": "waitlist_entry.created",
+      "description": "Someone joined the waitlist"
+    },
+    {
+      "name": "waitlist_entry.updated",
+      "description": "A waitlist entry changed, such as its status"
+    },
+    {
+      "name": "email.created",
+      "description": "An email was created (its payload may hold a sign-in code or link)"
+    },
+    {
+      "name": "email.delivered",
+      "description": "An email was delivered"
+    },
+    {
+      "name": "email.delivery_delayed",
+      "description": "An email's delivery was delayed"
+    },
+    {
+      "name": "email.bounced",
+      "description": "An email bounced"
+    },
+    {
+      "name": "email.complained",
+      "description": "An email was marked as spam"
+    },
+    {
+      "name": "email.failed",
+      "description": "An email could not be sent"
+    },
+    {
+      "name": "email.suppressed",
+      "description": "An email was not sent, as its address or policy forbids it"
+    },
+    {
+      "name": "sms.created",
+      "description": "A text message was created (its payload may hold a sign-in code)"
+    },
+    {
+      "name": "subscription.created",
+      "description": "A billing subscription was created"
+    },
+    {
+      "name": "subscription.updated",
+      "description": "A billing subscription was updated"
+    },
+    {
+      "name": "subscription.active",
+      "description": "A billing subscription became active"
+    },
+    {
+      "name": "subscription.past_due",
+      "description": "A billing subscription is past due"
+    },
+    {
+      "name": "subscription_item.created",
+      "description": "A subscription item was created"
+    },
+    {
+      "name": "subscription_item.updated",
+      "description": "A subscription item was updated"
+    },
+    {
+      "name": "subscription_item.active",
+      "description": "A subscription item became active"
+    },
+    {
+      "name": "subscription_item.canceled",
+      "description": "A subscription item was canceled"
+    },
+    {
+      "name": "subscription_item.upcoming",
+      "description": "A subscription item is set to start after the current period"
+    },
+    {
+      "name": "subscription_item.ended",
+      "description": "A subscription item ended"
+    },
+    {
+      "name": "subscription_item.abandoned",
+      "description": "A subscription item was abandoned"
+    },
+    {
+      "name": "subscription_item.incomplete",
+      "description": "A subscription item is incomplete"
+    },
+    {
+      "name": "subscription_item.past_due",
+      "description": "A subscription item is past due"
+    },
+    {
+      "name": "subscription_item.free_trial_ending",
+      "description": "A subscription item's free trial is about to end"
+    },
+    {
+      "name": "payment_attempt.created",
+      "description": "A payment was attempted"
+    },
+    {
+      "name": "payment_attempt.updated",
+      "description": "A payment attempt changed: it was paid or failed"
+    }
+  ]
+}

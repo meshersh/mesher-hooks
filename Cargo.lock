@@ -251,7 +251,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mesher-hook-agentrq"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "base64",
  "hmac",
@@ -264,6 +264,15 @@ dependencies = [
 [[package]]
 name = "mesher-hook-alertmanager"
 version = "3.0.0"
+dependencies = [
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "mesher-hook-auth0"
+version = "1.0.0"
 dependencies = [
  "hook-file",
  "mesher-hook-sdk",
@@ -349,6 +358,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesher-hook-clerk"
+version = "1.0.0"
+dependencies = [
+ "base64",
+ "hmac",
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "mesher-hook-clickup"
 version = "1.0.0"
 dependencies = [
@@ -394,6 +415,18 @@ dependencies = [
  "mesher-hook-sdk",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "mesher-hook-fusionauth"
+version = "1.0.0"
+dependencies = [
+ "base64",
+ "hmac",
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -706,6 +739,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mesher-hook-stytch"
+version = "1.0.0"
+dependencies = [
+ "base64",
+ "hmac",
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "mesher-hook-supabase"
 version = "3.0.0"
 dependencies = [
@@ -747,6 +792,15 @@ dependencies = [
  "mesher-hook-sdk",
  "serde_json",
  "sha1",
+]
+
+[[package]]
+name = "mesher-hook-workos"
+version = "1.0.0"
+dependencies = [
+ "hook-file",
+ "mesher-hook-sdk",
+ "serde_json",
 ]
 
 [[package]]

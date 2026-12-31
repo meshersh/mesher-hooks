@@ -1,0 +1,38 @@
+{
+  "now": "2026-01-01T00:00:00Z",
+  "inputs": {
+    "secret": "whsec_ZXhhbXBsZSBrZXksIG5vdCBhIHNlY3JldA=="
+  },
+  "requests": [
+    {
+      "file": "user.created.json",
+      "event": "user.created",
+      "headers": {
+        "Content-Type": "application/json",
+        "svix-id": "msg_example1",
+        "svix-timestamp": "1767225600",
+        "svix-signature": "v1,YeXeQ6hxKL/+VDLdBOHRU0R5Lbf1xno9AfPl4eLU0IU="
+      }
+    },
+    {
+      "file": "user.deleted.json",
+      "event": "user.deleted",
+      "headers": {
+        "Content-Type": "application/json",
+        "svix-id": "msg_example2",
+        "svix-timestamp": "1767225600",
+        "svix-signature": "v1,P7n6IYJTe5W1DLWNdD9E40AWmJ33YMMErkU1VkrQrd4="
+      }
+    },
+    {
+      "file": "organization_membership.created.json",
+      "event": "organization_membership.created",
+      "headers": {
+        "Content-Type": "application/json",
+        "svix-id": "msg_example3",
+        "svix-timestamp": "1767225600",
+        "svix-signature": "v1,Q04aH5B6ZPjKdy3FdH5VOAR/qBxx+o0o1gw7jx1lR7s="
+      }
+    }
+  ]
+}

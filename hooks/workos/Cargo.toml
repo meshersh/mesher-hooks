@@ -1,0 +1,23 @@
+[package]
+name = "mesher-hook-workos"
+description = "The WorkOS hook: checks WorkOS-Signature and writes the events of a webhook endpoint (sign-ins, users, organizations, SSO connections, directories, API keys and more), with the delivery as WorkOS sent it."
+version = "1.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mesher-hook-sdk.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "workos"
+path = "src/main.rs"
+
+[dev-dependencies]
+hook-file.workspace = true

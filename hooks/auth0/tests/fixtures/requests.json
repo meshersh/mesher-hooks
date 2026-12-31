@@ -1,0 +1,40 @@
+{
+  "now": "2026-01-01T00:00:00Z",
+  "inputs": {
+    "token": "example-auth0-token"
+  },
+  "requests": [
+    {
+      "file": "user.created.json",
+      "event": "user.created",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer example-auth0-token"
+      }
+    },
+    {
+      "file": "log.login_failed.json",
+      "event": "log.login_failed",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "example-auth0-token"
+      }
+    },
+    {
+      "file": "log.token_exchange_succeeded.json",
+      "event": "log.token_exchange_succeeded",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "example-auth0-token"
+      }
+    },
+    {
+      "file": "log.system_notice.json",
+      "event": "log.system_notice",
+      "headers": {
+        "Content-Type": "application/json",
+        "Authorization": "example-auth0-token"
+      }
+    }
+  ]
+}

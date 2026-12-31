@@ -1,0 +1,48 @@
+{
+  "now": "2026-01-01T00:00:00Z",
+  "inputs": {
+    "secret": "example-workos-secret"
+  },
+  "requests": [
+    {
+      "file": "user.created.json",
+      "event": "user.created",
+      "headers": {
+        "Content-Type": "application/json",
+        "WorkOS-Signature": "t=1767225600123, v1=2ab1ced1cc18b7ce403114d70251e84be8d2ba6c4433bb6141b8338e719d1719"
+      }
+    },
+    {
+      "file": "authentication.failed.json",
+      "event": "authentication.failed",
+      "headers": {
+        "Content-Type": "application/json",
+        "WorkOS-Signature": "t=1767225600123, v1=d936d7064e5ee7742aca4560b8d45d6b00a1d9e44b4fcb10dd58da7ac0627632"
+      }
+    },
+    {
+      "file": "dsync.user.created.json",
+      "event": "dsync.user.created",
+      "headers": {
+        "Content-Type": "application/json",
+        "WorkOS-Signature": "t=1767225600123, v1=5194178dfdc2e77802bf7e54ddfd66f2ee02660e52849e2727370e1de69a8646"
+      }
+    },
+    {
+      "file": "connection.saml_certificate_renewal_required.json",
+      "event": "connection.saml_certificate_renewal_required",
+      "headers": {
+        "Content-Type": "application/json",
+        "WorkOS-Signature": "t=1767225600123, v1=6a880387e88007dc6343c6972aa07f327f8003762f882ecdedde61249d362042"
+      }
+    },
+    {
+      "file": "organization_role.changed.json",
+      "event": "organization_role.changed",
+      "headers": {
+        "Content-Type": "application/json",
+        "WorkOS-Signature": "t=1767225600123, v1=72d8e9d54b1bfed6f2af198d08e1c142dd281232e8bb17561675c6d8c5096565"
+      }
+    }
+  ]
+}

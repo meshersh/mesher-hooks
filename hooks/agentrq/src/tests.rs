@@ -145,7 +145,7 @@ fn rejected(output: &Output, reason: &str) {
 fn declares_its_secret_and_agentrqs_event_types() {
     let manifest = manifest();
     assert_eq!(manifest.name, "agentrq");
-    assert_eq!(manifest.version, "1.0.1");
+    assert_eq!(manifest.version, "1.0.2");
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let inputs: Vec<_> = manifest
         .inputs
@@ -272,9 +272,31 @@ fn every_signed_fixture_writes_its_type_with_the_body_as_sent() {
 #[test]
 fn a_completed_task_carries_what_a_workflow_finds_its_pr_by() {
     let event = one(fixture("task_completed.json", TASK_COMPLETED));
-    assert_eq!(event.payload["data"]["id"], "0exampleTk1");
-    assert_eq!(event.payload["data"]["workspaceId"], "0exampleWs1");
-    assert_eq!(event.payload["data"]["status"], "completed");
+    let data = &event.payload["data"];
+    assert_eq!(data["workspaceId"], "0exampleWs1");
+    assert_eq!(data["resourceId"], "0exampleTk1");
+    assert_eq!(data["task"]["id"], "0exampleTk1");
+    assert_eq!(data["task"]["status"], "completed");
+    // The task is under `task`, not `data` itself.
+    assert_eq!(data.get("id"), None);
+}
+
+#[test]
+fn a_delivery_holds_its_resource_under_the_resources_kind() {
+    for (file, body, key) in [
+        ("task_created.json", TASK_CREATED, "task"),
+        ("task_completed.json", TASK_COMPLETED, "task"),
+        ("message_created.json", MESSAGE_CREATED, "message"),
+        (
+            "session_input_requested.json",
+            SESSION_INPUT_REQUESTED,
+            "session",
+        ),
+    ] {
+        let data = one(fixture(file, body)).payload["data"].take();
+        assert!(data["resourceId"].is_string(), "{file}");
+        assert_eq!(data[key]["id"], data["resourceId"], "{file}");
+    }
 }
 
 #[test]

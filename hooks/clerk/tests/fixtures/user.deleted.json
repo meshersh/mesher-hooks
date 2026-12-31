@@ -1,0 +1,18 @@
+{
+  "data": {
+    "deleted": true,
+    "external_id": "567772",
+    "id": "user_29w83sxmDNGwOuEthce5gg56FcC",
+    "object": "user"
+  },
+  "event_attributes": {
+    "http_request": {
+      "client_ip": "192.0.2.1",
+      "user_agent": "Example/1.0"
+    }
+  },
+  "instance_id": "ins_123",
+  "object": "event",
+  "timestamp": 1654012591835,
+  "type": "user.deleted"
+}

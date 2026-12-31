@@ -13,14 +13,16 @@
 //! registration's `secret`, and the hook takes a request only when its
 //! `webhook-signature` is right and its `webhook-timestamp` recent.
 //!
-//! The delivery is `{"type", "timestamp", "data"}`, `data` being what the
-//! event is about as AgentRQ's API returns it (a task, a message, a
-//! session). The hook writes one event, named after the type ([`TYPES`]) in
-//! snake case ([`event_name`]: `task.titleUpdated` becomes
-//! `task.title_updated`, as a mesher host takes only lowercase names), whose
-//! payload is the delivery exactly as AgentRQ sent it, its `type` unchanged;
-//! its dedup key is `webhook-id`, which AgentRQ keeps across retries. A
-//! type the hook does not know is accepted and writes nothing.
+//! The delivery is `{"type", "timestamp", "data"}`. `data` says where the
+//! event happened and who did it (`workspaceId`, `actor`, `origin`,
+//! `resourceId`) and holds what it is about, as AgentRQ's API returns it,
+//! under its kind: a completed task is `data.task`. The hook writes one event,
+//! named after the type ([`TYPES`]) in snake case ([`event_name`]:
+//! `task.titleUpdated` becomes `task.title_updated`, as a mesher host takes
+//! only lowercase names), whose payload is the delivery exactly as AgentRQ
+//! sent it, its `type` unchanged; its dedup key is `webhook-id`, which AgentRQ
+//! keeps across retries. A type the hook does not know is accepted and writes
+//! nothing.
 //!
 //! Before AgentRQ saves a webhook it sends a [`VERIFICATION`] event, which
 //! the endpoint must answer 2xx with its `data.challenge`. The manifest
@@ -35,6 +37,8 @@
 //! - The `webhook` tool of AgentRQ's MCP server: `eventTypes`, `create` (the
 //!   `webhook.verification` check, answered with `data.challenge` as the
 //!   body or as `{"challenge": "…"}`), `test`.
+//! - <https://github.com/agentrq/agentrq-pro/tree/main/webhook>: the add-on
+//!   that sends the deliveries, its event types and what `data` holds.
 
 mod auth;
 
@@ -51,64 +55,61 @@ pub const TYPES: [(&str, &str); 41] = [
     ("task.created", "A task was created"),
     (
         "task.updated",
-        "A task changed: its status, assignee, body or another field",
+        "A task changed: its status, body, assignee, order, or a reply to it",
     ),
     ("task.completed", "A task was completed"),
-    ("task.approved", "A person approved a task's request"),
-    ("task.rejected", "A person rejected a task or its request"),
+    ("task.approved", "A task's request was approved"),
+    ("task.rejected", "A task's request was rejected"),
     ("task.titleUpdated", "A task was renamed"),
     (
         "task.allowAllCommandsToggled",
-        "A task's allow-all-commands switch was turned on or off",
+        "A task's allow-all-commands switch was flipped",
     ),
-    ("task.forked", "A task was forked"),
-    (
-        "task.scheduledRunCreated",
-        "A scheduled task started a run, a new task",
-    ),
+    ("task.forked", "A task was forked into a new one"),
+    ("task.scheduledRunCreated", "A scheduled task started a run"),
     ("task.deleted", "A task was deleted"),
     ("message.created", "A message was added to a task"),
-    ("message.updated", "A task's message was edited"),
-    ("workspace.updated", "A workspace's settings changed"),
-    ("workspace.idReset", "A workspace's ID was reset"),
-    ("workspace.forked", "A workspace was forked"),
-    ("workspace.merged", "A fork was merged into its workspace"),
-    ("workspace.shared", "A workspace was shared"),
-    ("workspace.deleted", "A workspace was deleted"),
-    ("workspace.siteShared", "A workspace's site was shared"),
+    ("message.updated", "A task's message changed"),
+    ("workspace.updated", "The workspace's settings changed"),
+    ("workspace.idReset", "The workspace's id was reset"),
+    ("workspace.forked", "The workspace was forked"),
+    ("workspace.merged", "A fork was merged into the workspace"),
+    ("workspace.shared", "The workspace was shared with a team"),
+    ("workspace.deleted", "The workspace was deleted"),
     (
-        "workspace.siteUnshared",
-        "A workspace's site stopped being shared",
+        "workspace.siteShared",
+        "A website's tools were shared with the workspace",
     ),
+    ("workspace.siteUnshared", "A website's tools were unshared"),
     (
         "workspace.gitSyncUpdated",
-        "A workspace's git sync settings changed",
+        "The workspace's Git Sync settings changed",
     ),
     (
         "workspace.gitSyncPushed",
-        "A workspace's git sync pushed to its repository",
+        "The workspace's skills and memory were pushed by Git Sync",
     ),
     ("pano.created", "A Pano doc was created"),
     ("pano.updated", "A Pano doc was edited"),
     ("pano.commented", "A Pano doc was commented on"),
     ("pano.fileAttached", "A file was attached to a Pano doc"),
-    ("pano.linked", "A Pano doc was linked"),
+    ("pano.linked", "A Pano doc was linked to a task"),
     ("pano.deleted", "A Pano doc was deleted"),
-    ("skill.enabled", "A skill was turned on in a workspace"),
-    ("skill.disabled", "A skill was turned off in a workspace"),
-    ("preset.created", "A preset was created"),
+    ("skill.enabled", "A skill was turned on for the workspace"),
+    ("skill.disabled", "A skill was turned off for the workspace"),
+    ("preset.created", "A preset was added"),
     ("preset.updated", "A preset was changed"),
-    ("preset.deleted", "A preset was deleted"),
-    ("session.created", "An agent session was created"),
-    ("session.started", "An agent session started"),
-    ("session.resumed", "An agent session resumed"),
-    ("session.refused", "An agent session was refused"),
+    ("preset.deleted", "A preset was removed"),
+    ("session.created", "An agent was launched on a machine"),
+    ("session.started", "A launched agent started running"),
+    ("session.resumed", "An agent's session was resumed"),
+    ("session.refused", "A machine refused to start an agent"),
     (
         "session.inputRequested",
-        "An agent session is waiting for a person's input",
+        "An agent is waiting for input in its terminal",
     ),
-    ("session.killed", "An agent session was killed"),
-    ("session.ended", "An agent session ended"),
+    ("session.killed", "An agent was stopped by hand"),
+    ("session.ended", "An agent's session ended"),
     (
         "webhook.tested",
         "A test event, sent from the Webhooks tab or the webhook tool",
