@@ -32,7 +32,6 @@ network, no environment, 32 MiB of memory and 250 ms per request.
 | [`docker-hub`](hooks/docker-hub) | `token` query parameter of the webhook URL (Docker Hub does not sign webhooks or send headers: keep the URL secret) | `image.pushed`; optionally only some tags |
 | [`firehydrant`](hooks/firehydrant) | `fh-signature` (HMAC-SHA256 of the body) | `incident.opened`, `incident.milestone_changed`, `incident.resolved` (once per incident and milestone), `alert.opened`, `alert.resolved` (Signals); optionally only for some incident severities |
 | [`fusionauth`](hooks/fusionauth) | `X-FusionAuth-Signature-JWT` (a JWT of the body's SHA-256: HS256, HS384 or HS512 under the webhook's HMAC signing key; not RSA, EC or EdDSA) | every FusionAuth event type, nearly all under its own name: `user.create.complete`, `user.login.failed`, `user.login.suspicious`, `user.password.breach`, `user.registration.create`, `group.member.add`, … (64) |
-| [`generic`](hooks/generic) | The registration's shared token, in `Authorization: Bearer <token>` or in a header it names: for any sender that can add a header but not sign. Built into mesher.sh, so not in the hooks catalog | `received`, the request's body (JSON, else text), once per `Idempotency-Key` / `X-Request-Id` |
 | [`github`](hooks/github) | `X-Hub-Signature-256` | `ci.failed`, `ci.succeeded`, `pr.opened`, `pr.review_requested`, `pr.labeled`, `pr.approved`, `pr.changes_requested`, `pr.commented`, `pr.merged`, `pr.closed`, `issue.opened`, `issue.closed`, `issue.reopened`, `comment.created`, `deploy.succeeded`, `deploy.failed`, `release.published`, `tag.created`, `push`, `dependabot.alert`, `security.alert` (code and secret scanning); from an organization's webhook, its Projects (GitHub's public preview): `project_item.created`, `project_item.updated`, `project_item.archived`, `project_item.restored`, `project_item.converted`, `project_item.reordered`, `project_item.deleted`, `project.created`, `project.updated`, `project.closed`, `project.reopened`, `project.deleted`, `project_status_update.created`, `project_status_update.updated`, `project_status_update.deleted`; narrowed by repository, branch, label and author globs (Projects events name none and always pass) |
 | [`gitlab`](hooks/gitlab) | `webhook-signature` (signing token, `whsec_…`) or `X-Gitlab-Token` (secret token) | `pipeline.failed`, `pipeline.succeeded`, `job.failed`, `mr.opened`, `mr.review_requested`, `mr.labeled`, `pr.approved`, `pr.changes_requested`, `pr.commented`, `pr.merged`, `pr.closed` (merge requests), `issue.opened`, `issue.closed`, `issue.reopened`, `comment.created`, `deploy.succeeded`, `deploy.failed`, `release.created`, `tag.created`, `push`, `security.alert` (vulnerabilities); narrowed by project, branch, label and user |
 | [`honeycomb`](hooks/honeycomb) | `X-Honeycomb-Webhook-Token` (the webhook's Shared Secret; Honeycomb does not sign webhooks) | `trigger.fired`, `trigger.resolved`, `slo.burning`, `slo.recovered`, from the payload templates in its README; narrowed by trigger or SLO names and datasets |
@@ -87,8 +86,8 @@ The project management hooks name an item with the vendor's own word (a `task`, 
 `plane` keep the vendor's event names as they are.
 The identity hooks (`auth0`, `clerk`, `stytch`, `workos`) write `user.created` for a new user;
 `fusionauth` keeps FusionAuth's own `user.create` and `user.create.complete`.
-`generic` is the hook mesher.sh builds in: mesher mounts this repository as its `hooks` submodule and
-embeds `hooks/generic`. All are built on
+For a sender that can add a header but not sign, mesher.sh has the `generic` hook built in; it lives in
+[meshersh/mesher-sdks](https://github.com/meshersh/mesher-sdks/tree/main/hooks/generic). All are built on
 [`mesher-hook-sdk`](https://crates.io/crates/mesher-hook-sdk) from
 [meshersh/mesher-sdks](https://github.com/meshersh/mesher-sdks).
 
@@ -97,9 +96,7 @@ embeds `hooks/generic`. All are built on
 Each hook is [released](https://github.com/meshersh/mesher-hooks/releases) on its own, as the tag
 `<name>-v<version>` with `<name>.wasm` and `<name>.wasm.sha256`. Upload one as a hook in mesher.sh,
 then register it with its inputs (its secret first). [`mesher-hooks.json`](mesher-hooks.json)
-lists every hook's `hook.json` for the hooks catalog, but `generic`'s: every mesher.sh already has
-it built in, so a catalog row would offer a name a mesher always holds (`NOT_LISTED` in
-[`crates/hook-file`](crates/hook-file)). It is still released, for uploads.
+lists every hook's `hook.json` for the hooks catalog ([`crates/hook-file`](crates/hook-file) checks it).
 
 For `gitlab`, give the GitLab webhook (project or group **Settings > Webhooks**) the hook's URL,
 select **Generate signing token** and paste that `whsec_…` token as the hook's `token` (or, on a
