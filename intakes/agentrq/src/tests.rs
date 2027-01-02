@@ -145,7 +145,7 @@ fn rejected(output: &Output, reason: &str) {
 fn declares_its_secret_and_agentrqs_event_types() {
     let manifest = manifest();
     assert_eq!(manifest.name, "agentrq");
-    assert_eq!(manifest.version, "1.0.3");
+    assert_eq!(manifest.version, "1.1.0");
     assert!(manifest.icon.starts_with("data:image/svg+xml;base64,"));
     let inputs: Vec<_> = manifest
         .inputs
@@ -164,6 +164,7 @@ fn declares_its_secret_and_agentrqs_event_types() {
             "task.rejected",
             "task.title_updated",
             "task.allow_all_commands_toggled",
+            "task.blockers_updated",
             "task.forked",
             "task.scheduled_run_created",
             "task.deleted",
@@ -474,6 +475,7 @@ fn event_names_are_agentrqs_types_in_snake_case() {
             "task.allowAllCommandsToggled",
             "task.allow_all_commands_toggled",
         ),
+        ("task.blockersUpdated", "task.blockers_updated"),
         ("task.scheduledRunCreated", "task.scheduled_run_created"),
         ("workspace.idReset", "workspace.id_reset"),
         ("workspace.siteShared", "workspace.site_shared"),

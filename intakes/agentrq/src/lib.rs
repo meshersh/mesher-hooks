@@ -51,7 +51,7 @@ pub const VERIFICATION: &str = "webhook.verification";
 
 /// AgentRQ's event types, as its deliveries' `type` names them, and what
 /// each means. The intake writes each under its [`event_name`].
-pub const TYPES: [(&str, &str); 41] = [
+pub const TYPES: [(&str, &str); 42] = [
     ("task.created", "A task was created"),
     (
         "task.updated",
@@ -65,6 +65,7 @@ pub const TYPES: [(&str, &str); 41] = [
         "task.allowAllCommandsToggled",
         "A task's allow-all-commands switch was flipped",
     ),
+    ("task.blockersUpdated", "What a task waits for changed"),
     ("task.forked", "A task was forked into a new one"),
     ("task.scheduledRunCreated", "A scheduled task started a run"),
     ("task.deleted", "A task was deleted"),

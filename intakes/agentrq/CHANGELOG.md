@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- New event `task.blockers_updated`: what a task waits for changed. AgentRQ sends it as
+  `task.blockersUpdated` since 2026-12-30; 1.0.3 accepted it and wrote nothing. The other events
+  are unchanged.
+
 ## 1.0.3
 
 - Hooks are now called intakes: the descriptions, the setup steps and the answers' reasons say so.

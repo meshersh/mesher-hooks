@@ -1,7 +1,7 @@
 {
   "abiVersion": 1,
   "name": "agentrq",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Tasks, messages, workspaces, Pano docs, skills, presets and agent sessions of AgentRQ workspaces. Checks webhook-signature (Standard Webhooks); answers webhook.verification.",
   "group": "ai",
   "category": "agent-orchestration",
@@ -57,6 +57,12 @@
             "name": "task.allow_all_commands_toggled",
             "sends": [
               "task.allow_all_commands_toggled"
+            ]
+          },
+          {
+            "name": "task.blockers_updated",
+            "sends": [
+              "task.blockers_updated"
             ]
           },
           {
@@ -311,6 +317,10 @@
     {
       "name": "task.allow_all_commands_toggled",
       "description": "A task's allow-all-commands switch was flipped"
+    },
+    {
+      "name": "task.blockers_updated",
+      "description": "What a task waits for changed"
     },
     {
       "name": "task.forked",
