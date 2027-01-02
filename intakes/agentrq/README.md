@@ -43,7 +43,7 @@ it. If a verification reaches the intake anyway, it writes nothing.
 
 | Kind | Events |
 | --- | --- |
-| Tasks | `task.created`, `task.updated`, `task.completed`, `task.approved`, `task.rejected`, `task.title_updated`, `task.allow_all_commands_toggled`, `task.forked`, `task.scheduled_run_created`, `task.deleted` |
+| Tasks | `task.created`, `task.updated`, `task.completed`, `task.approved`, `task.rejected`, `task.title_updated`, `task.allow_all_commands_toggled`, `task.blockers_updated`, `task.forked`, `task.scheduled_run_created`, `task.deleted` |
 | Messages | `message.created`, `message.updated` |
 | Workspaces | `workspace.updated`, `workspace.id_reset`, `workspace.forked`, `workspace.merged`, `workspace.shared`, `workspace.deleted`, `workspace.site_shared`, `workspace.site_unshared`, `workspace.git_sync_updated`, `workspace.git_sync_pushed` |
 | Pano | `pano.created`, `pano.updated`, `pano.commented`, `pano.file_attached`, `pano.linked`, `pano.deleted` |
@@ -93,12 +93,13 @@ key named after its kind. A completed task's title is `payload.data.task.title`,
 
 A mesher host takes only event names of lowercase letters, digits, `.`, `_` and `-`, so the intake
 writes each AgentRQ type in snake case: a capital letter becomes `_` and the lowercase letter. The
-names AgentRQ already writes in lowercase stay as they are. These ten change:
+names AgentRQ already writes in lowercase stay as they are. These eleven change:
 
 | AgentRQ sends `type` | The intake writes |
 | --- | --- |
 | `task.titleUpdated` | `task.title_updated` |
 | `task.allowAllCommandsToggled` | `task.allow_all_commands_toggled` |
+| `task.blockersUpdated` | `task.blockers_updated` |
 | `task.scheduledRunCreated` | `task.scheduled_run_created` |
 | `workspace.idReset` | `workspace.id_reset` |
 | `workspace.siteShared` | `workspace.site_shared` |
